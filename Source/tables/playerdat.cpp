@@ -23,8 +23,10 @@
 #include "player.h"
 #include "sound_effect_enums.h"
 #include "tables/textdat.h"
+#include "two_fronts/class_menu.hpp"
 #include "utils/format.hpp"
 #include "utils/language.h"
+#include "utils/log.hpp"
 #include "utils/static_vector.hpp"
 #include "utils/str_cat.hpp"
 
@@ -352,6 +354,13 @@ void LoadClassDat()
 	DataFile dataFile = DataFile::loadOrDie(filename);
 	PlayersData.clear();
 	LoadClassDatFromFile(dataFile, filename);
+	if (two_fronts::MarineNativeReadiness.Ready()) {
+		if (PlayersData.size() != static_cast<size_t>(HeroClass::PsionicMarine))
+			app_fatal("HELYS: native class ID collision");
+		const std::string_view marineFilename = "txtdata\\classes\\helys_classdat.tsv";
+		DataFile marineData = DataFile::loadOrDie(marineFilename);
+		LoadClassDatFromFile(marineData, marineFilename);
+	}
 
 	PlayersData.shrink_to_fit();
 }

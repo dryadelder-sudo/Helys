@@ -24,6 +24,7 @@
 #endif
 #include "engine/backbuffer_state.hpp"
 #include "engine/load_cl2.hpp"
+#include "engine/load_clx.hpp"
 #include "engine/load_file.hpp"
 #include "engine/points_in_rectangle_range.hpp"
 #include "engine/random.hpp"
@@ -53,6 +54,9 @@
 #include "stores.h"
 #include "towners.h"
 #include "two_fronts/rpg_rules.hpp"
+#include "two_fronts/native_art.hpp"
+#include "two_fronts/mk1_scale.hpp"
+#include "utils/endian_write.hpp"
 #include "utils/format.hpp"
 #include "utils/is_of.hpp"
 #include "utils/language.h"
@@ -298,7 +302,7 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 	SetPlayerOld(player);
 
 	player.position.temp = WorldTilePosition { cx, cy };
-	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 	player.executedSpell = player.queuedSpell;
 }
 
@@ -1751,8 +1755,9 @@ bool Player::isWalking() const
 
 int Player::GetManaShieldDamageReduction()
 {
-	constexpr uint8_t Max = 7;
-	return 24 - (std::min(_pSplLvl[static_cast<int8_t>(SpellID::ManaShield)], Max) * 3);
+	constexpr int Max = 7;
+	const int level = std::max<int>(_pSplLvl[static_cast<int8_t>(SpellID::ManaShield)], GetInnateSpellLevel(SpellID::ManaShield));
+	return 24 - std::min(level, Max) * 3;
 }
 
 void Player::RestorePartialLife()
@@ -1818,6 +1823,8 @@ player_graphic Player::getGraphic() const
 
 uint16_t Player::getSpriteWidth() const
 {
+	if (IsTwoFrontsMarine())
+		return two_fronts::Mk1RenderWidth;
 	if (!HeadlessMode)
 		return (*AnimInfo.sprites)[0].width();
 	const player_graphic graphic = getGraphic();
@@ -2068,9 +2075,75 @@ Player *PlayerAtPosition(Point position, bool ignoreMovingPlayers /*= false*/)
 	return &Players[std::abs(playerIndex) - 1];
 }
 
+
+namespace {
+std::string MarineMotionPath(const Player &player, const char *state)
+{
+	return std::string("two_fronts\\") + two_fronts::MarineArmorAssetDir(two_fronts::MarineArmorFromGraphic(player._pgfxnum)) + "\\motion\\"
+	    + two_fronts::MarineVisualNames[static_cast<size_t>(player.marineVisual)] + "_" + state + ".clx";
+}
+
+OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames, two_fronts::MarineArmorSkin armor, bool scale = true)
+{
+	auto sprites = LoadClxSheet(path.c_str());
+	if (ClxSpriteSheet { sprites }.numLists() != 8)
+		app_fatal("Two Fronts: invalid MK1 direction count: " + path);
+	for (const auto list : ClxSpriteSheet { sprites }) {
+		if (list.numSprites() != static_cast<unsigned>(expectedFrames))
+			app_fatal("Two Fronts: invalid MK1 frame count: " + path);
+		for (const auto frame : list) {
+			if (frame.width() != two_fronts::Mk1FrameWidth || frame.height() != two_fronts::Mk1FrameHeight)
+				app_fatal("Two Fronts: invalid MK1 frame dimensions: " + path);
+		}
+	}
+	two_fronts::TranslateMk1Motion(sprites,armor);
+	if (!scale)
+		return sprites;
+	std::vector<uint8_t> data(8 * 4);
+	unsigned direction = 0;
+	for (const auto list : ClxSpriteSheet { sprites }) {
+		const size_t base = data.size();
+		WriteLE32(data.data() + direction++ * 4, static_cast<uint32_t>(base));
+		const size_t count = list.numSprites();
+		data.resize(base + 4 * (count + 2));
+		WriteLE32(data.data() + base, static_cast<uint32_t>(count));
+		size_t i = 0;
+		for (const auto frame : list) {
+			const size_t start = data.size();
+			WriteLE32(data.data() + base + 4 * (++i), static_cast<uint32_t>(start - base));
+			data.resize(start + 6);
+			WriteLE16(data.data() + start, 6);
+			WriteLE16(data.data() + start + 2, two_fronts::Mk1RenderWidth);
+			WriteLE16(data.data() + start + 4, two_fronts::Mk1RenderHeight);
+			if (!two_fronts::ScaleClxPixels(frame.pixelData(), frame.pixelDataSize(),
+			        frame.width(), frame.height(), two_fronts::Mk1Scale, data))
+				app_fatal("Two Fronts: invalid MK1 CLX pixel stream: " + path);
+		}
+		WriteLE32(data.data() + base + 4 * (count + 1), static_cast<uint32_t>(data.size() - base));
+	}
+	auto owned = std::make_unique<uint8_t[]>(data.size());
+	std::copy(data.begin(), data.end(), owned.get());
+	return OwnedClxSpriteSheet { std::move(owned), 8 };
+}
+
+} // namespace
+
 ClxSprite GetPlayerPortraitSprite(Player &player)
 {
 	const bool inDungeon = (player.plrlevel != 0);
+	if (player.IsTwoFrontsMarine()) {
+		const bool dead = player.hasNoLife();
+		const auto path = MarineMotionPath(player, dead ? "death" : "idle");
+        const auto armor=two_fronts::MarineArmorFromGraphic(player._pgfxnum);
+        const auto cacheKey=path+"#"+two_fronts::MarineArmorNames[static_cast<size_t>(armor)];
+		if (!player.PartyInfoSprites[inDungeon] || player.PartyInfoSpriteLocations[inDungeon] != cacheKey) {
+			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames, armor, false);
+			player.PartyInfoSpriteLocations[inDungeon] = cacheKey;
+		}
+		const auto list = (*player.PartyInfoSprites[inDungeon])[static_cast<size_t>(Direction::South)];
+		return list[dead ? list.numSprites() - 1 : 0];
+	}
+
 
 	const HeroClass cls = GetPlayerSpriteClass(player._pClass);
 	const PlayerWeaponGraphic animWeaponId = GetPlayerWeaponGraphic(player_graphic::Stand, static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xF));
@@ -2129,6 +2202,26 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 	auto &animationData = player.AnimationData[static_cast<size_t>(graphic)];
 	if (animationData.sprites)
 		return;
+
+	if (player.IsTwoFrontsMarine()) {
+		const char *state = nullptr;
+		int frames = 0;
+		switch (graphic) {
+		case player_graphic::Stand: state = "idle"; frames = two_fronts::Mk1IdleFrames; break;
+		case player_graphic::Walk: state = "walk"; frames = two_fronts::Mk1WalkFrames; break;
+		case player_graphic::Attack: state = "attack"; frames = two_fronts::Mk1AttackFrames(player.marineVisual); break;
+		case player_graphic::Hit: state = "hit"; frames = two_fronts::Mk1HitFrames; break;
+		case player_graphic::Death: state = "death"; frames = two_fronts::Mk1DeathFrames; break;
+		case player_graphic::Block: state = "block"; frames = two_fronts::Mk1BlockFrames; break;
+		case player_graphic::Lightning:
+		case player_graphic::Fire:
+		case player_graphic::Magic: state = "cast"; frames = two_fronts::Mk1CastFrames; break;
+		default: app_fatal("Two Fronts: unsupported MK1 animation state");
+		}
+		animationData.sprites = LoadMarineMotion(MarineMotionPath(player, state), frames, two_fronts::MarineArmorFromGraphic(player._pgfxnum));
+		return;
+	}
+
 
 	const HeroClass cls = GetPlayerSpriteClass(player._pClass);
 	PlayerWeaponGraphic animWeaponId = GetPlayerWeaponGraphic(graphic, static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xF));
@@ -2254,6 +2347,18 @@ void NewPlrAnim(Player &player, player_graphic graphic, Direction dir, Animation
 
 void SetPlrAnims(Player &player)
 {
+	if (player.IsTwoFrontsMarine()) {
+		player._pNFrames = two_fronts::Mk1IdleFrames;
+		player._pWFrames = two_fronts::Mk1WalkFrames;
+		player._pHFrames = two_fronts::Mk1HitFrames;
+		player._pBFrames = two_fronts::Mk1BlockFrames;
+		player._pDFrames = two_fronts::Mk1DeathFrames;
+		player._pSFrames = two_fronts::Mk1CastFrames;
+		player._pSFNum = 3;
+		player._pAFrames = two_fronts::Mk1AttackFrames(player.marineVisual);
+		player._pAFNum = two_fronts::IsArmedVisual(player.marineVisual) ? 1 : 3;
+		return;
+	}
 	const HeroClass pc = player._pClass;
 	const PlayerAnimData &plrAtkAnimData = GetPlayerAnimDataForClass(pc);
 	auto gn = static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xFU);
@@ -2408,7 +2513,13 @@ void NextPlrLevel(Player &player)
 
 	CalcPlrInv(player, true);
 
-	if (CalcStatDiff(player) < 5) {
+	if (player.IsTwoFrontsMarine()) {
+		const int level = player.getCharacterLevel();
+		ModifyPlrStr(player, two_fronts::MarineAttributeGain(level, player._pBaseStr));
+		ModifyPlrMag(player, two_fronts::MarineAttributeGain(level, player._pBaseMag));
+		ModifyPlrDex(player, two_fronts::MarineAttributeGain(level, player._pBaseDex));
+		ModifyPlrVit(player, two_fronts::MarineAttributeGain(level, player._pBaseVit));
+	} else if (CalcStatDiff(player) < 5) {
 		player._pStatPts = CalcStatDiff(player);
 	} else {
 		player._pStatPts += 5;
@@ -2553,6 +2664,10 @@ void InitPlayer(Player &player, bool firstTime)
 	}
 
 	player._pAblSpells = GetSpellBitmask(GetPlayerStartingLoadoutForClass(player._pClass).skill);
+	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
+		for (const auto &innate : two_fronts::Classes[0].innates)
+			player._pAblSpells |= GetSpellBitmask(two_fronts::NativeSpell<SpellID>(innate.skill));
+	}
 
 	player._pInvincible = false;
 
@@ -2850,7 +2965,7 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}
 	if (totalDamage > 0 && player.pManaShield && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
-		const uint8_t manaShieldLevel = player._pSplLvl[static_cast<int8_t>(SpellID::ManaShield)];
+		const int manaShieldLevel = std::max<int>(player._pSplLvl[static_cast<int8_t>(SpellID::ManaShield)], player.GetInnateSpellLevel(SpellID::ManaShield));
 		if (manaShieldLevel > 0) {
 			totalDamage += totalDamage / -player.GetManaShieldDamageReduction();
 		}

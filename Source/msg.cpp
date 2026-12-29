@@ -1745,7 +1745,7 @@ size_t OnSpellWall(const TCmdLocParam4 &message, Player &player)
 	player.destParam1 = position.x;
 	player.destParam2 = position.y;
 	player.destParam3 = wParamDirection;
-	player.destParam4 = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.destParam4 = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 
 	return sizeof(message);
 }
@@ -1768,7 +1768,7 @@ size_t OnSpellTile(const TCmdLocParam3 &message, Player &player)
 	player.destAction = ACTION_SPELL;
 	player.destParam1 = position.x;
 	player.destParam2 = position.y;
-	player.destParam3 = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.destParam3 = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 
 	return sizeof(message);
 }
@@ -1875,7 +1875,7 @@ size_t OnSpellMonster(const TCmdParam4 &message, Player &player)
 	ClrPlrPath(player);
 	player.destAction = ACTION_SPELLMON;
 	player.destParam1 = monsterIdx;
-	player.destParam2 = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.destParam2 = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 
 	return sizeof(message);
 }
@@ -1896,7 +1896,7 @@ size_t OnSpellPlayer(const TCmdParam4 &message, Player &player)
 	ClrPlrPath(player);
 	player.destAction = ACTION_SPELLPLR;
 	player.destParam1 = playerIdx;
-	player.destParam2 = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.destParam2 = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 
 	return sizeof(message);
 }

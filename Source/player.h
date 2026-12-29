@@ -29,6 +29,8 @@
 #include "multi.h"
 #include "tables/playerdat.hpp"
 #include "tables/spelldat.h"
+#include "two_fronts/class_registry.hpp"
+#include "two_fronts/mk1_motion.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -302,6 +304,8 @@ struct Player {
 	ActorPosition position;
 	Direction _pdir; // Direction faced by player (direction enum)
 	HeroClass _pClass;
+	// Derived from equipped items, never serialized.
+	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
 
 private:
 	uint8_t _pLevel = 1; // Use get/setCharacterLevel to ensure this attribute stays within the accepted range
@@ -644,6 +648,20 @@ public:
 		}
 
 		return std::max<int>(_pISplLvlAdd + _pSplLvl[static_cast<std::size_t>(spell)], 0);
+	}
+
+	bool IsTwoFrontsMarine() const { return _pClass == HeroClass::PsionicMarine; }
+
+	int GetInnateSpellLevel(SpellID spell) const
+	{
+		return two_fronts::NativeInnateLevel(static_cast<uint8_t>(_pClass), spell);
+	}
+
+	int GetSpellLevel(SpellID spell, SpellType type) const
+	{
+		if (IsTwoFrontsMarine() && type == SpellType::Skill)
+			return GetInnateSpellLevel(spell);
+		return GetSpellLevel(spell);
 	}
 
 	/**

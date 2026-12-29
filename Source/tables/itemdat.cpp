@@ -5,6 +5,8 @@
  */
 
 #include "tables/itemdat.h"
+#include "two_fronts/class_menu.hpp"
+#include "two_fronts/native_binding_plan.hpp"
 
 #include <format>
 #include <string_view>
@@ -19,6 +21,7 @@
 #include "lua/lua_event.hpp"
 #include "tables/spelldat.h"
 #include "utils/str_cat.hpp"
+#include "utils/log.hpp"
 
 namespace devilution {
 
@@ -627,6 +630,13 @@ void LoadItemDat()
 	AdditionalUniqueBaseItemStringsToIndices.clear();
 	ItemMappingIdsToIndices.clear();
 	LoadItemDatFromFile(dataFile, filename, 0);
+	if (two_fronts::MarineNativeReadiness.Ready()) {
+		if (AllItemsList.size() != two_fronts::NativeBaselineItemCount)
+			app_fatal("HELYS: native base item count changed");
+		const std::string_view firearmFilename = "txtdata\\items\\helys_firearms.tsv";
+		DataFile firearmData = DataFile::loadOrDie(firearmFilename);
+		LoadItemDatFromFile(firearmData, firearmFilename, two_fronts::OriginalItemMappingBase);
+	}
 
 	lua::ItemDataLoaded();
 }

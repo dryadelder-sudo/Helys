@@ -122,4 +122,15 @@ constexpr SpellId NativeSpell(InnateSkill skill)
 	return SpellId::Null;
 }
 
+template <typename SpellId>
+constexpr int NativeInnateLevel(uint8_t classId, SpellId spell)
+{
+    const auto *definition = FindClass(classId);
+    if (definition != nullptr)
+        for (const auto &innate : definition->innates)
+            if (NativeSpell<SpellId>(innate.skill) == spell)
+                return innate.effectiveSpellLevel;
+    return 0;
+}
+
 } // namespace devilution::two_fronts

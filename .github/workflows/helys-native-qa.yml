@@ -1,0 +1,38 @@
+name: Helys native CPU QA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux development dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++-14 libsdl2-dev libsodium-dev libpng-dev libbz2-dev
+      - name: Verify native contracts
+        run: |
+          set -eu
+          mkdir -p /tmp/helys-tests
+          for name in class_menu class mk1_scale native_binding_plan sono_laser; do
+            g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource "test/two_fronts_${name}_test.cpp" -o "/tmp/helys-tests/$name"
+            "/tmp/helys-tests/$name"
+          done
+      - name: Configure CPU development target
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DDEBUG=ON -DBUILD_TESTING=OFF -DNONET=ON
+          -DDEVILUTIONX_SYSTEM_LUA=OFF -DDEVILUTIONX_STATIC_LUA=ON
+          -DDEVILUTIONX_DISABLE_EXCEPTIONS=ON -DDEVILUTIONX_DISABLE_RTTI=ON
+      - name: Compile native CPU target
+        run: cmake --build build --parallel 2

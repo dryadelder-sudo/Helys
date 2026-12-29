@@ -98,3 +98,6 @@ Base source: 3dd7898039c8d6d7ccb429ead8aab4a5be64de9e. Maintainer requested impl
 ## Marine M2a — 2026-12-29
 
 Base 6cf144ae95917ef8f7f34f8f65c7b503ad737e34. Corrected stale starter: Conventional Pistol (mapping 20003), native Buckler (2), new reserved Infinite Bottle (20024). Native class ID6 and Firearm item/affix symbols and parser routes introduced; no active class/item registry rows loaded. Central readiness and native hero/create/full-save/network guards prevent unsupported class alias or overwrite. Strict host tests PASS: two_fronts_sono_laser_test, two_fronts_native_binding_plan_test, two_fronts_class_menu_test. Real native compile/QA pending. Marine not yet playable; remaining M2/M3/M4 gates and P0 headless remain in HELYS_CONTENT_PORT.md. No Android/Windows release build or Drive checkpoint change.
+
+
+Marine M3a: gated native class/innate/progression/motion and starter pistol/buckler source wiring now exists; see [HELYS_CONTENT_PORT.md](HELYS_CONTENT_PORT.md). **Not playable yet**: gate remains closed pending Bottle, combat, wide saves and native/headless QA. No release build.

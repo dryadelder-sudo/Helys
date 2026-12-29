@@ -410,9 +410,16 @@ set(devilutionx_assets
   txtdata/classes/warrior/sprites.tsv
   txtdata/classes/warrior/starting_loadout.tsv
   txtdata/classes/classdat.tsv
+  txtdata/classes/helys_classdat.tsv
+  txtdata/classes/two_fronts_marine/attributes.tsv
+  txtdata/classes/two_fronts_marine/animations.tsv
+  txtdata/classes/two_fronts_marine/sounds.tsv
+  txtdata/classes/two_fronts_marine/sprites.tsv
+  txtdata/classes/two_fronts_marine/starting_loadout.tsv
   txtdata/items/item_prefixes.tsv
   txtdata/items/item_suffixes.tsv
   txtdata/items/itemdat.tsv
+  txtdata/items/helys_firearms.tsv
   txtdata/items/unique_itemdat.tsv
   txtdata/missiles/misdat.tsv
   txtdata/missiles/missile_sprites.tsv

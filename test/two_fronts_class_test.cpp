@@ -65,6 +65,12 @@ static_assert(NativeSpell<TestSpell>(InnateSkill::TrapDisarm) == TestSpell::Trap
 static_assert(NativeSpell<TestSpell>(InnateSkill::StaffRecharge) == TestSpell::StaffRecharge);
 static_assert(NativeSpell<TestSpell>(static_cast<InnateSkill>(255)) == TestSpell::Null);
 
+static_assert(NativeInnateLevel(6, TestSpell::TownPortal) == 15);
+static_assert(NativeInnateLevel(6, TestSpell::ManaShield) == 15);
+static_assert(NativeInnateLevel(6, TestSpell::ItemRepair) == 0);
+static_assert(NativeInnateLevel(0, TestSpell::TownPortal) == 0);
+static_assert(NativeInnateLevel(6, TestSpell::Null) == 0);
+
 int main()
 {
 	return ValidateRegistry() ? 0 : 1;

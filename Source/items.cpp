@@ -67,6 +67,7 @@
 #include "panels/info_box.hpp"
 #include "panels/ui_panels.hpp"
 #include "player.h"
+#include "two_fronts/native_binding_plan.hpp"
 #include "qol/stash.h"
 #include "quests.h"
 #include "sound_effect_enums.h"
@@ -2750,7 +2751,35 @@ PlayerArmorGraphic GetPlrAnimArmorId(Player &player)
 void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArmorGraphic animArmorId, bool loadgfx)
 {
 	const uint8_t gfxNum = static_cast<uint8_t>(animWeaponId) | static_cast<uint8_t>(animArmorId);
-	if (player._pgfxnum != gfxNum && loadgfx) {
+	bool marineVisualChanged = false;
+	if (player.IsTwoFrontsMarine()) {
+		using namespace two_fronts;
+		auto visual = MarineVisual::Unarmed;
+		bool shield = false;
+		for (const auto hand : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+			const auto &item = player.InvBody[hand];
+			if (item.isEmpty() || !item._iStatFlag)
+				continue;
+			shield |= item._itype == ItemType::Shield;
+			const int mapping = AllItemsList[item.IDidx].iMappingId;
+			if (ItemFamily(mapping) != NativeFamily::Firearm)
+				continue;
+			const auto firearm = static_cast<StarterItem>(mapping - OriginalItemMappingBase);
+			if (IsGatling(firearm))
+				visual = MarineVisual::Gatling;
+			else if (IsSniper(firearm) && visual != MarineVisual::Gatling)
+				visual = MarineVisual::Sniper;
+			else if (visual == MarineVisual::Unarmed)
+				visual = MarineVisual::Pistol;
+		}
+		if (shield && visual == MarineVisual::Unarmed)
+			visual = MarineVisual::Shield;
+		else if (shield && visual == MarineVisual::Pistol)
+			visual = MarineVisual::PistolShield;
+		marineVisualChanged = player.marineVisual != visual;
+		player.marineVisual = visual;
+	}
+	if ((player._pgfxnum != gfxNum || marineVisualChanged) && loadgfx) {
 		player._pgfxnum = gfxNum;
 		ResetPlayerGFX(player);
 		SetPlrAnims(player);
@@ -3049,10 +3078,33 @@ void CreatePlrItems(Player &player)
 		}
 	}
 
+	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
+		for (const auto &innate : two_fronts::Classes[0].innates)
+			player._pAblSpells |= GetSpellBitmask(two_fronts::NativeSpell<SpellID>(innate.skill));
+	}
 	InitCursor();
-	for (const _item_indexes itemData : loadout.items) {
-		if (itemData != _item_indexes::IDI_NONE)
-			CreateStartingItem(player, itemData);
+	if (player.IsTwoFrontsMarine()) {
+		using namespace two_fronts;
+		const auto pistol = ItemMappingIdsToIndices.find(MarinePistolMapping);
+		const auto buckler = ItemMappingIdsToIndices.find(NativeBucklerMapping);
+		if (pistol == ItemMappingIdsToIndices.end() || buckler == ItemMappingIdsToIndices.end())
+			app_fatal("HELYS: Marine starter mappings are missing");
+		if (AllItemsList[pistol->second].itype != ItemType::Firearm || AllItemsList[buckler->second].itype != ItemType::Shield)
+			app_fatal("HELYS: Marine starter item types are invalid");
+		for (const auto &binding : MarineStarterBindings) {
+			if (binding.slot == StarterSlot::BottleSlot)
+				continue; // shared Bottle creation is a separate, still closed gate
+			const auto mapping = ItemMappingIdsToIndices.find(binding.mapping);
+			auto &item = player.InvBody[binding.slot == StarterSlot::MainHand ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT];
+			InitializeItem(item, static_cast<_item_indexes>(mapping->second));
+			GenerateNewSeed(item);
+			item.updateRequiredStatsCacheForPlayer(player);
+		}
+	} else {
+		for (const _item_indexes itemData : loadout.items) {
+			if (itemData != _item_indexes::IDI_NONE)
+				CreateStartingItem(player, itemData);
+		}
 	}
 	FreeCursor();
 

@@ -25,3 +25,6 @@
 ## Pravidlo předání
 
 Android hlavní, Windows sekundární v jediném repozitáři. Jeden schválený Android job Build + LGPL Relink + Sign, tentýž permanentní klíč, po dispatch odkaz a nepollovat. Dokumentuj ověřené výsledky, jasné statusy a další krok; nehádej. Neupravuj historické archivy ani neprováděj zbytečné licenční audity. Upgrade, not overload.
+
+
+**Marine M3a WIP:** [HELYS_CONTENT_PORT.md – native wiring](HELYS_CONTENT_PORT.md#m3a--native-marine-wiring-2026-12-29). Native source hooks exist but remain gated; next: CPU Linux QA compile, complete Bottle/combat and versioned wide saves, then verify actual scene and enable together. Do not redo catalog or legacy renderer audit. No release build.
