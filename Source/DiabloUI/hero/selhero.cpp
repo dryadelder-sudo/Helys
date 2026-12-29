@@ -33,6 +33,7 @@
 #include "pfile.h"
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
+#include "two_fronts/native_binding_plan.hpp"
 #include "utils/enum_traits.h"
 #include "utils/format.hpp"
 #include "utils/language.h"
@@ -222,7 +223,13 @@ bool HelysClassAvailable(size_t id)
 {
     // Do not register/show a playable Marine until native data, assets, save
     // and combat hooks have been integrated and verified.
-    constexpr bool MarineReady = false;
+    static_assert(static_cast<int>(HeroClass::PsionicMarine) == two_fronts::MarineNativeClassId);
+    static_assert(IDI_WARRSHLD == two_fronts::NativeBucklerMapping);
+    const bool MarineReady = two_fronts::MarineNativeReadiness.Ready()
+        && GetNumPlayerClasses() > static_cast<size_t>(HeroClass::PsionicMarine)
+        && two_fronts::MarineStarterBindingsPresent([](int mapping) {
+            return ItemMappingIdsToIndices.find(mapping) != ItemMappingIdsToIndices.end();
+        });
     if (!two_fronts::ClassAvailable(id, gbIsHellfire, gbIsSpawn, selhero_isMultiPlayer, gbVanilla, MarineReady))
         return false;
     const auto cls = static_cast<HeroClass>(id);

@@ -12,7 +12,9 @@ using namespace devilution::two_fronts;
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL line " << __LINE__ << ": " #condition "\n"; std::exit(1); } } while (false)
 
 static_assert(MarineStartingInventory.size() == 2);
-static_assert(MarineStartingInventory[0] == StarterItem::Pistol);
+static_assert(MarineStartingInventory[0] == StarterItem::ConventionalPistol);
+static_assert(FindFirearm(MarineStartingInventory[0])->minDamage == 1);
+static_assert(FindFirearm(MarineStartingInventory[0])->maxDamage == 4);
 static_assert(MarineStartingInventory[1] == StarterItem::WarriorBuckler);
 static_assert(ProjectileTier(StarterItem::ConventionalPistol) == -1);
 static_assert(ProjectileTier(StarterItem::GravityGatling) == 3);

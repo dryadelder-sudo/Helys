@@ -1,7 +1,9 @@
 // Original HELYS serialized mappings, recovered from 0.9.20 native_items.hpp.
 // Pure plan only. No native item registration until load/save/combat gates pass.
 #pragma once
+#include <array>
 #include <cstddef>
+#include "two_fronts/sono_laser.hpp"
 #include <cstdint>
 namespace devilution::two_fronts {
 enum class NativeFamily : uint8_t { Firearm, Horizon, Resonance, Defense, Invalid };
@@ -13,6 +15,28 @@ inline constexpr int OriginalItemMappingBase=20000;
 inline constexpr int OriginalUniqueMappingBase=21000;
 inline constexpr int OriginalHelysItems=24;
 inline constexpr int OriginalHelysUniques=42;
+// Reserved after the 24 recovered original base mappings; not registered yet.
+inline constexpr int InfiniteBottleMapping=OriginalItemMappingBase+OriginalHelysItems;
+inline constexpr int NativeBucklerMapping=2; // IDI_WARRSHLD, native table
+inline constexpr int MarinePistolMapping=OriginalItemMappingBase+static_cast<int>(MarineStartingInventory[0]);
+enum class StarterSlot : uint8_t { MainHand, OffHand, BottleSlot };
+struct StarterBinding { StarterSlot slot; int mapping; };
+inline constexpr std::array<StarterBinding,3> MarineStarterBindings {{
+    {StarterSlot::MainHand, MarinePistolMapping},
+    {StarterSlot::OffHand, NativeBucklerMapping},
+    {StarterSlot::BottleSlot, InfiniteBottleMapping},
+}};
+static_assert(MarinePistolMapping==20003 && InfiniteBottleMapping==20024);
+static_assert(MarineStartingInventory[1]==StarterItem::WarriorBuckler);
+// The bottle is a new non-firearm item shared by all characters; it is not
+// part of the original 24-item catalog or the firearm enum/index space.
+template<class Lookup>
+constexpr bool MarineStarterBindingsPresent(Lookup lookup)
+{
+    for(const auto &item:MarineStarterBindings)
+        if(!lookup(item.mapping)) return false;
+    return true;
+}
 constexpr NativeFamily ItemFamily(int mapping)
 {
     if(mapping>=20000&&mapping<20015)return NativeFamily::Firearm;

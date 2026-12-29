@@ -24,7 +24,7 @@ constexpr unsigned AudioTier(StarterItem item) {
     return i==0?1:i==1?0:i;
 }
 inline constexpr std::array<StarterItem, 2> MarineStartingInventory {
-    StarterItem::Pistol, StarterItem::WarriorBuckler
+    StarterItem::ConventionalPistol, StarterItem::WarriorBuckler
 };
 
 struct FirearmDefinition {
@@ -180,6 +180,8 @@ private:
     unsigned previousUniqueCooldown_=HelysUniqueCooldownPercent;
 };
 
+// Legacy reference only. The new native Marine must use rpg_rules.hpp class-based
+// regeneration and combat gate; never apply this older VIT multiplier as well.
 class PsionicRegeneration {
 public:
 	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64, uint16_t vitality = 0, unsigned bonusMultiplier = 1, unsigned bonusPercent = 0)

@@ -1324,6 +1324,9 @@ void GetItemBonus(const Player &player, Item &item, int minlvl, int maxlvl, bool
 	case ItemType::Bow:
 		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Bow, onlygood);
 		break;
+	case ItemType::Firearm:
+		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Firearm, onlygood);
+		break;
 	case ItemType::Shield:
 		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Shield, onlygood);
 		break;
@@ -2291,6 +2294,9 @@ std::string GetTranslatedItemNameMagical(const Item &item, bool hellfireItem, bo
 		break;
 	case ItemType::Bow:
 		affixItemType = AffixItemType::Bow;
+		break;
+	case ItemType::Firearm:
+		affixItemType = AffixItemType::Firearm;
 		break;
 	case ItemType::Shield:
 		affixItemType = AffixItemType::Shield;

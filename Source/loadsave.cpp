@@ -38,6 +38,7 @@
 #include "qol/stash.h"
 #include "stores.h"
 #include "tables/playerdat.hpp"
+#include "two_fronts/class_menu.hpp"
 #include "utils/algorithm/container.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
@@ -488,7 +489,10 @@ void LoadPlayer(LoadHelper &file, Player &player)
 
 	file.NextBytes(player._pName, PlayerNameLength);
 	TerminateUtf8(player._pName, PlayerNameLength);
-	player._pClass = static_cast<HeroClass>(file.NextLE<int8_t>());
+	const auto savedClass = static_cast<uint8_t>(file.NextLE<int8_t>());
+	if (!two_fronts::NativeClassLoadAllowed(savedClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Ready()))
+		app_fatal(_("Unsupported character class"));
+	player._pClass = static_cast<HeroClass>(savedClass);
 	file.Skip(3); // Alignment
 	player._pStrength = file.NextLE<int32_t>();
 	player._pBaseStr = file.NextLE<int32_t>();

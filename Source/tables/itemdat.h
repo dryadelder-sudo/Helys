@@ -282,6 +282,9 @@ enum item_cursor_graphic : uint8_t {
 	ICURS_BLITZEN                     = 219,
 	ICURS_DEMON_PLATE_ARMOR           = 225,
 	ICURS_BOVINE                      = 226,
+	ICURS_TF_PISTOL                   = 229,
+	ICURS_TF_SNIPER                   = 230,
+	ICURS_TF_GATLING                  = 231,
 
 	ICURS_DEFAULT = static_cast<uint8_t>(-1),
 	// clang-format on
@@ -302,6 +305,7 @@ enum class ItemType : int8_t {
 	Gold,
 	Ring,
 	Amulet,
+	Firearm, // appended; native catalog remains inactive until audited
 	None = -1,
 };
 
@@ -617,6 +621,7 @@ enum class AffixItemType : uint8_t {
 	Weapon    = 1 << 3,
 	Shield    = 1 << 4,
 	Armor     = 1 << 5,
+	Firearm   = 1 << 6,
 	// clang-format on
 };
 use_enum_as_flags(AffixItemType);

@@ -23,6 +23,7 @@ enum class HeroClass : uint8_t {
 	Monk,
 	Bard,
 	Barbarian,
+	PsionicMarine, // reserved stable ID 6; LAST remains the active native baseline
 
 	NUM_MAX_CLASSES = std::numeric_limits<uint8_t>::max(),
 

@@ -1,6 +1,17 @@
 #include "two_fronts/class_menu.hpp"
 #include <cassert>
 using namespace devilution::two_fronts;
+static_assert(!MarineNativeReadiness.Ready());
+static_assert(MarineReadiness{true,true,true,true,true,true}.Ready());
+static_assert(!MarineReadiness{true,true,true,true,true,false}.Ready());
+static_assert(NativeClassLoadAllowed(5,6,false,false,false,false));
+static_assert(!NativeClassLoadAllowed(6,6,false,false,false,true));
+static_assert(!NativeClassLoadAllowed(6,7,false,false,false,false));
+static_assert(NativeClassLoadAllowed(6,7,false,false,false,true));
+static_assert(!NativeClassLoadAllowed(6,7,false,true,false,true));
+static_assert(!NativeClassLoadAllowed(6,7,true,false,false,true));
+static_assert(!NativeClassLoadAllowed(6,7,false,false,true,true));
+static_assert(!NativeClassLoadAllowed(7,8,false,false,false,true));
 int main()
 {
     for (unsigned id=0;id<7;++id) {

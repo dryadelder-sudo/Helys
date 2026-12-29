@@ -251,6 +251,9 @@ std::expected<item_cursor_graphic, std::string> ParseItemCursorGraphic(std::stri
 	if (value == "BLITZEN") return ICURS_BLITZEN;
 	if (value == "DEMON_PLATE_ARMOR") return ICURS_DEMON_PLATE_ARMOR;
 	if (value == "BOVINE") return ICURS_BOVINE;
+	if (value == "TF_PISTOL") return ICURS_TF_PISTOL;
+	if (value == "TF_SNIPER") return ICURS_TF_SNIPER;
+	if (value == "TF_GATLING") return ICURS_TF_GATLING;
 	if (value == "") return ICURS_DEFAULT;
 
 	// also support providing the item cursor icon frame number directly
@@ -265,6 +268,7 @@ std::expected<ItemType, std::string> ParseItemType(std::string_view value)
 	if (value == "Sword") return ItemType::Sword;
 	if (value == "Axe") return ItemType::Axe;
 	if (value == "Bow") return ItemType::Bow;
+	if (value == "Firearm") return ItemType::Firearm;
 	if (value == "Mace") return ItemType::Mace;
 	if (value == "Shield") return ItemType::Shield;
 	if (value == "LightArmor") return ItemType::LightArmor;
@@ -550,6 +554,7 @@ std::expected<AffixItemType, std::string> ParseAffixItemType(std::string_view va
 {
 	if (value == "Misc") return AffixItemType::Misc;
 	if (value == "Bow") return AffixItemType::Bow;
+	if (value == "Firearm") return AffixItemType::Firearm;
 	if (value == "Staff") return AffixItemType::Staff;
 	if (value == "Weapon") return AffixItemType::Weapon;
 	if (value == "Shield") return AffixItemType::Shield;
@@ -724,6 +729,7 @@ std::string_view ItemTypeToString(ItemType itemType)
 	case ItemType::Sword: return "Sword";
 	case ItemType::Axe: return "Axe";
 	case ItemType::Bow: return "Bow";
+	case ItemType::Firearm: return "Firearm";
 	case ItemType::Mace: return "Mace";
 	case ItemType::Shield: return "Shield";
 	case ItemType::LightArmor: return "LightArmor";

@@ -3,6 +3,12 @@
 using namespace devilution::two_fronts;
 int main()
 {
+    static_assert(MarineStarterBindings[0].mapping==20003);
+    static_assert(MarineStarterBindings[1].mapping==2);
+    static_assert(MarineStarterBindings[2].mapping==20024);
+    static_assert(MarineStarterBindings[2].slot==StarterSlot::BottleSlot);
+    static_assert(MarineStarterBindingsPresent([](int mapping){return mapping==2||mapping==20003||mapping==20024;}));
+    static_assert(!MarineStarterBindingsPresent([](int mapping){return mapping!=20024;}));
     static_assert(NativeCapacityValid(6,168,90));
     static_assert(NativeCapacityValid(6,168,110));
     static_assert(!NativeCapacityValid(7,168,90));
