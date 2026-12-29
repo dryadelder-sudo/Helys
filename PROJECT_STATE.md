@@ -104,3 +104,5 @@ Marine M3a: gated native class/innate/progression/motion and starter pistol/buck
 
 
 **Combat M4a (2026-12-29):** native gun and dual-hand source wired above KAYO, including CPU projection sniper zoom, input ownership and sound. Four portable combat/regression tests PASS; native compilation and in-game QA not yet run. Marine readiness remains closed, no build/checkpoint. See FPS_COMBAT_PORT.md for exact controls and remaining advanced mechanics.
+
+Linux CPU QA #1 manually dispatched: https://github.com/dryadelder-sudo/Helys/actions/runs/52617275762 — exact source 1bce1739b0f4f7a120a9543221c4076708bb7860, branch main, native-cpu job 162822451289, observed in progress. This is development compilation/contract verification, not an APK/EXE release or accepted checkpoint. No automatic retries or monitoring.
