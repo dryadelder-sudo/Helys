@@ -62,3 +62,5 @@ Maintainer confirmed future elemental immunity at raw resistance >=200%, evaluat
 Maintainer approved wide 64-bit RPG stat architecture (uint64 XP, uint32 character level), adaptive compact formatting with precise detail views, and dropping legacy save compatibility while requiring correct new-format save/load. STAT_RANGE_AUDIT.md updated; implementation and build pending.
 
 Maintainer approved separate shield-block overflow: >100% raw block provides physical blocked-damage restoration (HP first, then mana) or elemental reflection; actual block chance stays <=100%, elemental resistance/immunity unchanged. STAT_RANGE_AUDIT.md updated; runtime pending.
+
+Correction superseding earlier shield reflect draft: no shield + elemental resistance >200% reflects; >=200% is immune. Shield equipped + valid block above 100%: physical overflow heals HP, elemental overflow restores mana, no reflection from this mechanic. Exact reflect scaling and physical-heal surplus routing awaiting clarification. STAT_RANGE_AUDIT.md updated, runtime unchanged.
