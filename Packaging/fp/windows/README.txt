@@ -2,7 +2,7 @@ Diablo First-Person
 ===================
 
 A first-person view for Diablo and Hellfire, built on DevilutionX. You walk through Tristram and the dungeon
-at eye level, aim with a crosshair and fight with your weapon in hand. Press F4 at any time to switch between
+at eye level, aim with a crosshair and fight. Press F4 at any time to switch between
 first person and the original view. The game itself is unchanged: same levels, monsters, items and saves.
 
 Project page: https://github.com/Kayo-b/DevilutionX1p
@@ -16,9 +16,6 @@ What you need
       https://www.gog.com/en/game/diablo
   Install it with GOG Galaxy or GOG's offline installer first.
 
-- Optional, for the weapon in your hand: The Elder Scrolls II: Daggerfall, which is free on GOG:
-      https://www.gog.com/en/game/the_elder_scrolls_chapter_ii_daggerfall
-  Its first-person weapon art is copied from your own install; this mod includes none of it.
 
 
 Setting it up
@@ -28,15 +25,13 @@ Setting it up
 2. Double-click Install.bat. It:
    - finds your Diablo data (DIABDAT.MPQ) or asks for its folder,
    - asks whether to set up Diablo alone or Diablo + Hellfire (when Hellfire's data is there),
-   - asks whether to use Daggerfall's weapons, and finds Daggerfall or asks for its folder,
    - copies those files into this folder, and makes desktop and Start menu shortcuts.
 3. Start the game from the shortcuts, or with devilutionx.exe.
 
-You can run Install.bat again at any time to change your answers (for example to add Hellfire or the weapons).
+You can run Install.bat again at any time to change your answers (for example to add Hellfire).
 
 Without Install.bat: copy DIABDAT.MPQ (and for Hellfire: hellfire.mpq, hfmonk.mpq, hfmusic.mpq, hfvoice.mpq)
-next to devilutionx.exe, and Daggerfall's WEAPON00.CIF to WEAPON11.CIF and ART_PAL.COL (from its ARENA2 folder)
-into a folder named daggerfall next to devilutionx.exe.
+next to devilutionx.exe.
 
 If Windows SmartScreen warns about an unrecognised app, choose "More info" and "Run anyway": the game isn't signed.
 

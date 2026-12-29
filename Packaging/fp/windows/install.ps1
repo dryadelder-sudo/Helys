@@ -1,21 +1,16 @@
 # Diablo First-Person (a DevilutionX mod): sets the game up in this folder. Install.bat runs it.
 #
-# Copies your Diablo data (DIABDAT.MPQ, and Hellfire's if you want it) next to devilutionx.exe, and, if you want the
-# weapons in hand, the first-person weapon art of your own copy of The Elder Scrolls II: Daggerfall into daggerfall\.
+# Copies your Diablo data (DIABDAT.MPQ, and Hellfire's if you want it) next to devilutionx.exe.
 # Then makes shortcuts. The game starts in first person (F4 switches to the original view).
 #
 # Options, each answering its question (Install.bat passes them on):
 #   -Diablo <folder>          the folder with DIABDAT.MPQ (Hellfire: hellfire.mpq and hf*.mpq beside it or in hellfire\)
 #   -Game diablo|hellfire     Diablo alone, or Diablo + Hellfire (when Hellfire's data is there, the default)
-#   -Daggerfall <folder>      Daggerfall's ARENA2 folder, or the folder Daggerfall is installed in
-#   -NoDaggerfall             no weapons in hand
 #   -NoShortcuts              no desktop or Start menu shortcuts
 #   -Yes                      take every default without asking
 param(
 	[string]$Diablo = '',
 	[string]$Game = '',
-	[string]$Daggerfall = '',
-	[switch]$NoDaggerfall,
 	[switch]$NoShortcuts,
 	[switch]$Yes
 )
@@ -23,10 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $GogDiablo = 'https://www.gog.com/en/game/diablo'
-$GogDaggerfall = 'https://www.gog.com/en/game/the_elder_scrolls_chapter_ii_daggerfall'
 $HellfireFiles = @('hellfire.mpq', 'hfmonk.mpq', 'hfmusic.mpq', 'hfvoice.mpq', 'hfbard.mpq', 'hfbarb.mpq', 'hfopt1.mpq', 'hfopt2.mpq')
-$DaggerfallFiles = @('WEAPON00.CIF', 'WEAPON01.CIF', 'WEAPON02.CIF', 'WEAPON03.CIF', 'WEAPON04.CIF', 'WEAPON05.CIF',
-	'WEAPON06.CIF', 'WEAPON07.CIF', 'WEAPON08.CIF', 'WEAPON09.CIF', 'WEAPON10.CIF', 'WEAPON11.CIF', 'ART_PAL.COL')
 
 function Step($text) { Write-Host ''; Write-Host "==> $text" -ForegroundColor White }
 function Info($text) { Write-Host "    $text" }
@@ -185,78 +177,6 @@ if ($contents -eq 'Diablo + Hellfire') {
 }
 if ($Game -eq 'hellfire') { Info 'Diablo + Hellfire' } else { Info 'Diablo' }
 
-# --- Daggerfall -------------------------------------------------------------------------------------------------------
-
-# The folder (ARENA2) with WEAPON00.CIF in it, in or under a folder.
-function Arena2In($dir) {
-	if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
-	$hit = Get-ChildItem -LiteralPath $dir -Filter 'WEAPON00.CIF' -File -Recurse -Depth 4 -ErrorAction SilentlyContinue | Select-Object -First 1
-	if ($hit) { return $hit.DirectoryName }
-	return $null
-}
-function SteamLibraries() {
-	$libraries = @()
-	$steam = $null
-	try { $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath } catch { }
-	if (-not $steam) { $steam = "${env:ProgramFiles(x86)}\Steam" }
-	$libraries += $steam
-	$vdf = "$steam\steamapps\libraryfolders.vdf"
-	if (Test-Path -LiteralPath $vdf) {
-		foreach ($line in Get-Content -LiteralPath $vdf) {
-			if ($line -match '^\s*"path"\s*"(.+)"') { $libraries += $Matches[1].Replace('\\', '\') }
-		}
-	}
-	return $libraries
-}
-function DetectDaggerfall() {
-	$candidates = @((Join-Path $Here 'daggerfall'))  # the others as strings, as in DetectDiablo
-	$candidates += GogFolders '*Daggerfall*'
-	foreach ($lib in SteamLibraries) { $candidates += "$lib\steamapps\common\The Elder Scrolls II Daggerfall" }
-	$candidates += @('C:\GOG Games\Daggerfall', 'D:\GOG Games\Daggerfall', "${env:ProgramFiles(x86)}\GOG Galaxy\Games\Daggerfall",
-		'C:\dosgames\DAGGER', 'C:\DAGGER', "${env:ProgramFiles(x86)}\Bethesda Softworks\Daggerfall")
-	$found = @()
-	foreach ($c in $candidates) {
-		$arena2 = Arena2In $c
-		if ($arena2 -and $found -notcontains $arena2) { $found += $arena2 }
-	}
-	return $found
-}
-
-Step 'Weapons in hand (optional)'
-$arena2 = $null
-if ($NoDaggerfall) {
-	Info 'None.'
-} elseif ($Daggerfall) {
-	$arena2 = Arena2In $Daggerfall
-	if (-not $arena2) { Fail "no Daggerfall weapon art (WEAPON00.CIF) in $Daggerfall" }
-	Info $arena2
-} else {
-	Info 'First person can show the weapon you hold, using the first-person weapon art of'
-	Info "The Elder Scrolls II: Daggerfall, which is free: $GogDaggerfall"
-	Info 'It''s read from your own copy of Daggerfall: this mod includes none of it.'
-	$found = @(DetectDaggerfall)
-	if ($found.Count -gt 0) {
-		Info 'Found Daggerfall''s art in:'
-		for ($i = 0; $i -lt $found.Count; $i++) { Info "  $($i + 1)) $($found[$i])" }
-		if (YesNo 'Use Daggerfall''s weapons?' $true) {
-			$picked = PickFolder $found 'Which one?' 'Daggerfall''s folder'
-			$arena2 = Arena2In $picked
-			if (-not $arena2) { Fail "no Daggerfall weapon art (WEAPON00.CIF) in $picked" }
-		}
-	} elseif (-not $Yes) {
-		Info 'Daggerfall wasn''t found. Install it (free on GOG) and run Install.bat again,'
-		if (YesNo 'or give the folder it''s in now?' $false) {
-			$picked = Ask 'Daggerfall''s folder (or B to browse)' 'B'
-			if ($picked -match '^[bB]$') { $picked = Browse 'Daggerfall''s folder (the one with ARENA2 in it)' }
-			$arena2 = Arena2In $picked
-			if (-not $arena2) { Fail "no Daggerfall weapon art (WEAPON00.CIF) in $picked" }
-		} elseif (YesNo 'Open Daggerfall''s GOG page in your browser?' $false) {
-			Start-Process $GogDaggerfall
-		}
-	}
-	if ($arena2) { Info "Using $arena2" } else { Info 'No weapons in hand (run Install.bat again to add them).' }
-}
-
 # --- Copy -------------------------------------------------------------------------------------------------------------
 
 Step "Setting up $Here"
@@ -283,24 +203,6 @@ if ($Game -eq 'diablo') {
 	}
 }
 Ok (Describe $Here)
-
-$daggerfallDir = Join-Path $Here 'daggerfall'
-if ($arena2) {
-	New-Item -ItemType Directory -Force -Path $daggerfallDir | Out-Null
-	$count = 0
-	foreach ($name in $DaggerfallFiles) {
-		$f = Join-Path $arena2 $name
-		if (Test-Path -LiteralPath $f) {
-			CopyAs $f (Join-Path $daggerfallDir $name)
-			$count++
-		} else {
-			Warn "Not in Daggerfall's folder: $name"
-		}
-	}
-	Ok "Daggerfall's weapons ($count of $($DaggerfallFiles.Count) files)"
-} elseif ($NoDaggerfall -and (Test-Path -LiteralPath $daggerfallDir)) {
-	Remove-Item -LiteralPath $daggerfallDir -Recurse -Force
-}
 
 # --- Shortcuts --------------------------------------------------------------------------------------------------------
 

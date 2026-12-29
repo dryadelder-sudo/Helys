@@ -2,11 +2,10 @@
 # Diablo First-Person (a DevilutionX mod): the Linux installer.
 #
 # Builds the game from this checkout (in a release package, takes the game built in it) and installs it with your
-# Diablo data and, if you want them, the first-person weapons drawn from your own copy of The Elder Scrolls II:
-# Daggerfall. The game it installs starts in first person (F4 switches to the original view).
+# Diablo data. The game it installs starts in first person (F4 switches to the original view).
 #
 #   ./install.sh                 asks each question, with the answer it found as the default
-#   ./install.sh --yes           takes every default: the data it finds, the weapons if Daggerfall is found
+#   ./install.sh --yes           takes every default: the data it finds
 #   ./install.sh --uninstall     removes the game, its launcher and its menu entries (your saves are kept)
 #
 # Options (each answers its question):
@@ -14,13 +13,10 @@
 #   --diablo PATH         the folder with DIABDAT.MPQ (Hellfire: hellfire.mpq and hf*.mpq beside it), or GOG's
 #                         offline installer (setup_diablo_*.exe; needs innoextract)
 #   --game diablo|hellfire   Diablo alone, or Diablo + Hellfire (when Hellfire's data is there, the default)
-#   --daggerfall DIR      Daggerfall's ARENA2 folder, or the folder Daggerfall is installed in
-#   --no-daggerfall       no weapons in hand
 #   --no-shortcuts        no devilutionx-fp command and no applications menu entries
 #   --jobs N              build jobs (default: every core)
 #
-# The game data: Diablo + Hellfire at https://www.gog.com/en/game/diablo; Daggerfall, free, at
-# https://www.gog.com/en/game/the_elder_scrolls_chapter_ii_daggerfall
+# The game data: Diablo + Hellfire at https://www.gog.com/en/game/diablo
 #
 # Your heroes and settings stay where DevilutionX keeps them (~/.local/share/diasurgical/devilution).
 set -euo pipefail
@@ -40,10 +36,9 @@ TOOLS="${XDG_CACHE_HOME:-$HOME/.cache}/devilutionx-fp/tools"
 CMAKE_VERSION=4.4.3
 NINJA_VERSION=1.13.2
 GOG_DIABLO=https://www.gog.com/en/game/diablo
-GOG_DAGGERFALL=https://www.gog.com/en/game/the_elder_scrolls_chapter_ii_daggerfall
 
 YES=0 UNINSTALL=0 SHORTCUTS=1 JOBS=""
-DIR="" DIABLO="" GAME="" DAGGERFALL="" NO_DAGGERFALL=0
+DIR="" DIABLO="" GAME=""
 
 if [ -t 1 ]; then
 	B=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GRN=$'\e[32m' YEL=$'\e[33m' RST=$'\e[0m'
@@ -106,8 +101,6 @@ while [ $# -gt 0 ]; do
 		GAME=${2:?--game needs diablo or hellfire} && shift
 		[[ "$GAME" =~ ^(diablo|hellfire)$ ]] || die "--game takes diablo or hellfire"
 		;;
-	--daggerfall) DAGGERFALL=$(expand_path "${2:?--daggerfall needs a folder}") && shift ;;
-	--no-daggerfall) NO_DAGGERFALL=1 ;;
 	--no-shortcuts) SHORTCUTS=0 ;;
 	--jobs) JOBS=${2:?--jobs needs a number} && shift ;;
 	-h | --help)
@@ -157,11 +150,6 @@ fi
 case "$DIR" in /*) ;; *) DIR="$PWD/$DIR" ;; esac
 [ "$DIR" != "$REPO" ] || die "pick a folder other than this one"
 info "$DIR"
-
-# Finds a file by name in any case: find_ci DIR name -> its path
-find_ci() {
-	find "$1" -maxdepth 1 -type f -iname "$2" -print -quit 2>/dev/null
-}
 
 # Folders that hold DIABDAT.MPQ or spawn.mpq, from the places Diablo is usually installed or unpacked, then GOG's
 # offline installers lying about (unpacked with innoextract, if it's there).
@@ -290,64 +278,6 @@ else
 	[ "$CONTENTS" = diablo ] && info "Hellfire's data (hellfire.mpq and hf*.mpq) isn't there; GOG's Diablo comes with it: $GOG_DIABLO"
 fi
 if [ "$GAME" = hellfire ]; then info "Diablo + Hellfire"; else info "$(describe_contents "${CONTENTS%% *}")"; fi
-
-# Daggerfall: the folder (ARENA2) with WEAPON00.CIF in it, from the folder given or the places it's usually installed.
-arena2_in() {
-	find "$1" -maxdepth 4 -type f -iname weapon00.cif -printf '%h\n' 2>/dev/null | head -n 1
-}
-detect_daggerfall() {
-	local roots=("$DIR/daggerfall" "$HOME/.wine/drive_c" "$HOME/.local/share/Steam/steamapps/common"
-		"$HOME/.steam/steam/steamapps/common" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
-		"$HOME/Games" "$HOME/GOG Games" "$HOME/Downloads" "$HOME/dosgames" "$HOME")
-	local vdf
-	for vdf in "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" "$HOME/.steam/steam/steamapps/libraryfolders.vdf"; do
-		[ -f "$vdf" ] || continue
-		while read -r lib; do roots+=("$lib/steamapps/common"); done < <(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"/\1/p' "$vdf")
-	done
-	local root
-	for root in "${roots[@]}"; do
-		[ -d "$root" ] || continue
-		local depth=7
-		[ "$root" = "$HOME" ] && depth=3
-		find "$root" -maxdepth "$depth" -type f -iname weapon00.cif -printf '%h\n' 2>/dev/null
-	done | awk '!seen[$0]++' | head -n 5
-}
-
-step "Weapons in hand (optional)"
-if [ "$NO_DAGGERFALL" = 1 ]; then
-	info "None."
-elif [ -n "$DAGGERFALL" ]; then
-	found=$(arena2_in "$DAGGERFALL")
-	[ -n "$found" ] || die "no Daggerfall weapon art (WEAPON00.CIF) in $DAGGERFALL"
-	DAGGERFALL=$found
-	info "$DAGGERFALL"
-else
-	info "First person can show the weapon you hold, using the first-person weapon art of"
-	info "The Elder Scrolls II: Daggerfall, which is free: ${B}$GOG_DAGGERFALL${RST}"
-	info "It's read from your own copy of Daggerfall: this mod includes none of it."
-	mapfile -t found < <(detect_daggerfall)
-	if [ ${#found[@]} -gt 0 ]; then
-		info "Found Daggerfall's art in:"
-		for i in "${!found[@]}"; do printf '      %s%d)%s %s\n' "$B" $((i + 1)) "$RST" "${found[$i]}"; done
-		if yesno "Use Daggerfall's weapons?" Y; then
-			ask "Pick a number, or type Daggerfall's folder:" 1
-			if [[ "$REPLY" =~ ^[0-9]+$ ]] && [ "$REPLY" -ge 1 ] && [ "$REPLY" -le ${#found[@]} ]; then
-				DAGGERFALL=${found[$((REPLY - 1))]}
-			else
-				DAGGERFALL=$(arena2_in "$(expand_path "$REPLY")")
-				[ -n "$DAGGERFALL" ] || die "no Daggerfall weapon art (WEAPON00.CIF) in $(expand_path "$REPLY")"
-			fi
-		fi
-	elif [ "$YES" != 1 ]; then
-		info "Daggerfall wasn't found. Install it (GOG's installer runs under Wine) and run this again,"
-		if yesno "or type the folder it's in now?" N; then
-			ask "Daggerfall's folder (the one with ARENA2 in it, or ARENA2 itself):" ""
-			DAGGERFALL=$(arena2_in "$(expand_path "$REPLY")")
-			[ -n "$DAGGERFALL" ] || die "no Daggerfall weapon art (WEAPON00.CIF) in $(expand_path "$REPLY")"
-		fi
-	fi
-	if [ -n "$DAGGERFALL" ]; then info "Using $DAGGERFALL"; else info "No weapons in hand (run this again to add them)."; fi
-fi
 
 DISTRO=""
 if [ -r /etc/os-release ]; then
@@ -609,25 +539,6 @@ if [ "$GAME" = diablo ]; then
 	done < <(diablo_files "$DIR")
 fi
 ok "$(describe_contents "$(contents_of "$DIR")")"
-
-# The weapon art goes in daggerfall/ next to the game, where it looks for it; the names in capitals, as it asks for them.
-if [ -n "$DAGGERFALL" ]; then
-	mkdir -p "$DIR/daggerfall"
-	count=0
-	for name in WEAPON00.CIF WEAPON01.CIF WEAPON02.CIF WEAPON03.CIF WEAPON04.CIF WEAPON05.CIF WEAPON06.CIF \
-		WEAPON07.CIF WEAPON08.CIF WEAPON09.CIF WEAPON10.CIF WEAPON11.CIF ART_PAL.COL; do
-		f=$(find_ci "$DAGGERFALL" "$name")
-		if [ -n "$f" ]; then
-			copy_as "$f" "$DIR/daggerfall/$name"
-			count=$((count + 1))
-		else
-			warn "Not in Daggerfall's folder: $name"
-		fi
-	done
-	ok "Daggerfall's weapons ($count of 13 files)"
-elif [ "$NO_DAGGERFALL" = 1 ]; then
-	rm -rf "$DIR/daggerfall"
-fi
 
 if [ "$SHORTCUTS" = 1 ]; then
 	mkdir -p "$(dirname "$BIN_LINK")" "$APPS"

@@ -45,7 +45,6 @@ Outside the repo (not committed: big source files):
 | Path | What it is |
 |---|---|
 | `~/Downloads/devilutionX/` | game data: `DIABDAT.MPQ`, `hellfire.mpq`, `hf*.mpq` (override with `FP_DATA_DIR`) |
-| `~/.wine/drive_c/GOG Games/Daggerfall/arena2/` | Daggerfall's first-person weapon art (`WEAPON*.CIF`, `ART_PAL.COL`), read at run time from your own copy and **never committed or shipped** (`FP_DAGGERFALL_DIR`, which `run.sh` sets to this folder; empty: no weapon drawn; unset: the `daggerfall` folder next to the game, where the installers copy it) |
 | `~/projects/diablo-hellfire-fp/*.7z, *.rar` | fan-made 3D models (plaza, church, dungeon pieces, Adria's shack, hell stairs) from Nexus Mods 67266; **free, non-commercial use only**: see `assets/fp/CREDITS.md` |
 | `~/projects/diablo-hellfire-fp/research/{tristram_plaza,church,dungeon_pieces}/` | the extracted models and textures the export scripts read (override with `FP_PLAZA_DIR`, `FP_CHURCH_DIR`, `FP_DUNGEON_PIECES_DIR`; `export_dungeon_textures.py` extracts the kit textures it misses from `FP_DUNGEON_PIECES_ARCHIVE`, the `.7z`, with `7z`) |
 | `~/projects/diablo-hellfire-fp/research/adria/` | "Adria's Shack" (Nexus 67266) unpacked: `Adria_shack_hinges.obj` and its textures (`FP_ADRIA_DIR`; `export_landmarks.py` extracts it from `FP_ADRIA_ARCHIVE`, the `.7z`, if missing) |
@@ -69,7 +68,6 @@ All first-person code lives in `Source/fp/` of each checkout:
 | `fp_world.cpp/.hpp` | collects the sprites to draw (monsters, NPCs, objects, items, missiles, corpses, props); sizes and grounding |
 | `fp_controls.cpp` | movement, mouse/gamepad look, pitch limit, taking over click-to-walk |
 | `fp_pick.cpp` | what the crosshair points at |
-| `fp_weapon.cpp/.hpp` | the weapon in hand: reads Daggerfall's `WEAPON*.CIF`, picks one for the equipped Diablo weapon, swings it with the attack |
 | `fp_autotest.cpp` | headless scripted runs (`FP_TEST_STEPS`) |
 | `Source/lua/modules/dev/fp.cpp` | the `dev.fp.*` console commands |
 
@@ -141,7 +139,7 @@ corner), set up with their data by an installer. **Code that uses the console or
 
 - **Linux: `install.sh`** builds `build-release/` (Release, the system's libraries where it has them) and installs to
   `~/.local/share/devilutionx-fp`: the binary, `assets/` and `mods/` from the build, the MPQs (Diablo alone or with
-  Hellfire, as the player picks), Daggerfall's 13 files in `daggerfall/`, a `~/.local/bin/devilutionx-fp` link and
+  Hellfire, as the player picks), a `~/.local/bin/devilutionx-fp` link and
   `.desktop` entries. The questions come first (each has an option for an unattended run: `--help`), then the build.
   To try it without touching your own install: `./install.sh --yes --dir /tmp/fp-test --no-shortcuts`.
 - **Windows: `Packaging/fp/package-windows.sh`** cross-compiles on Linux with llvm-mingw
@@ -186,7 +184,6 @@ Open the console with the backtick key, then run `dev = require('devilutionx.dev
 | `dev.fp.pick()` | what the crosshair aims at (a monster, a door, an object, an item), as a click there takes it |
 | `dev.fp.operate(x, y)` | operate the object at a tile as a click would (open a sarcophagus, a door, a chest) |
 | `dev.fp.townwarps(mask)` | open the town's warps (1 catacombs, 2 caves, 4 hell): the town shows their entrances once entered again |
-| `dev.fp.weapon(file, record, frame)` | show one Daggerfall weapon frame (`WEAPON<file>.CIF`; record 0 rest, 1-6 strikes); no arguments to follow the player again |
 | `dev.fp.modeltextures(bool)` | town buildings with the 3D models' own textures (default) or their projected iso art |
 | `dev.fp.sarcophagus(bool)` | use the 3D mod-kit sarcophagus model (default on), or a box of its sprite |
 | `dev.fp.sky(bool)` | the town's night skybox (default) or a flat sky colour |
@@ -929,17 +926,6 @@ Texturing modes for structure faces (`AddStructureFace(..., mapping)`):
 | `MeshWallFace` | one wall-face texture |
 | `MeshArcade` | the arch wall |
 | `MeshClean` | a surface of the clean dungeon's texture set, by the triangle's texture coordinates (`cleanSurface`, `uv`) |
-
-### 5.6.1 The weapon in hand
-- Daggerfall's first-person weapon art, drawn over the view (`fp_weapon.cpp`). The CIF format is described at the
-  top of the file. It is put away in Tristram, where no one fights (`DrawFirstPersonWeapon`: not in town, but for a
-  preview with `dev.fp.weapon`). Colours map to the palette's fixed half (128-255), so they are the same on every level.
-- Which art for which Diablo weapon: `WeaponFileFor`. Dagger and short sword: 02 (gauntlet and blade); other swords:
-  04 (uniques: the gilt 00); axes: 08; maces, clubs, morning stars: 05; flail: 06; war hammer, maul: 07; staves: 01;
-  bows: 09; nothing in hand: 10 (fists). 03 (a long blade cut off at Daggerfall's HUD) and 11 (werecreature claws)
-  are unused.
-- A melee attack plays one of the six strike records (going round them) over Diablo's attack animation; a bow
-  plays its seven frames over the ranged attack.
 
 ### 5.7 Palette pitfalls (learned the hard way)
 - Darkening colours with the game's light tables turns some colours **red**. For mesh shading, use
