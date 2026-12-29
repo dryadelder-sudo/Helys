@@ -52,3 +52,7 @@ Compared original archived c2629aa policy and native hand/item hooks against cur
 ## Sono beam direction — 2026-12-29
 
 Maintainer deferred Sono projectiles in favor of a future beam ray generator. Recorded design direction only; native firearm work remains first. Conventional/native ranged mechanics unchanged, Gravity details pending. No runtime source, GPU, build or checkpoint changes.
+
+## Stat range audit — 2026-12-29
+
+Read current source: resistance 75 (signed 8-bit), HP/mana 2,000 (fixed-point), derived attributes 750, packed base/points uint8, 50 levels configured, XP uint32, item affix resource overflow risks. See STAT_RANGE_AUDIT.md for boundaries, save compatibility and proposed migration. No target caps approved, no runtime changes/build/native verification.

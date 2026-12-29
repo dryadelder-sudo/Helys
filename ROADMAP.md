@@ -13,3 +13,5 @@
 - M2 equipment gate: [FPS combat and equip parity](FPS_COMBAT_PORT.md). Preserve original class/Godlike hand matrix, separate native Firearm type and affix eligibility, shield identity, and per-hand clocks. Verify Diablo and Hellfire item data and save behavior before activation; no native feature enable in the staged catalog checks.
 
 - Future Sono beam generator: replace the old Sono flying-projectile plan with ray-based beams and shared hit/visual endpoints after native firearm integration. Conventional hitscan unchanged; Gravity behavior remains open. See FPS_COMBAT_PORT.md. No implementation until the appropriate later stage.
+
+- Before activating extreme HELYS unique bonuses: read [STAT_RANGE_AUDIT.md](STAT_RANGE_AUDIT.md). Plan wider arithmetic/serialization for stats, HP/mana, XP/level, raw vs effective resistance and UI; choose balance caps with maintainer. Preserve old save compatibility and avoid negative damage / overflow. No automatic changes to caps or build.
