@@ -60,3 +60,5 @@ Read current source: resistance 75 (signed 8-bit), HP/mana 2,000 (fixed-point), 
 Maintainer confirmed future elemental immunity at raw resistance >=200%, evaluated before penetration: ordinary resistance can be penetrated, true immunity cannot. Recorded in STAT_RANGE_AUDIT.md; remaining mitigation details pending, runtime unchanged.
 
 Maintainer approved wide 64-bit RPG stat architecture (uint64 XP, uint32 character level), adaptive compact formatting with precise detail views, and dropping legacy save compatibility while requiring correct new-format save/load. STAT_RANGE_AUDIT.md updated; implementation and build pending.
+
+Maintainer approved separate shield-block overflow: >100% raw block provides physical blocked-damage restoration (HP first, then mana) or elemental reflection; actual block chance stays <=100%, elemental resistance/immunity unchanged. STAT_RANGE_AUDIT.md updated; runtime pending.
