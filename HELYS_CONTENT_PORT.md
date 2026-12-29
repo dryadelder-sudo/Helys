@@ -34,3 +34,5 @@ Recovered remaining independent animation selection/scale, palette/CLX adapter, 
 ## FPS combat follow-up (2026-12-29)
 
 See FPS_COMBAT_PORT.md for original combat parity, scoped KAYO native ranged movement restoration and staged per-hand input/talent contracts. Actual firearm and dual-wield execution remain M2–M4 native work. No legacy architecture, renderer, GPU work or new build.
+
+**Headless dependency/update:** native M2–M4 feature gates remain; current development P0 is [docs/HEADLESS.md](docs/HEADLESS.md), first actual equipment reference Horizon once native registry and block/animation hooks work. Later approved STAT_RANGE_AUDIT governs 64-bit stats and new-format saves (old development compatibility not required); FPS_COMBAT_PORT governs Sono beam instead of old Sono flying projectiles. Do not copy outdated legacy implementation wholesale or treat staged assets as runtime. No new implementation/build.

@@ -7,3 +7,7 @@ Before dispatch: inspect exact main SHA and existing runs; review changed files,
 JDK 17, SDK 35, NDK 29.0.14206865, CMake 3.31.0, gettext and glslang-tools. Application ID and permanent signing cert are documented in AGENTS.md. versionCode = 1000 + run number; versionName 0.0 for first baseline. On dispatch report run URL and stop; only check later on explicit request. On success verify artifact and deliver standalone APK on request. Host checks, CI, relink, signed payload and handset test are distinct evidence.
 
 Drive checkpoint backups resumed by maintainer; retain exact signed 0.0 and separate source-only WIP. Windows packaging/build not yet verified and not dispatched.
+
+## Future DEV/QA host path (planned)
+
+[Headless development architecture](docs/HEADLESS.md) specifies CPU-first local Linux or explicitly approved Linux QA runner, preflight dependencies and authorized data, offscreen SDL debug tooling, real capture and isolated deterministic fixtures, incremental compilation and artifact reports. Native Android release still one authorized dispatch only; Windows secondary. No host compilation, CI workflow edit or release dispatch as part of this documentation change. Vulkan SDK/Lavapipe is not required for CPU tests; optional future P3 GPU validation. Relevant QA must pass before any authorized release (with blocked tests/limitations disclosed); acceptance remains separate device evidence.
