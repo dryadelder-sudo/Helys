@@ -31,3 +31,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Sono:** staré letící projektily pro Sono nepřenášet; později společný beam ray generator (Sono-Laser/Plasma/Resonance), viz FPS_COMBAT_PORT.md. Zachovat per-hand cadence/mana/damage a KAYO kolize. Conventional hitscan a nativní zbraně/kouzla neměnit; Gravity dořešit později. Teď jen plán, bez buildu.
 
 **Rozsahy statů:** STAT_RANGE_AUDIT.md — ověřené limity a rizika ukládání, přetečení, UI, XP a levelů. Před aktivací Godlike efektů vyřešit rozšířený formát a aritmetiku, výši limitů schválí maintainer. Zatím žádná změna runtime/buildu.
+
+**Resist:** raw >=200 % = skutečná imunita daného elementu, vyhodnotit před penetrací; penetrace imunitu nesnižuje. Pod hranicí funguje běžná penetrace, zbytek detailů dořešit. STAT_RANGE_AUDIT.md, zatím bez implementace/buildu.

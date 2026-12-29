@@ -30,3 +30,7 @@ Read-only audit of current main `0c7a5c73e389aedd5bdefe136394f035eb9d33ec` (KAYO
 - Source/missiles.cpp 371–430, 1122–1180; Source/player.cpp 1985–2009, 2386–2468.
 - Source/tables/playerdat.hpp ClassAttributes; Source/tables/playerdat.cpp ExperienceData and ReloadExperienceData; assets/txtdata/Experience.tsv.
 - Source/pack.h PlayerPack, PlayerNetPack and Source/pack.cpp pack/unpack validation; Source/loadsave.cpp 494–523, 1350–1380; Source/pfile.cpp hero/game persistence; Source/panels/charpanel.cpp 109, 136–197; Source/qol/xpbar.cpp; Source/utils/format_int.hpp.
+
+## Maintainer resistance rule — 2026-12-29
+
+Confirmed target: each raw elemental resistance above 199% (i.e. 200% or more for integer ratings) grants true immunity against that damage type. Evaluate that immunity from the defender's current raw rating before attacker penetration; penetration reduces ordinary nonimmune resistance only and cannot cancel true immunity. If the defender's own effective equipment/stat state drops below 200 raw (e.g. removing gear), re-evaluate immunity. Use an explicit immunity flag/result and zero incoming damage for the corresponding element; never allow negative damage or healing through resistance. Ordinary resistance mitigation must be bounded at or below 100%, with exact pre-immunity effective cap and penetration units to be finalized; raw rating and immunity should both appear in UI. This supersedes the earlier open immunity decision. No code change/build in this pass.
