@@ -386,12 +386,14 @@ enum unique_base_item : int8_t {
 enum class ItemSpecialEffect : uint32_t {
 	// clang-format off
 	None                   = 0,
+	FasterBlock            = 1U << 0, // Helys: previously unused bit
 	RandomStealLife        = 1 << 1,
 	RandomArrowVelocity    = 1 << 2,
 	FireArrows             = 1 << 3,
 	FireDamage             = 1 << 4,
 	LightningDamage        = 1 << 5,
 	DrainLife              = 1 << 6,
+	FastestBlock           = 1U << 7, // Helys: previously unused bit
 	MultipleArrows         = 1 << 9,
 	Knockback              = 1 << 11,
 	StealMana3             = 1 << 13,

@@ -94,3 +94,5 @@ balance	FASTRECOVER	1	1	1	Armor,Misc	Any	1	true	2000	2000	2
 stability	FASTRECOVER	2	2	10	Armor,Misc	Any	1	true	4000	4000	4
 harmony	FASTRECOVER	3	3	20	Armor,Misc	Any	1	true	8000	8000	8
 blocking	FASTBLOCK	1	1	5	Shield	Any	1	true	4000	4000	4
+swift blocking	FASTBLOCK	2	2	10	Shield	Any	1	true	8000	8000	8
+rapid blocking	FASTBLOCK	3	3	20	Shield	Any	1	true	16000	16000	16

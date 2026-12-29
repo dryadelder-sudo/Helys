@@ -399,6 +399,8 @@ std::expected<ItemSpecialEffect, std::string> ParseItemSpecialEffect(std::string
 	if (value == "FasterHitRecovery") return ItemSpecialEffect::FasterHitRecovery;
 	if (value == "FastestHitRecovery") return ItemSpecialEffect::FastestHitRecovery;
 	if (value == "FastBlock") return ItemSpecialEffect::FastBlock;
+	if (value == "FasterBlock") return ItemSpecialEffect::FasterBlock;
+	if (value == "FastestBlock") return ItemSpecialEffect::FastestBlock;
 	if (value == "LightningArrows") return ItemSpecialEffect::LightningArrows;
 	if (value == "Thorns") return ItemSpecialEffect::Thorns;
 	if (value == "NoMana") return ItemSpecialEffect::NoMana;

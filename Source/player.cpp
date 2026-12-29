@@ -52,6 +52,7 @@
 #include "spells.h"
 #include "stores.h"
 #include "towners.h"
+#include "two_fronts/rpg_rules.hpp"
 #include "utils/format.hpp"
 #include "utils/is_of.hpp"
 #include "utils/language.h"
@@ -68,6 +69,19 @@ Player *InspectPlayer;
 bool MyPlayerIsDead;
 
 namespace {
+
+using two_fronts::rpg::BlockSpeed;
+
+BlockSpeed GetHelysBlockSpeed(const Player &player)
+{
+	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FastestBlock))
+		return BlockSpeed::Fastest;
+	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FasterBlock))
+		return BlockSpeed::Faster;
+	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FastBlock))
+		return BlockSpeed::Fast;
+	return BlockSpeed::Normal;
+}
 
 struct DirectionSettings {
 	Direction dir;
@@ -1838,10 +1852,15 @@ void Player::getAnimationFramesAndTicksPerFrame(player_graphic graphics, int8_t 
 		numberOfFrames = _pDFrames;
 		ticksPerFrame = 2;
 		break;
-	case player_graphic::Block:
+	case player_graphic::Block: {
 		numberOfFrames = _pBFrames;
-		ticksPerFrame = 3;
+		// Warrior/Barbarian keep their natural two-tick recovery; enchantments
+		// can only improve it. Other classes retain their native base.
+		const auto cls = (_pClass == HeroClass::Warrior || _pClass == HeroClass::Barbarian)
+		    ? two_fronts::rpg::Class::Warrior : two_fronts::rpg::Class::Sorcerer;
+		ticksPerFrame = static_cast<int8_t>(two_fronts::rpg::BlockFrameTicks(cls, GetHelysBlockSpeed(*this)));
 		break;
+	}
 	default:
 		app_fatal("Unknown player graphics");
 	}
@@ -2614,8 +2633,8 @@ void StartPlrBlock(Player &player, Direction dir)
 	PlaySfxLoc(SfxID::ItemSword, player.position.tile);
 
 	int8_t skippedAnimationFrames = 0;
-	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FastBlock)) {
-		skippedAnimationFrames = (player._pBFrames - 2); // ISPL_FASTBLOCK means we cancel the animation if frame 2 was shown
+	if (GetHelysBlockSpeed(player) != BlockSpeed::Normal) {
+		skippedAnimationFrames = std::max<int8_t>(0, player._pBFrames - 2);
 	}
 
 	NewPlrAnim(player, player_graphic::Block, dir, AnimationDistributionFlags::SkipsDelayOfLastFrame, skippedAnimationFrames);

@@ -944,7 +944,12 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 			item._iFlags |= ItemSpecialEffect::FastestHitRecovery;
 		break;
 	case IPL_FASTBLOCK:
-		item._iFlags |= ItemSpecialEffect::FastBlock;
+		if (power.param1 >= 3)
+			item._iFlags |= ItemSpecialEffect::FastestBlock;
+		else if (power.param1 == 2)
+			item._iFlags |= ItemSpecialEffect::FasterBlock;
+		else
+			item._iFlags |= ItemSpecialEffect::FastBlock;
 		break;
 	case IPL_DAMMOD:
 		item._iPLDamMod += r;
@@ -4045,6 +4050,10 @@ bool DoOil(Player &player, int cii)
 			return _("fastest hit recovery");
 		return _("Another ability (NW)");
 	case IPL_FASTBLOCK:
+		if (HasAnyOf(item._iFlags, ItemSpecialEffect::FastestBlock))
+			return _("fastest block");
+		if (HasAnyOf(item._iFlags, ItemSpecialEffect::FasterBlock))
+			return _("faster block");
 		return _("fast block");
 	case IPL_DAMMOD:
 		return FormatRuntime(ngettext("adds {:d} point to damage", "adds {:d} points to damage", item._iPLDamMod), item._iPLDamMod);
