@@ -65,7 +65,8 @@ bool FetchMessage_Real(SDL_Event *event, uint16_t *modState)
 #ifdef __vita__
 	HandleTouchEvent(&e, MousePosition);
 #elif !defined(USE_SDL1)
-	HandleTouchEvent(e);
+	if (HandleTouchEvent(e))
+		return true; // FPS look owns this contact; do not dispatch it again as UI/controller input.
 #endif
 
 	if (e.type == SDL_EVENT_QUIT || IsCustomEvent(e.type)) {

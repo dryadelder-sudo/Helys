@@ -33,6 +33,7 @@
 #include "effects.h"
 #include "engine/render/scrollrt.h"
 #include "fp/fp_math.hpp"
+#include "fp/fp_touch_look.hpp"
 #include "fp/fp_view.hpp"
 #include "levels/dun_tile_data.hpp"
 #include "levels/tile_properties.hpp"
@@ -70,6 +71,9 @@ uint32_t LastFrameTicks = 0;
 float PendingMouseX = 0;
 float PendingMouseY = 0;
 float StepDistance = 0;
+#ifndef USE_SDL1
+TouchLookState TouchLook;
+#endif
 
 Vec2 TileCenter(Point tile)
 {
@@ -220,6 +224,13 @@ void UpdateLightOffset(const Player &player)
 
 void ApplyLook(float dt)
 {
+#ifndef USE_SDL1
+	if (NeedsCursor() || AutomapActive)
+		TouchLook.Suspend();
+	const auto touch = TouchLook.TakeDelta();
+	View.yaw += touch.yaw;
+	View.pitch += touch.pitch;
+#endif
 	View.yaw += PendingMouseX * MouseSensitivity;
 	View.pitch -= PendingMouseY * MouseSensitivity;
 	PendingMouseX = 0;
@@ -398,12 +409,39 @@ void ResetViewState()
 	SyncedTile = player.position.tile;
 	LastFrameTicks = 0;
 	StepDistance = 0;
+#ifndef USE_SDL1
+	TouchLook.Suspend();
+#endif
 }
 
 bool IsMouseLookActive()
 {
 	return IsFirstPersonActive() && !NeedsCursor();
 }
+
+#ifndef USE_SDL1
+bool HandleTouchLook(const SDL_Event &event, bool allowed, bool inViewport)
+{
+	TouchPhase phase;
+	switch (event.type) {
+	case SDL_EVENT_FINGER_DOWN: phase = TouchPhase::Down; break;
+	case SDL_EVENT_FINGER_MOTION: phase = TouchPhase::Motion; break;
+	case SDL_EVENT_FINGER_UP: phase = TouchPhase::Up; break;
+	default: return false;
+	}
+	const auto &finger = event.tfinger;
+#ifdef USE_SDL3
+	return TouchLook.Handle(phase, finger.touchID, finger.fingerID, finger.x, finger.y, allowed, inViewport);
+#else
+	return TouchLook.Handle(phase, finger.touchId, finger.fingerId, finger.x, finger.y, allowed, inViewport);
+#endif
+}
+
+void ResetTouchLook()
+{
+	TouchLook.Reset();
+}
+#endif
 
 bool HandleEvent(const SDL_Event &event)
 {
@@ -457,6 +495,9 @@ void ProcessFrame()
 {
 	UpdateFirstPersonActivation();
 	if (!IsFirstPersonActive()) {
+#ifndef USE_SDL1
+		TouchLook.Suspend();
+#endif
 		SetMouseCapture(false);
 		return;
 	}
@@ -525,6 +566,9 @@ void PinMouseToCrosshair()
 
 void ReleaseInput()
 {
+#ifndef USE_SDL1
+	TouchLook.Suspend();
+#endif
 	SetMouseCapture(false);
 }
 

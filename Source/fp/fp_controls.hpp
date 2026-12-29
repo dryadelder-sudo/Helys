@@ -39,6 +39,13 @@ void ResetViewState();
  */
 bool HandleEvent(const SDL_Event &event);
 
+#ifndef USE_SDL1
+/** Route unclaimed touch contacts to the FPS camera, using normalized motion. */
+bool HandleTouchLook(const SDL_Event &event, bool allowed, bool inViewport);
+/** Reset camera contacts on focus loss or touch deactivation. */
+void ResetTouchLook();
+#endif
+
 /** @brief Per-frame update: look, movement, collision and syncing the player's logical tile. */
 void ProcessFrame();
 

@@ -7,6 +7,7 @@
 #include <SDL.h>
 #endif
 
+#include "automap.h"
 #include "control/control.hpp"
 #include "controls/plrctrls.h"
 #include "cursor.h"
@@ -14,6 +15,7 @@
 #include "engine/render/primitive_render.hpp"
 #include "engine/render/scrollrt.h"
 #include "game_mode.hpp"
+#include "fp/fp_controls.hpp"
 #include "gmenu.h"
 #include "inv.h"
 #include "panels/spell_book.hpp"
@@ -182,33 +184,55 @@ bool IsDeactivateEvent(const SDL_Event &event)
 
 } // namespace
 
-void HandleTouchEvent(const SDL_Event &event)
+bool HandleTouchEvent(const SDL_Event &event)
 {
 	SetPointAndClick(false);
 
+	// Drop camera ownership on deactivation or actual focus loss, not on unrelated finger lifts.
+	if (IsDeactivateEvent(event)
+#ifdef USE_SDL3
+	    || event.type == SDL_EVENT_WINDOW_FOCUS_LOST
+#else
+	    || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+#endif
+	) {
+		fp::ResetTouchLook();
+	}
+
+	// The joystick and HUD get first refusal, including their captured finger's motion/up.
 	if (Handler.Handle(event)) {
-		return;
+		return false;
 	}
 
 	if (!IsFingerDown(event) && !IsFingerUp(event) && !IsFingerMotion(event)) {
-		return;
+		return false;
+	}
+
+	const Point position = ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y);
+	const bool inViewport = position.y >= 0 && position.y < gnViewportHeight && !GetMainPanel().contains(position);
+	const bool canLook = gbRunGame && VirtualGamepadState.isActive && !AutomapActive && fp::IsMouseLookActive();
+	if (fp::HandleTouchLook(event, canLook, inViewport)) {
+		DetectInputMethod(event, { ControllerButton_NONE, IsFingerUp(event) });
+		fp::PinMouseToCrosshair();
+		return true;
 	}
 
 	SimulateMouseMovement(event);
 
 	if (HandleGameMenuInteraction(event))
-		return;
+		return false;
 
 	if (HandleStoreInteraction(event))
-		return;
+		return false;
 
 	if (HandleSpeedBookInteraction(event))
-		return;
+		return false;
 
 	HandleSpellBookInteraction(event);
 	HandleBottomPanelInteraction(event);
 	HandleCharacterPanelInteraction(event);
 	HandleStashPanelInteraction(event);
+	return false;
 }
 
 void DeactivateTouchEventHandlers()

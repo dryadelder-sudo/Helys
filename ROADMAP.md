@@ -1,7 +1,7 @@
-# HELYS roadmap
+# HELYS roadmap — functionality first (2026-12-29)
 
-- Phase 0: establish and device-test HELYS 0.0 from supplied Kayo-b v1.2, preserving existing authorized geometry and rendering, excluding the external Daggerfall weapon path. One signed ARM64 job with independent LGPL relink. No Windows dispatch yet.
-- Phase 1: connect Vulkan to Kayo-b rendering passes directly, not a renderer bridge or old-engine replacement. Verify existing scene generation, lighting, geometry and controls before feature work.
-- Phase 2: finish 3D ISO, native tile movement, FPS free movement and shared world. Device-test the rendering and interactions.
-- Phase 3: migrate original Helys features in staged, verified increments (weapons, Horizon, original armor/thrusters, lights, liquids and stairs as applicable). Preserve native gameplay authority, assets/licensing and save compatibility.
-- Secondary: Windows x64 from the same repo, `Helys.exe`; Android `Helys.apk` remains primary. Archive only maintainer-accepted checkpoints with the exact source/docs/builds once Drive backups resume.
+- Phase 0: HELYS 0.0 from supplied Kayo-b v1.2. First signed ARM64 job and independent LGPL relink succeeded; maintainer reports baseline behaves like v1.2 except inherited Android camera rotation and wrong localized launcher label. Fix and device-test these before extending the mod.
+- Phase 1 (current priority): stable, playable Android mod using the existing renderer. Verify simultaneous joystick + touch look, menus, targeting, movement, town/dungeons, save/load, update without uninstall and existing game modes. Keep upstream scene and geometry authority; no Vulkan work or legacy rendering bridge.
+- Phase 2: port original HELYS mod features incrementally (weapons, Horizon, original armor/thrusters and other approved mechanics) using existing rendering paths first. Preserve gameplay authority, attribution, stable saves and diagnostic evidence. Test each coherent stage on device; finish a functional mod, including 3D ISO where feasible in the current renderer.
+- Phase 3 (future, only after playable mod checkpoint): evaluate direct Vulkan rendering passes on the existing Kayo-b renderer, preserving geometry, light, controls, interactions and native gameplay. Vulkan is not a prerequisite for Helys functionality; never replace the working renderer prematurely.
+- Windows x64 secondary from same tree, Helys.exe; Android Helys.apk primary. Build only on maintainer approval. Archive accepted checkpoints with exact source/docs/builds once Drive backups resume.

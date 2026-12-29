@@ -1,6 +1,6 @@
 # HELYS — project continuity
 
-Start each session with [pokračuj.md](pokračuj.md), [PROJECT_STATE.md](PROJECT_STATE.md), [BUILD.md](BUILD.md), [DEVELOPMENT.md](DEVELOPMENT.md), [ROADMAP.md](ROADMAP.md) and [LICENSE.md](LICENSE.md). Check exact main HEAD, current source and last CI evidence; do not infer state from chat. Archived Helys Engine repositories are reference-only. Main documentation is the canonical external project memory. Android is primary; Windows is secondary, in this same repository.
+Start each session with [pokračuj.md](pokračuj.md), [PROJECT_STATE.md](PROJECT_STATE.md), [BUILD.md](BUILD.md), [DEVELOPMENT.md](DEVELOPMENT.md), [ROADMAP.md](ROADMAP.md) and [LICENSE.md](LICENSE.md). Check exact main HEAD, current source and last CI evidence; do not infer state from chat. Archived Helys Engine repositories are reference-only. Main documentation is the canonical external project memory. Android is primary; Windows is secondary, in this same repository. Functionality first: stabilize existing renderer and port original mod features before any Vulkan work. Vulkan is a future milestone, not a prerequisite.
 
 ## Build and handoff rules (adapted from the legacy Helys Engine AGENTS.md)
 

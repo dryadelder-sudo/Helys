@@ -92,7 +92,8 @@ private:
 	VirtualButtonEventHandler manaButtonEventHandler;
 };
 
-void HandleTouchEvent(const SDL_Event &event);
+// True only if a camera gesture consumed the event before regular game input.
+bool HandleTouchEvent(const SDL_Event &event);
 void DeactivateTouchEventHandlers();
 
 } // namespace devilution
