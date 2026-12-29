@@ -48,3 +48,7 @@ KAYO source ranged movement gate restored for local dungeon FPS native bow attac
 ## Original equipment matrix reverified — 2026-12-29
 
 Compared original archived c2629aa policy and native hand/item hooks against current HELYS. Pure equip policy unchanged byte-for-byte; all seven classes' ordinary/Tamed restrictions, all Godlike dual-gun pairs, Godlike Horizon exception, mixed-family sniper zoom guard and Barbarian exception preserved. Catalog 15 Firearm bases / 30 unique variants, Horizon remains Shield. New portable staged catalog test plus original equip matrix test PASS. Native Firearm enum/affix/parser/registry and native hand integration still M2–M4; no native compile, device QA, builder dispatch, Vulkan changes or accepted checkpoint. See FPS_COMBAT_PORT.md equipment parity.
+
+## Sono beam direction — 2026-12-29
+
+Maintainer deferred Sono projectiles in favor of a future beam ray generator. Recorded design direction only; native firearm work remains first. Conventional/native ranged mechanics unchanged, Gravity details pending. No runtime source, GPU, build or checkpoint changes.

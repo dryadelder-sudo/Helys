@@ -11,3 +11,5 @@
 - Content phase M0: [HELYS_CONTENT_PORT.md](HELYS_CONTENT_PORT.md). Restore Diablo/Hellfire/Helys groups, recover original class/item rules and catalog first; activate Marine only after native ID/data/asset/save hooks and QA. Then weapons, Horizon, armor, Resonance, item picker and 3D ISO; Vulkan remains last. No intermediate build without approval.
 
 - M2 equipment gate: [FPS combat and equip parity](FPS_COMBAT_PORT.md). Preserve original class/Godlike hand matrix, separate native Firearm type and affix eligibility, shield identity, and per-hand clocks. Verify Diablo and Hellfire item data and save behavior before activation; no native feature enable in the staged catalog checks.
+
+- Future Sono beam generator: replace the old Sono flying-projectile plan with ray-based beams and shared hit/visual endpoints after native firearm integration. Conventional hitscan unchanged; Gravity behavior remains open. See FPS_COMBAT_PORT.md. No implementation until the appropriate later stage.

@@ -27,3 +27,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **FPS boj:** načti FPS_COMBAT_PORT.md. Změna v KAYO fp_controls pro pohyb během nativní střelby v lokálním FPS dungeonu (zatím luk), testovaný gate; staged dual talent/pistol/sniper/Gatling trigger intent. Firearm runtime a dualwield dosud neaktivní; nezapomenout M2–M4, samostatné ruce, dotyky, hold-to-fire, zaměřování, mana/cadence a kolize. Bez nového buildu a Vulkan zásahů.
 
 **Výbava – ověřeno proti Engine c2629aa:** FPS_COMBAT_PORT.md equipment parity. Zachovat přesně třídní matice, 15 Firearm základů (30 unique variant), Horizon = Shield, oba Godlike gun = jakákoli dual kombinace u všech tříd, Godlike výjimka gun/shield při platném vybavení, bez zoomu u mixed sniper. Native Firearm typ + vlastní affix pool stále M2; test katalogu a původní equip matrix PASS. Bez buildu.
+
+**Sono:** staré letící projektily pro Sono nepřenášet; později společný beam ray generator (Sono-Laser/Plasma/Resonance), viz FPS_COMBAT_PORT.md. Zachovat per-hand cadence/mana/damage a KAYO kolize. Conventional hitscan a nativní zbraně/kouzla neměnit; Gravity dořešit později. Teď jen plán, bez buildu.
