@@ -35,6 +35,8 @@ def main():
     notices.mkdir(parents=True)
     for name in ['LICENSE.md', 'MODIFICATION-NOTICE.txt']:
         shutil.copyfile(root / name, notices / name)
+    shutil.copytree(root / 'licenses/sevbox-btsx', notices / 'sevbox-btsx')
+    shutil.copyfile(root / 'assets/fp/CREDITS.md', notices / 'asset-credits.md')
     for f in (root / 'Packaging/resources').glob('LICENSE*'):
         shutil.copyfile(f, notices / f.name)
     roots = {v.name: v for v in deps.glob('*-src') if v.is_dir()}

@@ -24,7 +24,7 @@ jobs:
           for p in CMakeLists.txt VERSION Source/ 3rdParty/ android-project/gradlew android-project/gradle/wrapper/gradle-wrapper.jar assets/ Translations/ Packaging/resources/LICENSE.zlib.txt; do
             test -e "$p" || { echo "Missing required source: $p"; exit 1; }
           done
-          test ! -e assets/fp/sky.bin || { echo "Excluded BTSX asset present"; exit 1; }
+          test -s assets/fp/sky.bin && test -s licenses/sevbox-btsx/LICENSE.txt && test -s licenses/sevbox-btsx/CREDITS.txt
           test -z "$(git ls-files | grep -Ei '\.(mpq|p12|pfx|jks|keystore)$' || true)"
           echo "HELYS_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
