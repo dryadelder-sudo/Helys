@@ -80,3 +80,5 @@ Approved uncapped steal percentage applied to actual target HP loss after mitiga
 Approved shieldless elemental reflection = max(0, raw resistance - 200 - penetration) percent of incoming eligible damage; uncapped reflect multiplier, penetration cannot negate immunity. Shield block recovery unchanged. Documentation only.
 
 Emergency Phase Shift concept approved for 2D/ISO anti-blocklock: 10 rapid blocks with learned Teleport >=3 and DEX/MAG >50, safe local tile then return stairs, previous floor or opposite safe corner fallback; no forward stairs/new area. Timing/implementation pending. See FPS_COMBAT_PORT.md; no runtime/build.
+
+Emergency Phase Shift clarification: the far/opposite-corner fallback is restricted to safe tiles the player has personally traversed before on the current floor, not merely revealed or unknown map areas. Design only.
