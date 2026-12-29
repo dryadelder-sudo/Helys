@@ -39,3 +39,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Opravené pravidlo:** bez štítu elemental resist >=200 % imunita, nad 200 % reflect; se štítem při platném bloku nad 100 % fyzické -> HP, elementální -> mana, žádný reflect z této mechaniky. Overflow fyzické HP -> mana, elementální mana -> HP. Koeficient reflectu upřesnit. Viz STAT_RANGE_AUDIT.md; implementace čeká.
 
 **Infinite Bottle:** přebytek po naplnění HP i many ze shield overflow uložit jako energii do nové lahve; ruční použití doplňuje přesně chybějící HP/mana a odečítá pouze skutečně využitou energii. Nový save, žádné duplikace. Detaily přístupu a nedostatečné zásoby upřesnit. STAT_RANGE_AUDIT.md, zatím plán.
+
+**Infinite Bottle ekonomika schválena:** 1 lahev při startu každé postavy, 1 slot, koupené potion automaticky přelévat, Full Healing/Mana max 10k každá, Full Rejuv max 20k (10k HP + 10k mana, podle aktuálních maxim). Bojové přetékání bez tohoto limitu. Nepřidávat energii dvakrát. Dokumentace, bez buildu.

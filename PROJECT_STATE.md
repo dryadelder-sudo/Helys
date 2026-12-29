@@ -66,3 +66,5 @@ Maintainer approved separate shield-block overflow: >100% raw block provides phy
 Correction superseding earlier shield reflect draft: no shield + elemental resistance >200% reflects; >=200% is immune. Shield equipped + valid block above 100%: physical overflow heals HP, elemental overflow restores mana, no reflection from this mechanic. Restoration routing clarified: physical HP first then mana; elemental mana first then HP. Exact reflect scaling remains open. STAT_RANGE_AUDIT.md updated, runtime unchanged.
 
 New Infinite Bottle item concept: surplus after both HP and mana full goes into stored reserve; manual use fills exact deficits only. See STAT_RANGE_AUDIT.md; acquisition and insufficient reserve priority pending. No runtime/build.
+
+Approved Infinite Bottle starter item (one slot), auto-deposit purchased restorative potions, Full Healing/Mana cap 10,000 each, Full Rejuvenation cap 20,000 (independent HP/mana caps). No artificial cap on combat overflow besides technical storage. STAT_RANGE_AUDIT.md updated; runtime pending.
