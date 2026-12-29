@@ -5,3 +5,5 @@ Načti AGENTS.md, PROJECT_STATE.md, BUILD.md, DEVELOPMENT.md, ROADMAP.md, LICENS
 První cíl: ověřit 0.0 na mobilu (bez Vulkanu). Jeden schválený Android job Build + LGPL Relink + Sign, stejné trvalé podepisování pro všechny další aktualizace; po spuštění pošli odkaz a nepolluj. Drive zatím pozastavený; checkpoint až po uživatelově ověření, archivace později. Stav a další akce v PROJECT_STATE.md; nehádej výsledky CI a nečerpej staré experimenty.
 
 Aktuální kandidát: [Android build #1](https://github.com/dryadelder-sudo/Helys/actions/runs/52514620216), zdroj `11f2eec8b760fdf1ef3730cbf12a456b818f3888`, dispatch potvrzen; žádný další build ani polling.
+
+Výsledek buildu #1: SUCCESS, včetně LGPL relinku i trvalého podpisu. APK artefakt 18141433825, source kit 18142247165. Ověření přímo na mobilu ještě zbývá. Detaily a další akce v PROJECT_STATE.md. Žádný nový build.
