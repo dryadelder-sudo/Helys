@@ -7,3 +7,5 @@ První cíl: ověřit 0.0 na mobilu (bez Vulkanu). Jeden schválený Android job
 Aktuální kandidát: [Android build #1](https://github.com/dryadelder-sudo/Helys/actions/runs/52514620216), zdroj `11f2eec8b760fdf1ef3730cbf12a456b818f3888`, dispatch potvrzen; žádný další build ani polling.
 
 Výsledek buildu #1: SUCCESS, včetně LGPL relinku i trvalého podpisu. APK artefakt 18141433825, source kit 18142247165. Ověření přímo na mobilu ještě zbývá. Detaily a další akce v PROJECT_STATE.md. Žádný nový build.
+
+Mobil: 0.0 podle správce funguje jako v1.2, ID balíčku správné, jen lokalizovaný název byl DevilutionX. Odstraněny překlady app_name, nově jedna značka Helys; další build jen po schválení. Existující Android bug upřesnit.

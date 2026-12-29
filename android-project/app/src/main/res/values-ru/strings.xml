@@ -1,5 +1,4 @@
 <resources>
-	<string name="app_name" translatable="false">DevilutionX</string>
 	<!-- Strings used for fragments for navigation -->
 
 	<string name="guide_full_installation">Чтобы играть в полную версию, Вам необходимо поместить файл DIABDAT.MPQ в Android/data/org.diasurgical.devilutionx/files.<br/>\n<br/>\nЕсли у Вас нет полной версии Вы можете приобрести её на <a href="https://www.gog.com/game/diablo">GOG.com.</a></string>

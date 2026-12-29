@@ -1,5 +1,4 @@
 <resources>
-	<string name="app_name" translatable="false">DevilutionX</string>
 	<!-- Strings used for fragments for navigation -->
 
 	<string name="guide_full_installation">Ahhoz, hogy a teljes változattal játssz, másold a DIABDAT.MPQ fájlt az eredi játék mappájából a Android/data/org.diasurgical.devilutionx/files mappába a készülékeden. Ehhez egy USB-kábel lehet szükséges.<br/>\n<br/>\nAmennyiben még nincs meg az eredeti játék, megvásárolhatod a <a href="https://www.gog.com/game/diablo">GOG.com</a> nevű oldalon.</string>
