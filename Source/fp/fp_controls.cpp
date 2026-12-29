@@ -32,9 +32,11 @@
 #include "doom.h"
 #include "effects.h"
 #include "engine/render/scrollrt.h"
+#include "fp/fp_combat_policy.hpp"
 #include "fp/fp_math.hpp"
 #include "fp/fp_touch_look.hpp"
 #include "fp/fp_view.hpp"
+#include "game_mode.hpp"
 #include "levels/dun_tile_data.hpp"
 #include "levels/tile_properties.hpp"
 #include "lighting.h"
@@ -200,13 +202,24 @@ bool CanOccupy(Point currentTile, float x, float y)
 }
 
 /** @brief Moves the player's logical tile without a walk animation (mirrors the end of DoWalk). */
-void MovePlayerToTile(Player &player, Point tile)
+bool HasTransparencyNeighborhood(Point tile)
 {
+	return tile.x >= 1 && tile.y >= 1 && tile.x < MAXDUNX - 1 && tile.y < MAXDUNY - 1;
+}
+
+void MovePlayerToTile(Player &player, Point tile, bool duringRangedAttack = false)
+{
+	if (duringRangedAttack)
+		PlrClrTrans(player.position.tile);
 	FixPlrWalkTags(player);
 	player.position.tile = tile;
+	if (duringRangedAttack)
+		player.position.last = tile;
 	FixPlayerLocation(player, player._pdir);
 	player.occupyTile(tile, false);
 	SetPlayerOld(player);
+	if (duringRangedAttack)
+		PlrDoTrans(tile);
 	SyncedTile = tile;
 	AutoPickup(player);
 }
@@ -290,8 +303,14 @@ void ApplyMovement(Player &player, float dt)
 	const Vec2 input = ReadMoveInput();
 	if (input.x == 0 && input.y == 0)
 		return;
-	if (player._pmode != PM_STAND)
-		return; // attacking, casting, getting hit, ... lock movement like the original
+	// The current native ranged predicate recognises bows. The firearms port
+	// must extend that native predicate before enabling custom guns.
+	const bool rangedMovement = FpsRangedMovementAllowed(IsMouseLookActive(), gbIsMultiplayer,
+	    leveltype == DTYPE_TOWN, player._pmode == PM_RATTACK, player.UsesRangedWeapon(),
+	    !player.hasNoLife() && !MyPlayerIsDead, player._pLvlChanging,
+	    AutomapActive || PadMenuNavigatorActive || PadHotspellMenuActive, PauseMode != 0);
+	if (player._pmode != PM_STAND && !rangedMovement)
+		return;
 
 	const float cosYaw = std::cos(View.yaw);
 	const float sinYaw = std::sin(View.yaw);
@@ -309,13 +328,15 @@ void ApplyMovement(Player &player, float dt)
 		View.y += dy;
 
 	const Point newTile = TileAt(View.x, View.y);
-	if (newTile != currentTile && !CanEnterTile(currentTile, newTile)) {
+	if (newTile != currentTile && (!CanEnterTile(currentTile, newTile)
+	    || (rangedMovement && (!HasTransparencyNeighborhood(currentTile)
+	        || !HasTransparencyNeighborhood(newTile) || !PosOkPlayer(player, newTile))))) {
 		View.x = startX;
 		View.y = startY;
 		return;
 	}
 	if (newTile != currentTile)
-		MovePlayerToTile(player, newTile);
+		MovePlayerToTile(player, newTile, rangedMovement);
 
 	StepDistance += std::hypot(View.x - startX, View.y - startY);
 	if (StepDistance >= StepSoundDistance) {
