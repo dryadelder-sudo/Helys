@@ -49,3 +49,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Leech:** Life Steal a Mana Steal přímo do Infinite Bottle, žádný okamžitý heal/mana. Ruční kliknutí, combat energy mimo pasivní limit. Shield Block a pasivní regen beze změny. Viz STAT_RANGE_AUDIT.md. Bez buildu.
 
 **Výpočet Steal:** skutečná ztráta HP cíle po mitigaci a s limitem zbývající HP před zásahem * steal%/100. Overkill neposkytuje energii, >100% steal povoleno. Multi-hit nepřipisovat dvakrát, blocked/immune = 0. Viz STAT_RANGE_AUDIT.md.
+
+**Reflect schválen:** pouze bez štítu a raw resist >=200 %, reflect% = max(0, resist-200-penetrace), bez stropu 100 %; průnik neprolamuje imunitu. Nezacyklit reflect, se štítem pouze schválená absorpce. STAT_RANGE_AUDIT.md, implementace čeká.
