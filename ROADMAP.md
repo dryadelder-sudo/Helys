@@ -7,3 +7,5 @@
 - Windows x64 secondary from same tree, Helys.exe; Android Helys.apk primary. Build only on maintainer approval. Archive accepted checkpoints with exact source/docs/builds under the now-resumed Drive backup policy. See [inherited mode audit](INHERITED_MOD_AUDIT.md) for verified source comparison and detailed QA gates.
 
 - Phase 3 preparation: [legacy Vulkan salvage audit](VULKAN_SALVAGE_AUDIT.md): exact archived pins, reusable loader/swapchain/resource/pipeline routines, Kayo-native render-data contract and staged QA gates. Do not copy old SceneFrame/world/Clay/bridge. No implementation until playable checkpoint and authorization.
+
+- Content phase M0: [HELYS_CONTENT_PORT.md](HELYS_CONTENT_PORT.md). Restore Diablo/Hellfire/Helys groups, recover original class/item rules and catalog first; activate Marine only after native ID/data/asset/save hooks and QA. Then weapons, Horizon, armor, Resonance, item picker and 3D ISO; Vulkan remains last. No intermediate build without approval.

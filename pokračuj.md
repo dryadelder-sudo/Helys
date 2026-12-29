@@ -19,3 +19,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Vulkan salvage:** načti [VULKAN_SALVAGE_AUDIT.md](VULKAN_SALVAGE_AUDIT.md) před budoucí GPU etapou. Starý engine pouze jako zdroj modulů loader/swapchain/memory/pipelines/diagnostiky, nikoliv zdroj světa nebo bridge. Audit připraven, implementace až po funkčním checkpointu a schválení; žádný nový build.
 
 **Zachráněná Vulkan infrastruktura:** `Source/vulkan/README.md` — skutečné oddělené moduly loader, device, swapchain, memory/upload, diagnostické časování a present kontrakt, dva host testy PASS; zatím není připojena do CMake ani herního rendereru. Bez nového APK/EXE. Cache materiálů a pipelines až s Kayo-native vstupy. Pokračovat nejprve funkcionalitou módu.
+
+**Přenos obsahu:** načti HELYS_CONTENT_PORT.md. Skupiny Diablo/Hellfire/Helys vráceny do zdrojové nabídky; Marine ID6 zatím nepovolený. Původní registry/pravidla a katalog připravené v Source/two_fronts, devět C++ host testů PASS. Nativní UI neověřeno buildem. Další krok je mapování ID/save/aktivačních dat a originálního Marine artu, potom zbraně/Horizon/zbroje/Resonance. Bez Vulkan práce a bez nového buildu.

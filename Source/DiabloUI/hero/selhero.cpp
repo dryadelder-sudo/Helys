@@ -32,6 +32,7 @@
 #include "options.h"
 #include "pfile.h"
 #include "tables/playerdat.hpp"
+#include "two_fronts/class_menu.hpp"
 #include "utils/enum_traits.h"
 #include "utils/format.hpp"
 #include "utils/language.h"
@@ -76,6 +77,14 @@ void SelheroNameEsc();
 void SelheroClassSelectorFocus(size_t value);
 void SelheroClassSelectorSelect(size_t value);
 void SelheroClassSelectorEsc();
+void SelheroGroupSelectorInit();
+void SelheroGroupSelectorSelect(size_t value);
+void SelheroGroupSelectorEsc();
+void SelheroClassSelectorInit(size_t selected = 0);
+void RemoveSelHeroBackground();
+void AddSelHeroBackground();
+two_fronts::ClassGroup selectedGroup = two_fronts::ClassGroup::Diablo;
+size_t selectedClassRow = 0;
 const char *SelheroGenerateName(HeroClass heroClass);
 
 void SelheroUiFocusNavigationYesNo()
@@ -166,51 +175,12 @@ void SelheroListSelect(size_t value)
 	const Point uiPosition = GetUIRectangle().position;
 
 	if (static_cast<std::size_t>(value) == selhero_SaveCount) {
-		vecSelDlgItems.clear();
-
-		const SDL_Rect rect1 = { (Sint16)(uiPosition.x + 242), (Sint16)(uiPosition.y + 211), 365, 33 };
-		vecSelDlgItems.push_back(std::make_unique<UiArtText>(_("Choose Class").data(), rect1, UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiSilver, 3));
-
-		vecSelHeroDlgItems.clear();
-		int itemH = 33;
-		for (size_t i = 0; i < GetNumPlayerClasses(); ++i) {
-			const auto heroClass = static_cast<HeroClass>(i);
-
-			if (heroClass == HeroClass::Monk && !gbIsHellfire) {
-				continue;
-			}
-
-			if (heroClass == HeroClass::Bard && !HaveBardAssets() && !(*GetOptions().Gameplay.testBard)) {
-				continue;
-			}
-
-			if (heroClass == HeroClass::Barbarian && !HaveBarbarianAssets() && !(*GetOptions().Gameplay.testBarbarian)) {
-				continue;
-			}
-
-			const PlayerData &playerData = GetPlayerDataForClass(heroClass);
-			vecSelHeroDlgItems.push_back(std::make_unique<UiListItem>(_(playerData.className), static_cast<int>(heroClass)));
-		}
-		if (vecSelHeroDlgItems.size() > 4)
-			itemH = 26;
-		const int itemY = static_cast<int>(246 + ((176 - std::min<size_t>(vecSelHeroDlgItems.size(), 6) * itemH) / 2));
-		vecSelDlgItems.push_back(std::make_unique<UiList>(vecSelHeroDlgItems, std::min<size_t>(vecSelHeroDlgItems.size(), 6), uiPosition.x + 264, (uiPosition.y + itemY), 320, itemH, UiFlags::AlignCenter | UiFlags::FontSize24 | UiFlags::ColorUiGold));
-
-		const SDL_Rect rectScrollBar = { (Sint16)(uiPosition.x + 585), (Sint16)(uiPosition.y + 244), 25, 178 };
-		vecSelDlgItems.push_back(std::make_unique<UiScrollbar>((*ArtScrollBarBackground)[0], (*ArtScrollBarThumb)[0], *ArtScrollBarArrow, rectScrollBar));
-
-		const SDL_Rect rect2 = { (Sint16)(uiPosition.x + 279), (Sint16)(uiPosition.y + 429), 140, 35 };
-		vecSelDlgItems.push_back(std::make_unique<UiArtTextButton>(_("OK"), &UiFocusNavigationSelect, rect2, UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiGold));
-
-		const SDL_Rect rect3 = { (Sint16)(uiPosition.x + 429), (Sint16)(uiPosition.y + 429), 144, 35 };
-		vecSelDlgItems.push_back(std::make_unique<UiArtTextButton>(_("Cancel"), &UiFocusNavigationEsc, rect3, UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiGold));
-
-		UiInitList(SelheroClassSelectorFocus, SelheroClassSelectorSelect, SelheroClassSelectorEsc, vecSelDlgItems, true);
 		memset(&selhero_heroInfo.name, 0, sizeof(selhero_heroInfo.name));
 		selhero_heroInfo.saveNumber = pfile_ui_get_first_unused_save_num();
-		SelheroSetStats();
 		title = selhero_isMultiPlayer ? _("New Multi Player Hero").data() : _("New Single Player Hero").data();
 		selhero_isSavegame = false;
+		selectedGroup = two_fronts::ClassGroup::Diablo;
+		SelheroGroupSelectorInit();
 		return;
 	}
 
@@ -247,8 +217,90 @@ void SelheroListEsc()
 	selhero_result = SELHERO_PREVIOUS;
 }
 
+
+bool HelysClassAvailable(size_t id)
+{
+    // Do not register/show a playable Marine until native data, assets, save
+    // and combat hooks have been integrated and verified.
+    constexpr bool MarineReady = false;
+    if (!two_fronts::ClassAvailable(id, gbIsHellfire, gbIsSpawn, selhero_isMultiPlayer, gbVanilla, MarineReady))
+        return false;
+    const auto cls = static_cast<HeroClass>(id);
+    // Keep Kayo's existing hidden-class asset/test gates until device QA.
+    if (cls == HeroClass::Bard && !HaveBardAssets() && !*GetOptions().Gameplay.testBard)
+        return false;
+    if (cls == HeroClass::Barbarian && !HaveBarbarianAssets() && !*GetOptions().Gameplay.testBarbarian)
+        return false;
+    return true;
+}
+
+void BuildClassMenu(const char *heading, void (*focus)(size_t), void (*select)(size_t), void (*esc)(), size_t selected = 0)
+{
+    const Point pos = GetUIRectangle().position;
+    vecSelDlgItems.clear();
+    vecSelDlgItems.push_back(std::make_unique<UiArtText>(heading, MakeSdlRect(pos.x+242,pos.y+211,365,33), UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiSilver, 3));
+    const int itemH = vecSelHeroDlgItems.size()>4 ? 26 : 33;
+    const size_t visible=std::min<size_t>(vecSelHeroDlgItems.size(),6);
+    const int y=246+(176-static_cast<int>(visible)*itemH)/2;
+    vecSelDlgItems.push_back(std::make_unique<UiList>(vecSelHeroDlgItems,visible,pos.x+264,pos.y+y,320,itemH,UiFlags::AlignCenter | UiFlags::FontSize24 | UiFlags::ColorUiGold));
+    if(vecSelHeroDlgItems.size()>visible)
+        vecSelDlgItems.push_back(std::make_unique<UiScrollbar>((*ArtScrollBarBackground)[0],(*ArtScrollBarThumb)[0],*ArtScrollBarArrow,MakeSdlRect(pos.x+585,pos.y+244,25,178)));
+    vecSelDlgItems.push_back(std::make_unique<UiArtTextButton>(_("OK"),&UiFocusNavigationSelect,MakeSdlRect(pos.x+279,pos.y+429,140,35),UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiGold));
+    vecSelDlgItems.push_back(std::make_unique<UiArtTextButton>(_("Cancel"),&UiFocusNavigationEsc,MakeSdlRect(pos.x+429,pos.y+429,144,35),UiFlags::AlignCenter | UiFlags::FontSize30 | UiFlags::ColorUiGold));
+    UiInitList(focus,select,esc,vecSelDlgItems,true,nullptr,nullptr,std::min(selected,vecSelHeroDlgItems.size()-1));
+}
+
+void SelheroGroupSelectorInit()
+{
+    vecSelDlgItems.clear();
+    vecSelHeroDlgItems.clear();
+    const char *names[] = { "Diablo", "Hellfire", "Helys" };
+    for (size_t group = 0; group < 3; ++group)
+        vecSelHeroDlgItems.push_back(std::make_unique<UiListItem>(_(names[group]), static_cast<int>(group)));
+    SELHERO_DIALOG_HERO_IMG->setSprite(UiGetHeroDialogSprite(GetNumPlayerClasses()));
+    for (char *stat : textStats)
+        strcpy(stat, "--");
+    BuildClassMenu(_("Choose Class").data(), nullptr, SelheroGroupSelectorSelect, SelheroGroupSelectorEsc, static_cast<size_t>(selectedGroup));
+}
+
+void SelheroGroupSelectorSelect(size_t value)
+{
+    selectedGroup = static_cast<two_fronts::ClassGroup>(vecSelHeroDlgItems[value]->m_value);
+    selectedClassRow = 0;
+    SelheroClassSelectorInit();
+}
+
+void SelheroClassSelectorInit(size_t selected)
+{
+    // Keep live group widgets intact while opening an unavailable-group modal.
+    std::vector<size_t> available;
+    for (size_t i = 0; i < GetNumPlayerClasses(); ++i) {
+        if (HelysClassAvailable(i) && two_fronts::GroupForClass(i) == selectedGroup)
+            available.push_back(i);
+    }
+    if (available.empty()) {
+        // An unavailable group never gets a fabricated/serialized class.
+        RemoveSelHeroBackground();
+        const char *message = selectedGroup == two_fronts::ClassGroup::Helys
+            ? _("Psionic Marine is not available in this build.").data()
+            : _("Hellfire classes require Hellfire mode.").data();
+        UiSelOkDialog(nullptr, message, false);
+        AddSelHeroBackground();
+        SelheroGroupSelectorInit();
+        return;
+    }
+    vecSelDlgItems.clear();
+    vecSelHeroDlgItems.clear();
+    for (size_t i : available) {
+        const auto cls = static_cast<HeroClass>(i);
+        vecSelHeroDlgItems.push_back(std::make_unique<UiListItem>(_(GetPlayerDataForClass(cls).className), static_cast<int>(cls)));
+    }
+    BuildClassMenu(_("Choose Class").data(), SelheroClassSelectorFocus, SelheroClassSelectorSelect, SelheroClassSelectorEsc, selected);
+}
+
 void SelheroClassSelectorFocus(size_t value)
 {
+	selectedClassRow = value;
 	const auto heroClass = static_cast<HeroClass>(vecSelHeroDlgItems[value]->m_value);
 
 	_uidefaultstats defaults;
@@ -321,6 +373,11 @@ void SelheroClassSelectorSelect(size_t value)
 
 void SelheroClassSelectorEsc()
 {
+	SelheroGroupSelectorInit();
+}
+
+void SelheroGroupSelectorEsc()
+{
 	vecSelDlgItems.clear();
 	vecSelHeroDlgItems.clear();
 
@@ -348,12 +405,12 @@ void SelheroNameSelect(size_t /*value*/)
 	}
 
 	memset(selhero_heroInfo.name, '\0', sizeof(selhero_heroInfo.name));
-	SelheroClassSelectorSelect(0);
+	SelheroClassSelectorSelect(selectedClassRow);
 }
 
 void SelheroNameEsc()
 {
-	SelheroListSelect(selhero_SaveCount);
+	SelheroClassSelectorInit(selectedClassRow);
 }
 
 void SelheroLoadFocus(size_t value)
@@ -483,6 +540,8 @@ const char *SelheroGenerateName(HeroClass heroClass)
 
 void selhero_Init()
 {
+	selectedGroup = two_fronts::ClassGroup::Diablo;
+	selectedClassRow = 0;
 	AddSelHeroBackground();
 	UiAddLogo(&vecSelHeroDialog);
 	LoadScrollBar();
