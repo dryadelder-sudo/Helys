@@ -13,14 +13,18 @@ jobs:
     environment: helys-signing
     runs-on: ubuntu-latest
     env:
-      HELYS_VERSION_NAME: 0.1.0-dev
+      HELYS_VERSION_NAME: "0.0"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Require complete authorized source checkpoint
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum -c ci/android/FP-ASSETS.sha256
+          python3 -m unittest discover -s ci/android -p "test_*.py"
           for p in CMakeLists.txt VERSION Source/ 3rdParty/ android-project/gradlew android-project/gradle/wrapper/gradle-wrapper.jar assets/ Translations/ Packaging/resources/LICENSE.zlib.txt; do
             test -e "$p" || { echo "Missing required source: $p"; exit 1; }
           done

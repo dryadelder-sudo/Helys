@@ -1,0 +1,3 @@
+# HELYS import record
+
+Historical import: supplied Kayo-b v1.2 archive, SHA-256 `a70e79d7746688131bedb5e8caa1ee510738ddda2ec7804b52436514db845b58`, upstream commit `dff4f0c735e0af02a150afdf913ea5605876a7b7`. Master retired as active base. The authorized import and explicit exclusions are described in [README.HELYS.md](README.HELYS.md) and [IMPORT-EXCLUSIONS](ci/android/IMPORT-EXCLUSIONS.txt). Current build and signing contracts: [BUILD.md](BUILD.md), [AGENTS.md](AGENTS.md). Local `helys-build.sh` defaults to dry run; local release is unsigned and must not be distributed. Owner-dispatched CI produces the single signed APK. Windows secondary, not yet packaged or verified.

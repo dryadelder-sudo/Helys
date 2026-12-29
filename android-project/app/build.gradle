@@ -1,6 +1,6 @@
 // HELYS: release APK is intentionally unsigned until the independent LGPL relink passes.
 def helysVersionCode = (System.getenv('HELYS_VERSION_CODE') ?: '1000').toInteger()
-def helysVersionName = System.getenv('HELYS_VERSION_NAME') ?: '0.1.0-dev'
+def helysVersionName = System.getenv('HELYS_VERSION_NAME') ?: '0.0'
 def helysFetchContent = System.getenv('HELYS_FETCHCONTENT_DIR')
 def helysOffline = System.getenv('HELYS_OFFLINE_SOURCES') == 'ON'
 def buildAsLibrary = project.hasProperty('BUILD_AS_LIBRARY')

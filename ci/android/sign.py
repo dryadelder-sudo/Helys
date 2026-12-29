@@ -20,7 +20,7 @@ def main():
     if apk.resolve() == output.resolve() or output.suffix != ".apk":
         raise SystemExit("Require a separate final .apk path")
     env = dict(os.environ)
-    password = env.pop("HELYS_SIGNING_PASSWORD", "")
+    password = env.pop("HELYS_SIGNING_PASSWORD", "").rstrip("\r\n")
     encoded = env.pop("HELYS_SIGNING_P12_B64", "")
     if not password or not encoded:
         raise SystemExit("Protected Helys signing secrets are missing")
@@ -33,7 +33,7 @@ def main():
     aligner = str(tools / "zipalign")
     with tempfile.TemporaryDirectory() as d:
         key = Path(d) / "release.p12"
-        key.write_bytes(base64.b64decode(encoded.strip(), validate=True))
+        key.write_bytes(base64.b64decode("".join(encoded.split()), validate=True))
         key.chmod(0o600)
         der = subprocess.check_output(
             ["keytool", "-exportcert", "-keystore", str(key), "-storetype", "PKCS12",
