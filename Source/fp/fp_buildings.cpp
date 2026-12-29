@@ -3902,7 +3902,7 @@ bool ScreenBounds(const Building &b, const Projection &proj, int &left, int &top
 				allBehind = allBehind && depth < 0.05F;
 				// Corners at or behind the camera plane project far off screen: clamp them to a small depth.
 				depth = std::max(depth, 0.05F);
-				const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / (PlaneLength * PlaneLength);
+				const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / proj.planeNormSquared();
 				const float sx = (lateral / depth + 1.0F) * static_cast<float>(proj.width) / 2.0F;
 				// The structure's heights are in art units, stretched when drawn (DrawStructure's `stretch`).
 				const float sy = static_cast<float>(proj.horizon) - (wz * stretch - EyeHeight) / depth * proj.focal;
@@ -3955,7 +3955,7 @@ void DrawHouseModel(const Surface &out, const Projection &proj, std::vector<floa
 		const float distance = rx * proj.dir.x + ry * proj.dir.y;
 		if (distance < 0.15F)
 			continue;
-		const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / (PlaneLength * PlaneLength);
+		const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / proj.planeNormSquared();
 		const float sx = (lateral / distance + 1.0F) * static_cast<float>(proj.width) / 2.0F;
 		const float sy = static_cast<float>(proj.horizon) - (wz - EyeHeight) / distance * proj.focal;
 		const int size = std::max(1, static_cast<int>(std::ceil(voxelWorld * proj.focal / distance)));
@@ -4178,7 +4178,7 @@ void RasterizeTriangles(const Surface &out, const Projection &proj, std::vector<
 	auto toCamera = [&](const V3 &w) {
 		const float rx = w.x - proj.pos.x;
 		const float ry = w.y - proj.pos.y;
-		return CameraVertex { rx * proj.dir.x + ry * proj.dir.y, (rx * proj.plane.x + ry * proj.plane.y) / (PlaneLength * PlaneLength), w.z * stretch - EyeHeight, w };
+		return CameraVertex { rx * proj.dir.x + ry * proj.dir.y, (rx * proj.plane.x + ry * proj.plane.y) / proj.planeNormSquared(), w.z * stretch - EyeHeight, w };
 	};
 	auto lerp = [](const CameraVertex &a, const CameraVertex &c, float t) {
 		return CameraVertex { a.depth + (c.depth - a.depth) * t, a.lateral + (c.lateral - a.lateral) * t, a.height + (c.height - a.height) * t,

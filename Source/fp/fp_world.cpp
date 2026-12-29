@@ -582,7 +582,7 @@ BillboardRect ProjectBillboard(const Projection &projection, const Entity &entit
 		for (const float side : { -1.0F, 1.0F }) {
 			const Vec2 end { rel.x + across.x * side, rel.y + across.y * side };
 			const float endDepth = end.x * projection.dir.x + end.y * projection.dir.y;
-			const float endLateral = (end.x * projection.plane.x + end.y * projection.plane.y) / (PlaneLength * PlaneLength);
+			const float endLateral = (end.x * projection.plane.x + end.y * projection.plane.y) / projection.planeNormSquared();
 			if (endDepth < 0.1F) {
 				// Behind the camera: the quad runs off the screen on that end's side.
 				if (endLateral < 0)
@@ -609,7 +609,7 @@ BillboardRect ProjectBillboard(const Projection &projection, const Entity &entit
 	}
 	if (depth < 0.1F)
 		return { false, depth, 0, 0, 0, 0 };
-	const float lateral = (rel.x * projection.plane.x + rel.y * projection.plane.y) / (PlaneLength * PlaneLength);
+	const float lateral = (rel.x * projection.plane.x + rel.y * projection.plane.y) / projection.planeNormSquared();
 	// Monsters and townsfolk are sized as if a little farther off than they are (sqrt(d^2 + near^2)): one right in
 	// front no longer fills the screen, while far ones hardly change. Walls still hide them by their real depth.
 	const bool creature = IsAnyOf(entity.kind, EntityKind::Monster, EntityKind::Towner);

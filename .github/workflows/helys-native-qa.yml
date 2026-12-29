@@ -23,7 +23,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /tmp/helys-tests
-          for name in class_menu class mk1_scale native_binding_plan sono_laser; do
+          for name in class_menu class mk1_scale native_binding_plan sono_laser native_firearms dual_fire firearm_trace equip_policy; do
             g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource "test/two_fronts_${name}_test.cpp" -o "/tmp/helys-tests/$name"
             "/tmp/helys-tests/$name"
           done

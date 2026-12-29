@@ -101,3 +101,6 @@ Base 6cf144ae95917ef8f7f34f8f65c7b503ad737e34. Corrected stale starter: Conventi
 
 
 Marine M3a: gated native class/innate/progression/motion and starter pistol/buckler source wiring now exists; see [HELYS_CONTENT_PORT.md](HELYS_CONTENT_PORT.md). **Not playable yet**: gate remains closed pending Bottle, combat, wide saves and native/headless QA. No release build.
+
+
+**Combat M4a (2026-12-29):** native gun and dual-hand source wired above KAYO, including CPU projection sniper zoom, input ownership and sound. Four portable combat/regression tests PASS; native compilation and in-game QA not yet run. Marine readiness remains closed, no build/checkpoint. See FPS_COMBAT_PORT.md for exact controls and remaining advanced mechanics.

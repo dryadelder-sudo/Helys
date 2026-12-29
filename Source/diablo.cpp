@@ -696,6 +696,9 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 		return;
 	}
 
+	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
+	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, true)) return;
+
 	switch (button) {
 	case SDL_BUTTON_LEFT:
 		if (sgbMouseDown == CLICK_NONE) {
@@ -717,6 +720,8 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 
 void HandleMouseButtonUp(Uint8 button, uint16_t modState)
 {
+	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
+	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, false)) return;
 	if (sgbMouseDown == CLICK_LEFT && button == SDL_BUTTON_LEFT) {
 		LastPlayerAction = PlayerActionType::None;
 		sgbMouseDown = CLICK_NONE;
@@ -2233,11 +2238,13 @@ void InitPadmapActions()
 	    N_("Attack monsters, talk to towners, lift and place inventory items."),
 	    ControllerButton_BUTTON_B,
 	    [] {
+		    if (SetHelysFirearmButton(false,true)) return;
 		    ControllerActionHeld = GameActionType_PRIMARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformPrimaryAction();
 	    },
 	    [] {
+		    if (SetHelysFirearmButton(false,false)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2248,11 +2255,13 @@ void InitPadmapActions()
 	    N_("Open chests, interact with doors, pick up items."),
 	    ControllerButton_BUTTON_Y,
 	    [] {
+		    if (SetHelysFirearmButton(true,true)) return;
 		    ControllerActionHeld = GameActionType_SECONDARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformSecondaryAction();
 	    },
 	    [] {
+		    if (SetHelysFirearmButton(true,false)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2967,6 +2976,7 @@ void diablo_pause_game()
 			PauseMode = 0;
 		} else {
 			PauseMode = 2;
+			ClearHelysFirearmInput();
 			sound_stop();
 			qtextflag = false;
 			LastPlayerAction = PlayerActionType::None;
@@ -2991,6 +3001,7 @@ bool diablo_is_focused()
 
 void diablo_focus_pause()
 {
+	ClearHelysFirearmInput();
 	if (!movie_playing && (gbIsMultiplayer || MinimizePaused)) {
 		return;
 	}

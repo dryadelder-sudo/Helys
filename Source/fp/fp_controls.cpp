@@ -587,6 +587,7 @@ void PinMouseToCrosshair()
 
 void ReleaseInput()
 {
+	ClearHelysFirearmInput();
 #ifndef USE_SDL1
 	TouchLook.Suspend();
 #endif

@@ -19,6 +19,7 @@
 #include "levels/gendung.h"
 #include "levels/tile_properties.hpp"
 #include "utils/ui_fwd.h"
+#include "player.h"
 
 namespace devilution::fp {
 
@@ -39,10 +40,11 @@ Projection GetProjection()
 	Projection projection;
 	projection.pos = { view.x, view.y };
 	projection.dir = dir;
-	projection.plane = { -dir.y * PlaneLength, dir.x * PlaneLength };
+	const float planeLength = HelysSniperZoomActive() ? PlaneLength * 0.5F : PlaneLength;
+	projection.plane = { -dir.y * planeLength, dir.x * planeLength };
 	projection.width = gnScreenWidth;
 	projection.height = gnViewportHeight;
-	projection.focal = static_cast<float>(projection.width) / 2.0F / PlaneLength;
+	projection.focal = static_cast<float>(projection.width) / 2.0F / planeLength;
 	projection.horizon = projection.height / 2 + static_cast<int>(view.pitch * projection.focal);
 	return projection;
 }

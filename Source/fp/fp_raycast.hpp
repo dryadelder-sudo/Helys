@@ -36,11 +36,13 @@ constexpr float MaxRayDistance = 48.0F;
 struct Projection {
 	Vec2 pos;
 	Vec2 dir;   // unit length
-	Vec2 plane; // perpendicular to dir, length PlaneLength
+	Vec2 plane; // perpendicular to dir, length determined by shared FOV
 	int width;
 	int height;
 	float focal;
 	int horizon;
+
+	[[nodiscard]] float planeNormSquared() const { return plane.x * plane.x + plane.y * plane.y; }
 
 	/** @brief Un-normalised ray direction through screen column x; points along it are pos + ray * depth. */
 	[[nodiscard]] Vec2 columnRay(int x) const

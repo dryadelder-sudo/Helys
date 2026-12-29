@@ -12,6 +12,8 @@ SfxID sfxdnum;
 
 bool effect_is_playing(SfxID nSFX) { return false; }
 void stream_stop() { }
+void PlayHelysFirearmSound(unsigned, unsigned, Point) { }
+
 void PlaySFX(SfxID psfx)
 {
 	switch (psfx) {

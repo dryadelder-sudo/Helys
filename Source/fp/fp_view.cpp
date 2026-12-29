@@ -967,7 +967,7 @@ void DrawFlatSprite(const Surface &out, const Projection &proj, const std::vecto
 			const float rx = world.x - proj.pos.x;
 			const float ry = world.y - proj.pos.y;
 			const float depth = std::max(rx * proj.dir.x + ry * proj.dir.y, 0.1F);
-			const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / (PlaneLength * PlaneLength);
+			const float lateral = (rx * proj.plane.x + ry * proj.plane.y) / proj.planeNormSquared();
 			minX = std::min(minX, (lateral / depth + 1.0F) * static_cast<float>(proj.width) / 2.0F);
 			maxX = std::max(maxX, (lateral / depth + 1.0F) * static_cast<float>(proj.width) / 2.0F);
 			const float sy2 = static_cast<float>(proj.horizon) + EyeHeight / depth * proj.focal;

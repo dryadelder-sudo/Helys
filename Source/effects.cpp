@@ -6,6 +6,7 @@
 #include "effects.h"
 
 #include <cstdint>
+#include <array>
 #include <expected>
 #include <string_view>
 
@@ -41,6 +42,7 @@ TSFX *sgpStreamSFX = nullptr;
 
 /** List of all sounds, except monsters and music */
 std::vector<TSFX> sgSFX;
+std::array<std::array<std::unique_ptr<TSnd>,6>,5> helysFirearmSounds;
 
 void StreamPlay(TSFX *pSFX, int lVolume, int lPan)
 {
@@ -231,11 +233,30 @@ void PlaySfxLoc(SfxID psfx, Point position, bool randomizeByCategory)
 	PlaySfxPriv(&sgSFX[static_cast<int16_t>(psfx)], true, position);
 }
 
+void PlayHelysFirearmSound(unsigned tier, unsigned event, Point position)
+{
+	if (!gbSndInited || !gbSoundOn || tier >= helysFirearmSounds.size() || event >= helysFirearmSounds[tier].size())
+		return;
+	int volume = 0, pan = 0;
+	if ((event == 1 || event == 2) && !CalculateSoundPosition(position,&volume,&pan)) return;
+	auto &sample = helysFirearmSounds[tier][event];
+	if (!sample) {
+		const std::string path = "two_fronts\\audio\\" + std::to_string(tier) + (event < 3 ? "_" + std::to_string(event) : "_motor" + std::to_string(event - 3)) + ".wav";
+		auto loaded = SoundFileLoadWithStatus(path.c_str());
+		if (!loaded) return;
+		sample = std::move(loaded.value());
+	}
+	if (sample && sample->DSB.IsLoaded())
+		snd_play_snd(sample.get(),volume,pan,*GetOptions().Audio.soundVolume);
+}
+
 void sound_stop()
 {
 	if (!gbSndInited)
 		return;
 	ClearDuplicateSounds();
+	for (auto &tier : helysFirearmSounds) for (auto &sample : tier)
+		if (sample && sample->DSB.IsLoaded()) sample->DSB.Stop();
 	for (auto &sfx : sgSFX) {
 		if (sfx.pSnd != nullptr && sfx.pSnd->DSB.IsLoaded()) {
 			sfx.pSnd->DSB.Stop();
@@ -255,6 +276,7 @@ void sound_update()
 void effects_cleanup_sfx(bool fullUnload)
 {
 	sound_stop();
+	for (auto &tier : helysFirearmSounds) for (auto &sample : tier) sample.reset();
 
 	if (fullUnload) {
 		sgSFX.clear();

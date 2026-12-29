@@ -28,3 +28,6 @@ Android hlavní, Windows sekundární v jediném repozitáři. Jeden schválený
 
 
 **Marine M3a WIP:** [HELYS_CONTENT_PORT.md – native wiring](HELYS_CONTENT_PORT.md#m3a--native-marine-wiring-2026-12-29). Native source hooks exist but remain gated; next: CPU Linux QA compile, complete Bottle/combat and versioned wide saves, then verify actual scene and enable together. Do not redo catalog or legacy renderer audit. No release build.
+
+
+**M4a combat WIP:** [native firearm execution](FPS_COMBAT_PORT.md#native-firearm-execution-and-dual-input-2026-12-29). Do not reimplement recovered clocks, control routing, KAYO aim or pairing. Next: manual Linux CPU QA, fix real compile errors, then native equipment/save/Bottle/beam and advanced unique effect integration, actual scene/device tests. No release build or accepted checkpoint.

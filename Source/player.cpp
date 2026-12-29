@@ -4,6 +4,8 @@
  * Implementation of player functionality, leveling, actions, creation, loading, etc.
  */
 #include <algorithm>
+#include <limits>
+#include "automap.h"
 #include <cmath>
 #include <cstdint>
 
@@ -19,6 +21,7 @@
 #include "controls/plrctrls.h"
 #include "cursor.h"
 #include "dead.h"
+#include "doom.h"
 #ifdef _DEBUG
 #include "debug.h"
 #endif
@@ -32,6 +35,12 @@
 #include "engine/trn.hpp"
 #include "engine/world_tile.hpp"
 #include "game_mode.hpp"
+#include "fp/fp_controls.hpp"
+#include "fp/fp_pick.hpp"
+#include "fp/fp_view.hpp"
+#include "effects.h"
+#include "two_fronts/firearm_trace.hpp"
+#include "two_fronts/helys_unique.hpp"
 #include "gamemenu.h"
 #include "headless_mode.hpp"
 #include "help.h"
@@ -221,6 +230,242 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 	SetPlayerOld(player);
 }
 
+// Native shared shot execution. FPS trusts the current KAYO projection and
+// sprite/door occlusion picker, not the retired Engine camera or world ray.
+bool HelysFirearmContext(const Player &player)
+{
+	return &player == MyPlayer && player.HasFirearm() && !gbIsMultiplayer && !gbVanilla &&
+	    leveltype != DTYPE_TOWN && PauseMode == 0 && !player.hasNoLife() &&
+	    !player._pLvlChanging && !player._pInvincible && !AutomapActive &&
+	    !InGameMenu() && !IsPlayerInStore() && !IsLeftPanelOpen() && !IsRightPanelOpen() &&
+	    !IsChatActive() && !SpellSelectFlag && !DoomFlag && pcurs == CURSOR_HAND;
+}
+
+struct FirearmAimResult {
+	Point end;
+	Monster *monster = nullptr;
+	Object *object = nullptr;
+	bool wall = false;
+};
+
+FirearmAimResult ResolveFirearmAim(const Player &player, Point target, unsigned range)
+{
+	using namespace two_fronts;
+	const Point from = player.position.tile;
+	FirearmAimResult result { target };
+	if (fp::IsFirstPersonActive()) {
+		const auto projection = fp::GetProjection();
+		const Point crosshair { projection.width / 2, projection.height / 2 };
+		const auto pick = fp::PickAt(crosshair, false);
+		result.end = pick.hasTarget ? pick.tile : pick.groundTile;
+		if (pick.hasTarget && pick.kind == fp::EntityKind::Monster &&
+		    pick.id >= 0 && static_cast<unsigned>(pick.id) < MaxMonsters) {
+			auto &monster = Monsters[pick.id];
+			if (!CanTalkToMonst(monster))
+				result.monster = &monster;
+		} else if (pick.hasTarget && pick.kind == fp::EntityKind::Object &&
+		    pick.id >= 0 && pick.id < MAXOBJECTS) {
+			auto &object = Objects[pick.id];
+			if (object.IsBreakable() && object.canInteractWith())
+				result.object = &object;
+			else
+				result.wall = !object._oMissFlag;
+		} else {
+			const auto wall = fp::CastRayThroughHoles(projection.pos, projection.columnRay(crosshair.x),
+			    projection.rowSlope(crosshair.y));
+			if (wall.hit && wall.previous == result.end) { result.wall = true; result.end = wall.tile; }
+		}
+	} else {
+		// Native tile trace remains authoritative in 2D and ISO.
+		if (!InDungeonBounds(target)) return { from };
+		const int dx = target.x - from.x, dy = target.y - from.y;
+		const int distance = std::max(std::abs(dx), std::abs(dy));
+		if (range != 0 && distance > static_cast<int>(range))
+			target = { from.x + dx * static_cast<int>(range) / distance, from.y + dy * static_cast<int>(range) / distance };
+		result.end = target;
+		const auto impact = TraceTileImpact(from.x, from.y, target.x, target.y, [&](int x, int y) {
+			const Point tile { x, y };
+			if (tile == from) return ImpactKind::None;
+			if (!InDungeonBounds(tile) || TileHasAny(tile, TileProperties::BlockMissile)) return ImpactKind::Wall;
+			if (auto *object = FindObjectAtPosition(tile)) {
+				if (object->IsBreakable() && object->canInteractWith()) return ImpactKind::Object;
+				if (!object->_oMissFlag) return ImpactKind::Wall;
+			}
+			if (auto *monster = FindMonsterAtPosition(tile); monster && monster->isPossibleToHit() &&
+			    !(monster->flags & MFLAG_GOLEM) && !CanTalkToMonst(*monster)) return ImpactKind::Monster;
+			return ImpactKind::None;
+		});
+		if (impact.kind != ImpactKind::None) result.end = { impact.x, impact.y };
+		if (impact.kind == ImpactKind::Monster) result.monster = FindMonsterAtPosition(result.end);
+		if (impact.kind == ImpactKind::Object) result.object = FindObjectAtPosition(result.end);
+		result.wall = impact.kind == ImpactKind::Wall;
+	}
+	const int dx = result.end.x - from.x, dy = result.end.y - from.y;
+	const int distance = std::max(std::abs(dx), std::abs(dy));
+	if (range != 0 && distance > static_cast<int>(range)) {
+		result = { { from.x + dx * static_cast<int>(range) / distance,
+		    from.y + dy * static_cast<int>(range) / distance } };
+	}
+	if (!InDungeonBounds(result.end)) return { from };
+	return result;
+}
+
+bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
+{
+	using namespace two_fronts;
+	if (!HelysFirearmContext(player)) return false;
+	const auto id = player.EquippedFirearm(hand);
+	const auto *weapon = FindFirearm(id);
+	if (!weapon || player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT], player.InvBody[INVLOC_HAND_RIGHT]) == PairPolicy::Reject)
+		return false;
+	const unsigned index = hand == INVLOC_HAND_RIGHT ? 1 : 0;
+	auto &clock = player.firearmClocks[index];
+	auto &item = player.InvBody[hand];
+	if (!clock.SpunUp(id) || !clock.Ready() || HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana) ||
+	    player._pMana < weapon->manaCost * ManaUnit)
+		return false;
+	const auto aim = ResolveFirearmAim(player, target, weapon->maxRangeTiles);
+	const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
+	const bool otherGun = other._iStatFlag && other._itype == ItemType::Firearm &&
+	    (other._iMagical == ITEM_QUALITY_NORMAL || other._iIdentified);
+	const int percent = player._pIBonusDam - (otherGun ? other._iPLDam : 0);
+	const int flat = player._pIBonusDamMod - (otherGun ? other._iPLDamMod : 0);
+	const int toHit = player.GetRangedPiercingToHit() - (otherGun ? other._iPLToHit : 0);
+	const auto flags = player._pIFlags;
+	const auto rarity = player.HelysEquipItem(item).rarity;
+	const auto series = rarity==EquipRarity::Godlike ? UniqueSeries::SuperRare : rarity==EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None;
+	const auto profile = UniqueProfile(series);
+	const bool unique = series != UniqueSeries::None;
+	const unsigned speed = HasAnyOf(flags,ItemSpecialEffect::FastestAttack) ? 4 :
+	    HasAnyOf(flags,ItemSpecialEffect::FasterAttack) ? 3 :
+	    HasAnyOf(flags,ItemSpecialEffect::FastAttack) ? 2 :
+	    HasAnyOf(flags,ItemSpecialEffect::QuickAttack) ? 1 : 0;
+	const bool fired = clock.Tick(0,false,true,id,0,true,player._pMana,[&](const auto &) {
+		PlayHelysFirearmSound(AudioTier(id), 0, player.position.tile);
+		const int lo = item._iMinDam;
+		const int hi = std::max<int>(lo,item._iMaxDam);
+		const int base = RandomIntBetween(lo,hi);
+		const int damage = static_cast<int>(std::clamp<int64_t>(
+		    int64_t(base) + int64_t(base)*percent/100 + flat + player._pDamageMod,
+		    1,std::numeric_limits<int>::max()/64));
+		auto eligible = [&](Monster &monster) {
+			return monster.isPossibleToHit() && !(monster.flags & MFLAG_GOLEM) &&
+			    !CanTalkToMonst(monster) && !monster.isImmune(MissileID::Arrow,DamageType::Physical);
+		};
+		auto apply = [&](Monster &monster,int amount) {
+			ApplyMonsterDamage(DamageType::Physical,monster,amount*64);
+			if (monster.hasNoLife()) M_StartKill(monster,player);
+			else M_StartHit(monster,player,amount*64);
+			if (monster.activeForTicks == 0) { monster.activeForTicks = UINT8_MAX; monster.position.last = player.position.tile; }
+		};
+		Monster *victim = aim.monster;
+		bool direct = false;
+		if (victim && eligible(*victim) && !victim->tryLiftGargoyle()) {
+			const int chance = unique ? HelysUniqueHitChance(toHit) : std::clamp(toHit-player.CalculateArmorPierce(victim->armorClass,false),5,95);
+			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
+			if (direct) {
+				const int directDamage = unique ? static_cast<int>(std::min<int64_t>(int64_t(damage)*UniqueDamageMultiplier(GenerateRnd(100)<5),std::numeric_limits<int>::max()/64)) : damage;
+				apply(*victim,directDamage);
+				if (!victim->hasNoLife() && victim->mode != MonsterMode::Petrified && HasAnyOf(flags,ItemSpecialEffect::Knockback))
+					M_GetKnockback(*victim,player.position.tile);
+			}
+		} else if (aim.object && aim.object->IsBreakable() && aim.object->canInteractWith()) {
+			BreakObject(player,*aim.object);
+			direct = true;
+		}
+		if (static_cast<unsigned>(id) >= 12) {
+			// Snapshot each reachable cell once; no projectile or double direct hit.
+			Point center = aim.end;
+			if (aim.wall) {
+				const auto direction = GetDirection(center,player.position.tile);
+				center = center + direction;
+			}
+			std::array<Monster *,9> splash {};
+			std::array<Object *,9> objects {};
+			unsigned count=0, objectCount=0;
+			VisitGravityReachableFootprint(center.x,center.y,
+			    [&](int x,int y) { const Point p{x,y}; return InDungeonBounds(p) && !TileHasAny(p,TileProperties::BlockMissile); },
+			    [&](int x,int y) { const Point p{x,y}; return !InDungeonBounds(p) || IsMissileBlockedByTile(p); },
+			    [&](int x,int y) {
+				    const Point p{x,y};
+				    auto *m=FindMonsterAtPosition(p);
+				    if (m && m!=victim && eligible(*m) && std::find(splash.begin(),splash.begin()+count,m)==splash.begin()+count)
+					    splash[count++]=m;
+				    auto *o=FindObjectAtPosition(p);
+				    if (o && o!=aim.object && o->IsBreakable() && o->canInteractWith() &&
+				        std::find(objects.begin(),objects.begin()+objectCount,o)==objects.begin()+objectCount)
+					    objects[objectCount++]=o;
+			    });
+			for (unsigned i=0;i<count;++i) if (!splash[i]->tryLiftGargoyle()) apply(*splash[i],std::max(1,damage/2));
+			for (unsigned i=0;i<objectCount;++i) if (objects[i]->canInteractWith()) BreakObject(player,*objects[i]);
+		}
+		if (direct || aim.wall) PlayHelysFirearmSound(AudioTier(id),victim && direct ? 1 : 2,aim.end);
+		// New R0 siphon credits the shared Bottle, not direct HP/MP. Do not
+		// reinstate the retired Engine overkill leech before Bottle integration.
+		return true;
+	},speed,unique,static_cast<unsigned>(profile.cooldown));
+	if (!fired) return false;
+	auto &trace = player.firearmTraces[index];
+	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
+	player._pManaBase = player._pMana + player._pMaxManaBase - player._pMaxMana;
+	RedrawComponent(PanelDrawComponent::Mana);
+	if (item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
+		if (--item._iDurability == 0) { RemoveEquipment(player,hand,true); CalcPlrInv(player,true); }
+	}
+	return true;
+}
+
+void BeginHelysFirearmAnimation(Player &player, Point target)
+{
+	if (player._pmode == PM_RATTACK) return;
+	const auto direction = target == player.position.tile ? player._pdir : GetDirection(player.position.tile,target);
+	player.firearmAnimation = true;
+	NewPlrAnim(player,player_graphic::Attack,direction,AnimationDistributionFlags::ProcessAnimationPending,0,player._pAFNum);
+	player._pmode = PM_RATTACK;
+	FixPlayerLocation(player,direction);
+	SetPlayerOld(player);
+	player.position.temp = target;
+}
+
+void ProcessHelysFirearms(Player &player)
+{
+	using namespace two_fronts;
+	const std::array<unsigned,2> spinBefore {player.firearmClocks[0].SpinMs(),player.firearmClocks[1].SpinMs()};
+	if (PauseMode == 0) for (auto &clock : player.firearmClocks) clock.Advance(gnTickDelay);
+	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { player.firearmInput.Clear(); return; }
+	if (player._pmode != PM_STAND && player._pmode != PM_RATTACK) { player.firearmInput.ConsumePresses(); return; }
+	const auto left = player.EquippedFirearm(INVLOC_HAND_LEFT);
+	const auto right = player.EquippedFirearm(INVLOC_HAND_RIGHT);
+	const auto intent = FirearmIntent(FirearmKind(left),FirearmKind(right),
+	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != PairPolicy::Reject,
+	    player.firearmInput.Active(0),player.firearmInput.Active(1));
+	// Physical release of one hand never alters the other hand's clock.
+	player.firearmInput.ConsumePresses();
+	const std::array<StarterItem,2> equipped {left,right};
+	const std::array<bool,2> spin {intent.leftSpin,intent.rightSpin};
+	for (unsigned i=0;i<2;++i) {
+		if (!spin[i] || !IsGatling(equipped[i])) continue;
+		auto &clock=player.firearmClocks[i];
+		clock.SpunUp(equipped[i]);
+		const unsigned now=clock.SpinMs();
+		if (spinBefore[i]==0 && now==0) PlayHelysFirearmSound(AudioTier(equipped[i]),3,player.position.tile);
+		if (spinBefore[i]<250 && now>=250) PlayHelysFirearmSound(AudioTier(equipped[i]),4,player.position.tile);
+		if (spinBefore[i]<500 && now>=500) PlayHelysFirearmSound(AudioTier(equipped[i]),5,player.position.tile);
+	}
+	bool fired = false;
+	const std::array<bool,2> fire {intent.leftFire,intent.rightFire};
+	for (unsigned i=0;i<2;++i) {
+		if (!fire[i]) continue;
+		const auto hand = i==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
+		// Preserves old sub-tick cadence carry for Godlike Gatling (bounded).
+		for (unsigned n=0;n<4 && player.firearmClocks[i].Ready();++n) {
+			if (!TryHelysFirearmShot(player,hand,cursPosition)) break;
+			fired=true;
+		}
+	}
+	if (fired) BeginHelysFirearmAnimation(player,cursPosition);
+}
+
 void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy, bool includesFirstFrame)
 {
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
@@ -228,6 +473,18 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 		return;
 	}
 
+	if (player.HasFirearm()) {
+		using namespace two_fronts;
+		const auto l=player.EquippedFirearm(INVLOC_HAND_LEFT), r=player.EquippedFirearm(INVLOC_HAND_RIGHT);
+		const auto intent=FirearmIntent(FirearmKind(l),FirearmKind(r),true,true,false);
+		const Point target{cx,cy};
+		bool fired=false;
+		if (intent.leftFire) fired |= TryHelysFirearmShot(player,INVLOC_HAND_LEFT,target);
+		if (intent.rightFire) fired |= TryHelysFirearmShot(player,INVLOC_HAND_RIGHT,target);
+		if (fired) BeginHelysFirearmAnimation(player,target);
+		return;
+	}
+	player.firearmAnimation = false;
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
 
@@ -872,6 +1129,13 @@ bool DoAttack(Player &player)
 
 bool DoRangeAttack(Player &player)
 {
+	if (player.firearmAnimation) {
+		if (!player.AnimInfo.isLastFrame()) return false;
+		player.firearmAnimation = false;
+		StartStand(player, player._pdir);
+		ClearStateVariables(player);
+		return true;
+	}
 	int arrows = 0;
 	if (player.AnimInfo.currentFrame == player._pAFNum - 1) {
 		arrows = 1;
@@ -1561,8 +1825,86 @@ void Player::CalcScrolls()
 	EnsureValidReadiedSpell(*this);
 }
 
+two_fronts::EquipClass Player::HelysEquipClass() const
+{
+	using two_fronts::EquipClass;
+	switch (_pClass) {
+	case HeroClass::Warrior: return EquipClass::Warrior;
+	case HeroClass::Rogue: return EquipClass::Rogue;
+	case HeroClass::Sorcerer: return EquipClass::Sorcerer;
+	case HeroClass::Monk: return EquipClass::Monk;
+	case HeroClass::Bard: return EquipClass::Bard;
+	case HeroClass::Barbarian: return EquipClass::Barbarian;
+	case HeroClass::PsionicMarine: return EquipClass::Marine;
+	default: return EquipClass::Warrior;
+	}
+}
+
+two_fronts::EquipItem Player::HelysEquipItem(const Item &item) const
+{
+	using namespace two_fronts;
+	if (item.isEmpty()) return { EquipKind::Empty };
+	int mapping = -1;
+	if (static_cast<size_t>(item.IDidx) < AllItemsList.size())
+		mapping = AllItemsList[item.IDidx].iMappingId;
+	EquipRarity rarity = EquipRarity::Ordinary;
+	if (item._iMagical == ITEM_QUALITY_UNIQUE && item._iIdentified &&
+	    static_cast<size_t>(item._iUid) < UniqueItems.size()) {
+		const int unique = UniqueItems[item._iUid].mappingId;
+		if (unique >= OriginalUniqueMappingBase && unique < OriginalUniqueMappingBase + 15)
+			rarity = EquipRarity::Godlike;
+		else if (unique >= OriginalUniqueMappingBase + 15 && unique < OriginalUniqueMappingBase + 30)
+			rarity = EquipRarity::Tamed;
+	}
+	if (item._itype == ItemType::Firearm)
+		return { FirearmKind(FirearmFromMapping(mapping)), rarity };
+	if (item._itype == ItemType::Shield)
+		return { EquipKind::NativeShield };
+	return { EquipKind::NativeOther };
+}
+
+two_fronts::StarterItem Player::EquippedFirearm(inv_body_loc hand) const
+{
+	using namespace two_fronts;
+	const auto &item = InvBody[hand];
+	if (item.isEmpty() || !item._iStatFlag || item._itype != ItemType::Firearm ||
+	    static_cast<size_t>(item.IDidx) >= AllItemsList.size() || gbIsMultiplayer || gbVanilla ||
+	    !HelysClassAllows(HelysEquipClass(), HelysEquipItem(item)))
+		return StarterItem::WarriorBuckler;
+	return FirearmFromMapping(AllItemsList[item.IDidx].iMappingId);
+}
+
+two_fronts::PairPolicy Player::HelysHandPair(const Item &left, const Item &right) const
+{
+	return two_fronts::NativeFirearmPair(HelysEquipClass(), HelysEquipItem(left), HelysEquipItem(right),
+	    _pStrength, _pDexterity, _pMagic, _pVitality);
+}
+
+bool Player::HasFirearm() const
+{
+	using namespace two_fronts;
+	return FindFirearm(EquippedFirearm(INVLOC_HAND_LEFT)) != nullptr ||
+	    FindFirearm(EquippedFirearm(INVLOC_HAND_RIGHT)) != nullptr;
+}
+
+bool Player::CanHelysOneHand(const Item &item) const
+{
+	using namespace two_fronts;
+	const auto equip = HelysEquipItem(item);
+	if (!IsFirearm(equip.kind)) return false;
+	return IsGodlike(equip) || MarineDualTalent(HelysEquipClass(), equip.kind, equip.kind,
+	    _pStrength, _pDexterity, _pMagic) ||
+	    (IsTwoFrontsMarine() && MarineHeavyShieldTalent(_pDexterity, _pVitality));
+}
+
 bool Player::CanUseItem(const Item &item) const
 {
+	if (item._itype == ItemType::Firearm) {
+		const auto equip = HelysEquipItem(item);
+		if (gbIsMultiplayer || gbVanilla || !two_fronts::IsFirearm(equip.kind) ||
+		    !two_fronts::HelysClassAllows(HelysEquipClass(), equip))
+			return false;
+	}
 	if (!IsItemValid(*this, item))
 		return false;
 
@@ -2614,6 +2956,8 @@ void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
 
 void InitPlayer(Player &player, bool firstTime)
 {
+	player.firearmInput.Clear();
+	player.firearmAnimation = false;
 	if (firstTime) {
 		player._pRSplType = SpellType::Invalid;
 		player._pRSpell = SpellID::Invalid;
@@ -3118,6 +3462,40 @@ void StartWarpLvl(Player &player, size_t pidx)
 	}
 }
 
+bool SetHelysFirearmButton(bool secondary, bool down)
+{
+	if (MyPlayer == nullptr) return false;
+	auto &player = *MyPlayer;
+	const unsigned button = secondary ? 1 : 0;
+	if (!down) return player.firearmInput.Set(button,false);
+	if (!HelysFirearmContext(player)) return false;
+	// Leave inventory, talk, doors and item interaction with the original input.
+	if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
+	if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
+	    (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
+	if (secondary && !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,
+	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT]).kind)) return false;
+	if (player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::Reject) return false;
+	player.Stop();
+	LastPlayerAction = PlayerActionType::None;
+	return player.firearmInput.Set(button,true);
+}
+
+bool HelysSniperZoomActive()
+{
+	if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer) || !fp::IsFirstPersonActive() ||
+	    !MyPlayer->firearmInput.held[1]) return false;
+	const auto &player=*MyPlayer;
+	return two_fronts::HelysAllowsSniperZoom(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]),
+	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT])) &&
+	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+}
+
+void ClearHelysFirearmInput()
+{
+	if (MyPlayer != nullptr) MyPlayer->firearmInput.Clear();
+}
+
 void ProcessPlayers()
 {
 	assert(MyPlayer != nullptr);
@@ -3159,6 +3537,7 @@ void ProcessPlayers()
 			}
 
 			if (&player == MyPlayer) {
+				ProcessHelysFirearms(player);
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
 					ApplyPlrDamage(DamageType::Physical, player, 0, 0, 4);
 				}

@@ -213,6 +213,9 @@ bool CanWield(Player &player, const Item &item)
 	}
 
 	const Item &occupiedHand = !leftHandItem.isEmpty() ? leftHandItem : rightHandItem;
+	const auto helysPair = player.HelysHandPair(occupiedHand,item);
+	if (helysPair == two_fronts::PairPolicy::Reject) return false;
+	if (helysPair == two_fronts::PairPolicy::HelysOverride) return true;
 
 	// Bard can dual wield swords and maces, so we allow equiping one-handed weapons in her free slot as long as her occupied
 	// slot is another one-handed weapon.
@@ -370,10 +373,12 @@ void ChangeEquippedItem(Player &player, uint8_t slot)
 
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
 
-	const bool pasteIntoSelectedHand = (player.InvBody[otherHand].isEmpty() || player.InvBody[otherHand]._iClass != player.HoldItem._iClass)
-	    || (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::DualWield) && player.InvBody[otherHand]._iClass == ICLASS_WEAPON && player.HoldItem._iClass == ICLASS_WEAPON);
+	const auto helysPair = player.HelysHandPair(player.HoldItem,player.InvBody[otherHand]);
+	const bool preserveHelysPair = helysPair == two_fronts::PairPolicy::HelysOverride;
+	const bool pasteIntoSelectedHand = preserveHelysPair || (helysPair != two_fronts::PairPolicy::Reject && ((player.InvBody[otherHand].isEmpty() || player.InvBody[otherHand]._iClass != player.HoldItem._iClass)
+	    || (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::DualWield) && player.InvBody[otherHand]._iClass == ICLASS_WEAPON && player.HoldItem._iClass == ICLASS_WEAPON)));
 
-	const bool dequipTwoHandedWeapon = (!player.InvBody[otherHand].isEmpty() && player.GetItemLocation(player.InvBody[otherHand]) == ILOC_TWOHAND);
+	const bool dequipTwoHandedWeapon = !preserveHelysPair && (!player.InvBody[otherHand].isEmpty() && player.GetItemLocation(player.InvBody[otherHand]) == ILOC_TWOHAND);
 
 	const inv_body_loc pasteHand = pasteIntoSelectedHand ? selectedHand : otherHand;
 	const Item previouslyEquippedItem = dequipTwoHandedWeapon ? player.InvBody[otherHand] : player.InvBody[pasteHand];
@@ -1554,9 +1559,10 @@ void CheckInvSwap(Player &player, inv_body_loc bLoc)
 {
 	const Item &item = player.InvBody[bLoc];
 
-	if (bLoc == INVLOC_HAND_LEFT && player.GetItemLocation(item) == ILOC_TWOHAND) {
+	const bool preserveHelysPair = player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::HelysOverride;
+	if (!preserveHelysPair && bLoc == INVLOC_HAND_LEFT && player.GetItemLocation(item) == ILOC_TWOHAND) {
 		player.InvBody[INVLOC_HAND_RIGHT].clear();
-	} else if (bLoc == INVLOC_HAND_RIGHT && player.GetItemLocation(item) == ILOC_TWOHAND) {
+	} else if (!preserveHelysPair && bLoc == INVLOC_HAND_RIGHT && player.GetItemLocation(item) == ILOC_TWOHAND) {
 		player.InvBody[INVLOC_HAND_LEFT].clear();
 	}
 

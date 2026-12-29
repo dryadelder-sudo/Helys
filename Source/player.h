@@ -31,6 +31,7 @@
 #include "tables/spelldat.h"
 #include "two_fronts/class_registry.hpp"
 #include "two_fronts/mk1_motion.hpp"
+#include "two_fronts/native_firearms.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -306,6 +307,18 @@ struct Player {
 	HeroClass _pClass;
 	// Derived from equipped items, never serialized.
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
+	// Transient simulation state; never persisted or shared between players.
+	two_fronts::FirearmInput firearmInput;
+	std::array<two_fronts::FirearmClock, 2> firearmClocks;
+	std::array<two_fronts::FirearmShotTrace, 2> firearmTraces;
+	bool firearmAnimation = false;
+	two_fronts::EquipClass HelysEquipClass() const;
+	two_fronts::EquipItem HelysEquipItem(const Item &item) const;
+	two_fronts::StarterItem EquippedFirearm(inv_body_loc hand) const;
+	two_fronts::PairPolicy HelysHandPair(const Item &left, const Item &right) const;
+	bool HasFirearm() const;
+	bool CanHelysOneHand(const Item &item) const;
+
 
 private:
 	uint8_t _pLevel = 1; // Use get/setCharacterLevel to ensure this attribute stays within the accepted range
@@ -559,6 +572,8 @@ public:
 	 */
 	item_equip_type GetItemLocation(const Item &item) const
 	{
+		if (item._itype == ItemType::Firearm && CanHelysOneHand(item))
+			return ILOC_ONEHAND;
 		if (_pClass == HeroClass::Barbarian && item._iLoc == ILOC_TWOHAND && IsAnyOf(item._itype, ItemType::Sword, ItemType::Mace))
 			return ILOC_ONEHAND;
 		return item._iLoc;
@@ -772,7 +787,7 @@ public:
 	 */
 	bool UsesRangedWeapon() const
 	{
-		return static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF) == PlayerWeaponGraphic::Bow;
+		return HasFirearm() || static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF) == PlayerWeaponGraphic::Bow;
 	}
 
 	bool CanChangeAction()
@@ -997,6 +1012,10 @@ void StartNewLvl(Player &player, interface_mode fom, int lvl);
 void RestartTownLvl(Player &player);
 void StartWarpLvl(Player &player, size_t pidx);
 void ProcessPlayers();
+// Returns true if the Helys firearm path owns this button event.
+bool SetHelysFirearmButton(bool secondary, bool down);
+void ClearHelysFirearmInput();
+bool HelysSniperZoomActive();
 void ClrPlrPath(Player &player);
 bool PosOkPlayer(const Player &player, Point position);
 void MakePlrPath(Player &player, Point targetPosition, bool endspace);
