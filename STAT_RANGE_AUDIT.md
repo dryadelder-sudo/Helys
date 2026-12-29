@@ -59,4 +59,20 @@ Give one Infinite Bottle to every newly created character; occupies one slot (ex
 
 ### Passive regeneration / Infinite Bottle reserve threshold
 
-Retain passive HP and mana regeneration. Regenerate the respective resource first; excess may enter the shared Infinite Bottle only while its current total stored energy is below the passive-generation threshold. Proposed and clarified formula: floor(maxHP * HPRegenPercent / 100) + floor(maxMana * ManaRegenPercent / 100), using the 64-bit resource unit and checked intermediates. At 10,000 HP and 10,000 mana, regen 25% each yields 5,000 reserve, 100% each yields 20,000, 500% each yields 100,000. The sum of the two percentages is relative to each separate maximum, not a percent of combined HP+mana. Battle overflow and purchased deposits can exceed this passive threshold; never truncate stored energy if it is above the threshold or if equipment changes. No passive AFK generation above it. Percentages also scale their respective regen rates; exact base rate/time formula still open. Potion transaction caps of 1,000/1,000/2,000 discussed but not yet confirmed over the earlier 10,000/10,000/20,000 approval. No implementation/build.
+Retain passive HP and mana regeneration. Regenerate the respective resource first; excess may enter the shared Infinite Bottle only while its current total stored energy is below the passive-generation threshold. Proposed and clarified formula: floor(maxHP * HPRegenPercent / 100) + floor(maxMana * ManaRegenPercent / 100), using the 64-bit resource unit and checked intermediates. At 10,000 HP and 10,000 mana, regen 25% each yields 5,000 reserve, 100% each yields 20,000, 500% each yields 100,000. The sum of the two percentages is relative to each separate maximum, not a percent of combined HP+mana. Battle overflow and purchased deposits can exceed this passive threshold; never truncate stored energy if it is above the threshold or if equipment changes. No passive AFK generation above it. Percentages also scale their respective regen rates; see approved class coefficients and out-of-combat gate below. Potion transaction caps of 1,000/1,000/2,000 discussed but not yet confirmed over the earlier 10,000/10,000/20,000 approval. No implementation/build.
+
+### Approved class-dependent regeneration and out-of-combat gate
+
+All classes start with base 1% of their corresponding maximum HP/mana per second. VIT (HP) and MAG (mana) add percentage points per attribute point, then the equipment regen bonus multiplies the resulting base: rate = (1 + attribute * classCoefficient) * (1 + equipmentBonusPercent / 100) percent of maximum resource per second. Coefficients approved:
+
+| Class | HP coefficient per VIT | Mana coefficient per MAG |
+| --- | ---: | ---: |
+| Warrior | 0.10 | 0.025 |
+| Rogue | 0.075 | 0.050 |
+| Sorcerer | 0.025 | 0.10 |
+| Barbarian | 0.125 | 0.025 |
+| Monk | 0.075 | 0.075 |
+| Bard | 0.050 | 0.075 |
+| Psionic Marine | 0.10 | 0.10 |
+
+Example Warrior 100 VIT -> 11% HP/s baseline, +500% equipment -> 66%/s. Use precise fixed-point arithmetic and bounded actual restoration; no frame-dependent ticks. Passive regeneration (including its bottle deposits) is disabled during combat across all modes, and resumes only when out of combat; precise combat-state transitions and exit grace duration remain to be selected/tested. Attack attempts/receiving attacks and active hostile engagement are candidate signals; do not allow AFK regeneration during active fights. Shield absorption, leech, manual bottle use and other distinct recovery mechanics not disabled by this regen gate. Prior special Marine regen formulas must be reconciled with this new approved baseline rather than accidentally double-applied. The previous reserve rule remains separately enforced; final interpretation of baseline + bonus regen rating for reserve is to be made explicit during implementation. No runtime changes or build.

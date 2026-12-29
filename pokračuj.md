@@ -43,3 +43,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Infinite Bottle ekonomika schválena:** 1 lahev při startu každé postavy, 1 slot, koupené potion automaticky přelévat, Full Healing/Mana max 10k každá, Full Rejuv max 20k (10k HP + 10k mana, podle aktuálních maxim). Bojové přetékání bez tohoto limitu. Nepřidávat energii dvakrát. Dokumentace, bez buildu.
 
 **Pasivní regen:** nejdřív HP/mana, přebytek do Infinite Bottle jen pod společným limitem maxHP*HPRegen/100 + maxMana*ManaRegen/100. Boj/koupě mohou limit překročit, nic nemazat. Základní rychlost regen a nové potion caps ještě upřesnit. Bez implementace.
+
+**Regen koeficienty schváleny:** 1 % maxu/s + třídní koeficient z VIT/MAG, násobit (1+bonus/100). Přesná matice v STAT_RANGE_AUDIT.md. Pasivní regen (i do lahve) pouze mimo boj, ostatní zdroje energie samostatné. Upřesnit combat exit a mapování regen ratingu pro limit rezervy. Bez buildu.
