@@ -45,3 +45,7 @@ G. Port original HELYS mechanics/content incrementally via TSV/Lua/native hooks;
 
 ## Hard stop
 This is preparation only. Runtime source, assets, workflows, tests, version, package ID, signing and existing accepted archives remain untouched. No new builds or backup checkpoint created by this doc-only audit. At next work session use the functionality-first roadmap. Exact reuse percentage and performance cannot be known until extraction, compile and real-device validation.
+
+## Authorized infrastructure preparation — stage A source extraction
+
+The maintainer subsequently authorized saving independent infrastructure into [`Source/vulkan/`](Source/vulkan/README.md). Extracted code, not just documentation: dynamic loader, instance/device dispatch, swapchain candidate, memory policy/allocation/shader-module/upload functions, dirty ranges, GPU timestamps and presentation/RGBA helpers; no old world/scene or bridge. Two portable/SDK fake-dispatch tests passed. Android swapchain syntax checked against reference Vulkan headers and a native-window stub, not actual NDK; Windows native compilation and real GPU remain pending. Material/texture cache and pipeline/shader ABI are still tied to the legacy scene and require separate Kayo-native port. No renderer hookup or CI. This supersedes the earlier docs-only hard stop solely for storing these isolated modules; playable-mod-first still governs integration.

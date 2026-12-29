@@ -17,3 +17,5 @@ Mobil: 0.0 podle správce funguje jako v1.2, ID balíčku správné, jen lokaliz
 Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlášť WIP `a974a9a` (zdroj, celá historie, audit). Ověřené SHA-256, MD5, owner-only a obnovení obou Git bundle. Přesné odkazy a hashe v PROJECT_STATE.md. Bez nového buildu.
 
 **Vulkan salvage:** načti [VULKAN_SALVAGE_AUDIT.md](VULKAN_SALVAGE_AUDIT.md) před budoucí GPU etapou. Starý engine pouze jako zdroj modulů loader/swapchain/memory/pipelines/diagnostiky, nikoliv zdroj světa nebo bridge. Audit připraven, implementace až po funkčním checkpointu a schválení; žádný nový build.
+
+**Zachráněná Vulkan infrastruktura:** `Source/vulkan/README.md` — skutečné oddělené moduly loader, device, swapchain, memory/upload, diagnostické časování a present kontrakt, dva host testy PASS; zatím není připojena do CMake ani herního rendereru. Bez nového APK/EXE. Cache materiálů a pipelines až s Kayo-native vstupy. Pokračovat nejprve funkcionalitou módu.
