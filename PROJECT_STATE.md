@@ -68,3 +68,5 @@ Correction superseding earlier shield reflect draft: no shield + elemental resis
 New Infinite Bottle item concept: surplus after both HP and mana full goes into stored reserve; manual use fills exact deficits only. See STAT_RANGE_AUDIT.md; acquisition and insufficient reserve priority pending. No runtime/build.
 
 Approved Infinite Bottle starter item (one slot), auto-deposit purchased restorative potions, Full Healing/Mana cap 10,000 each, Full Rejuvenation cap 20,000 (independent HP/mana caps). No artificial cap on combat overflow besides technical storage. STAT_RANGE_AUDIT.md updated; runtime pending.
+
+Passive regen retained; Infinite Bottle passive-only generation threshold = maxHP*HPRegen% + maxMana*ManaRegen%, each divided by 100. Combat/purchase deposits independent; no deletion above threshold. Base regen rate pending. Documentation only.
