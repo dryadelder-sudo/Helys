@@ -44,3 +44,7 @@ Restored 201 original assets (4,688,946 bytes) from 0.9.20 source 4ba8a81; all s
 ## FPS combat parity follow-up — 2026-12-29
 
 KAYO source ranged movement gate restored for local dungeon FPS native bow attacks, preserving native attack animation/target and current camera/occupancy/collision. Staged Marine dual talent thresholds and same-family trigger intent; no native dual-gun activation. New host test and recovered independent firearm clock test PASS; full native compile, Android/Windows device QA and new build not performed. See FPS_COMBAT_PORT.md. Continue M2–M4 native registry/save/equipment/combat, not Vulkan; verified 0.0 checkpoint unchanged.
+
+## Original equipment matrix reverified — 2026-12-29
+
+Compared original archived c2629aa policy and native hand/item hooks against current HELYS. Pure equip policy unchanged byte-for-byte; all seven classes' ordinary/Tamed restrictions, all Godlike dual-gun pairs, Godlike Horizon exception, mixed-family sniper zoom guard and Barbarian exception preserved. Catalog 15 Firearm bases / 30 unique variants, Horizon remains Shield. New portable staged catalog test plus original equip matrix test PASS. Native Firearm enum/affix/parser/registry and native hand integration still M2–M4; no native compile, device QA, builder dispatch, Vulkan changes or accepted checkpoint. See FPS_COMBAT_PORT.md equipment parity.
