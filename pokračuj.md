@@ -3,3 +3,5 @@
 Načti AGENTS.md, PROJECT_STATE.md, BUILD.md, DEVELOPMENT.md, ROADMAP.md, LICENSE.md a ci/android/README.md. Potom zkontroluj skutečný main HEAD a poslední Actions run, pokud je vyžádán. Nevyvíjej starý Helys Engine; HELYS je samostatný mód nad dodaným v1.2. Android hlavní, Windows sekundární v jednom repozitáři.
 
 První cíl: ověřit 0.0 na mobilu (bez Vulkanu). Jeden schválený Android job Build + LGPL Relink + Sign, stejné trvalé podepisování pro všechny další aktualizace; po spuštění pošli odkaz a nepolluj. Drive zatím pozastavený; checkpoint až po uživatelově ověření, archivace později. Stav a další akce v PROJECT_STATE.md; nehádej výsledky CI a nečerpej staré experimenty.
+
+Aktuální kandidát: [Android build #1](https://github.com/dryadelder-sudo/Helys/actions/runs/52514620216), zdroj `11f2eec8b760fdf1ef3730cbf12a456b818f3888`, dispatch potvrzen; žádný další build ani polling.
