@@ -13,3 +13,5 @@ Mobil: 0.0 podle správce funguje jako v1.2, ID balíčku správné, jen lokaliz
 **Aktuální priorita:** nejdřív funkční Helys mód na stávajícím rendereru, Vulkan až v budoucnu po ověřeném funkčním checkpointu. Joystick v 0.0 funguje, touch-look ne (zděděno z 1.2). Nová oprava směruje volný dotyk do FPS kamery po přednostní obsluze joysticku/HUD, bez simulované myši. Otestovat současný pohyb a otáčení, panely, uvolnění prstu, mapu a focus. CI ani mobil zatím neověřily změnu; nový build jen na pokyn.
 
 **Audit:** nejdřív načti INHERITED_MOD_AUDIT.md. Stabilní DevX 1.5.5 je pouze referenční srovnání; aktivní základ Kayo 1.2 = DevX 1.6.0-dev. Využij zděděné TSV/Lua/mod cesty pro originální Helys obsah. Zálohujeme 0.0 a WIP odděleně; žádný nový build.
+
+Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlášť WIP `a974a9a` (zdroj, celá historie, audit). Ověřené SHA-256, MD5, owner-only a obnovení obou Git bundle. Přesné odkazy a hashe v PROJECT_STATE.md. Bez nového buildu.
