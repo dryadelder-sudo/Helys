@@ -37,3 +37,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Potvrzeno:** 64bit RPG staty (XP unsigned, level uint32), adaptivní formát UI a přesná čísla v detailu, staré savy nemusí být kompatibilní, nové musí fungovat. Viz STAT_RANGE_AUDIT.md. Implementace zatím neprovedena.
 
 **Opravené pravidlo:** bez štítu elemental resist >=200 % imunita, nad 200 % reflect; se štítem při platném bloku nad 100 % fyzické -> HP, elementální -> mana, žádný reflect z této mechaniky. Overflow fyzické HP -> mana, elementální mana -> HP. Koeficient reflectu upřesnit. Viz STAT_RANGE_AUDIT.md; implementace čeká.
+
+**Infinite Bottle:** přebytek po naplnění HP i many ze shield overflow uložit jako energii do nové lahve; ruční použití doplňuje přesně chybějící HP/mana a odečítá pouze skutečně využitou energii. Nový save, žádné duplikace. Detaily přístupu a nedostatečné zásoby upřesnit. STAT_RANGE_AUDIT.md, zatím plán.
