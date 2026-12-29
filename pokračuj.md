@@ -45,3 +45,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Pasivní regen:** nejdřív HP/mana, přebytek do Infinite Bottle jen pod společným limitem maxHP*HPRegen/100 + maxMana*ManaRegen/100. Boj/koupě mohou limit překročit, nic nemazat. Základní rychlost regen a nové potion caps ještě upřesnit. Bez implementace.
 
 **Regen koeficienty schváleny:** 1 % maxu/s + třídní koeficient z VIT/MAG, násobit (1+bonus/100). Přesná matice v STAT_RANGE_AUDIT.md. Pasivní regen (i do lahve) pouze mimo boj, ostatní zdroje energie samostatné. Upřesnit combat exit a mapování regen ratingu pro limit rezervy. Bez buildu.
+
+**Leech:** Life Steal a Mana Steal přímo do Infinite Bottle, žádný okamžitý heal/mana. Ruční kliknutí, combat energy mimo pasivní limit. Shield Block a pasivní regen beze změny. Viz STAT_RANGE_AUDIT.md. Bez buildu.

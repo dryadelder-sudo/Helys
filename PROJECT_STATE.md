@@ -72,3 +72,5 @@ Approved Infinite Bottle starter item (one slot), auto-deposit purchased restora
 Passive regen retained; Infinite Bottle passive-only generation threshold = maxHP*HPRegen% + maxMana*ManaRegen%, each divided by 100. Combat/purchase deposits independent; no deletion above threshold. Base regen rate pending. Documentation only.
 
 Approved 1% base HP/mana regen per second plus class-specific VIT/MAG coefficients, multiplied by equipment bonuses. Passive regen and its bottle overflow disabled in combat; separate recovery mechanics unchanged. Combat-exit grace and precise reserve rating mapping pending. STAT_RANGE_AUDIT.md updated, no build.
+
+Approved Life Steal/Mana Steal routing directly to Infinite Bottle reserve rather than instant HP/mana healing. Manual use required; battle-generated reserve may exceed passive threshold. Shield/regen independent. Documentation only.
