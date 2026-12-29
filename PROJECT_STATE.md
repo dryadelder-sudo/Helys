@@ -58,3 +58,5 @@ Maintainer deferred Sono projectiles in favor of a future beam ray generator. Re
 Read current source: resistance 75 (signed 8-bit), HP/mana 2,000 (fixed-point), derived attributes 750, packed base/points uint8, 50 levels configured, XP uint32, item affix resource overflow risks. See STAT_RANGE_AUDIT.md for boundaries, save compatibility and proposed migration. No target caps approved, no runtime changes/build/native verification.
 
 Maintainer confirmed future elemental immunity at raw resistance >=200%, evaluated before penetration: ordinary resistance can be penetrated, true immunity cannot. Recorded in STAT_RANGE_AUDIT.md; remaining mitigation details pending, runtime unchanged.
+
+Maintainer approved wide 64-bit RPG stat architecture (uint64 XP, uint32 character level), adaptive compact formatting with precise detail views, and dropping legacy save compatibility while requiring correct new-format save/load. STAT_RANGE_AUDIT.md updated; implementation and build pending.

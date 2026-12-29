@@ -33,3 +33,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Rozsahy statů:** STAT_RANGE_AUDIT.md — ověřené limity a rizika ukládání, přetečení, UI, XP a levelů. Před aktivací Godlike efektů vyřešit rozšířený formát a aritmetiku, výši limitů schválí maintainer. Zatím žádná změna runtime/buildu.
 
 **Resist:** raw >=200 % = skutečná imunita daného elementu, vyhodnotit před penetrací; penetrace imunitu nesnižuje. Pod hranicí funguje běžná penetrace, zbytek detailů dořešit. STAT_RANGE_AUDIT.md, zatím bez implementace/buildu.
+
+**Potvrzeno:** 64bit RPG staty (XP unsigned, level uint32), adaptivní formát UI a přesná čísla v detailu, staré savy nemusí být kompatibilní, nové musí fungovat. Viz STAT_RANGE_AUDIT.md. Implementace zatím neprovedena.
