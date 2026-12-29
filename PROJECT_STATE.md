@@ -74,3 +74,5 @@ Passive regen retained; Infinite Bottle passive-only generation threshold = maxH
 Approved 1% base HP/mana regen per second plus class-specific VIT/MAG coefficients, multiplied by equipment bonuses. Passive regen and its bottle overflow disabled in combat; separate recovery mechanics unchanged. Combat-exit grace and precise reserve rating mapping pending. STAT_RANGE_AUDIT.md updated, no build.
 
 Approved Life Steal/Mana Steal routing directly to Infinite Bottle reserve rather than instant HP/mana healing. Manual use required; battle-generated reserve may exceed passive threshold. Shield/regen independent. Documentation only.
+
+Approved uncapped steal percentage applied to actual target HP loss after mitigation, excluding overkill; 150% of 4 HP actually lost is 6 energy even if hit damage is 400. Bottle only. Documentation, no runtime/build.

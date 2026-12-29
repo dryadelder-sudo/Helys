@@ -47,3 +47,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Regen koeficienty schváleny:** 1 % maxu/s + třídní koeficient z VIT/MAG, násobit (1+bonus/100). Přesná matice v STAT_RANGE_AUDIT.md. Pasivní regen (i do lahve) pouze mimo boj, ostatní zdroje energie samostatné. Upřesnit combat exit a mapování regen ratingu pro limit rezervy. Bez buildu.
 
 **Leech:** Life Steal a Mana Steal přímo do Infinite Bottle, žádný okamžitý heal/mana. Ruční kliknutí, combat energy mimo pasivní limit. Shield Block a pasivní regen beze změny. Viz STAT_RANGE_AUDIT.md. Bez buildu.
+
+**Výpočet Steal:** skutečná ztráta HP cíle po mitigaci a s limitem zbývající HP před zásahem * steal%/100. Overkill neposkytuje energii, >100% steal povoleno. Multi-hit nepřipisovat dvakrát, blocked/immune = 0. Viz STAT_RANGE_AUDIT.md.
