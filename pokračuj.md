@@ -57,3 +57,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Phase Shift fallback 4:** pouze bezpečný vzdálený/protilehlý roh, kterým postava již osobně prošla; samotné odhalení minimapy nestačí. Žádné neznámé lokace.
 
 **Phase Through:** únikový pohyb skrz monstra (ne zdi), nepřátelé stále zasahují a mohou zabít; hráč během fáze nemůže útočit. Aktivace/délka a bezpečné ukončení/fallback upřesnit. FPS_COMBAT_PORT.md, zatím bez buildu.
+
+**Korekce Phase Through (platí, předchozí teleport roadmapa zrušena):** žádný teleport ani přechod patra; Fastest Hit Recovery + Fastest Block + >=100% Block Chance (interpretace podmínky, upřesnit), 10 rychlých bloků trigger pokud nezměněn; pohyb skrz monstra, možnost blokovat a zemřít, žádný útok, přetok bloku během fáze přímo do lahve. Mimo fázi původní routing. FPS_COMBAT_PORT.md aktuální pravidlo.

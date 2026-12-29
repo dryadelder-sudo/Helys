@@ -84,3 +84,5 @@ Emergency Phase Shift concept approved for 2D/ISO anti-blocklock: 10 rapid block
 Emergency Phase Shift clarification: the far/opposite-corner fallback is restricted to safe tiles the player has personally traversed before on the current floor, not merely revealed or unknown map areas. Design only.
 
 Phase Through escape clarified by maintainer: move through monsters but remain vulnerable, cannot attack while phased, keep static collisions. Duration and relation to existing teleport fallback pending. Documented only, no runtime/build.
+
+Maintainer cancelled emergency teleport entirely. Phase Through only: interpreted gate Fastest Hit Recovery + Fastest Block + >=100% Block Chance; vulnerable, able to block, cannot attack; block overflow deposits directly to bottle while active. Exact prerequisite interpretation/duration/trigger timing pending. No runtime/build.
