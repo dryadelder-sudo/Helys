@@ -1,24 +1,12 @@
-# HELYS — Android Vulkan
+# Helys
 
-HELYS is an independent mod project with a Vulkan-based rendering layer. This repository is not a GitHub fork or a mirror of upstream.
+Independent, free and non-commercial mod based on [Kayo-b/DevilutionX1p v1.2](https://github.com/Kayo-b/DevilutionX1p/tree/1.2). Original Sustainable Use License retained; see LICENSE.md and MODIFICATION-NOTICE.txt.
 
-## Upstream reference
+**Android is the primary development platform; Windows x64 is secondary.** One shared repository; no separate Windows fork. Target outputs: Helys.apk and Helys.exe.
 
-- KAYO-B: [Kayo-b/DevilutionX1p](https://github.com/Kayo-b/DevilutionX1p)
-- Initial reference: [v1.2](https://github.com/Kayo-b/DevilutionX1p/tree/v1.2)
-- Keep upstream attribution and applicable license notices when using authorized code. Game data and third-party assets are not included here.
+## State
+Imported software-source layer from the supplied v1.2 archive, pinned to commit dff4f0c735e0af02a150afdf913ea5605876a7b7. This is not a full distributable game or completed asset import: the original checkpoint stays separate, and the data/asset set is not published here. No Vulkan integration or build verification has happened yet.
 
-## Development roadmap
+Android CI is manual only: Build + LGPL Relink + Sign. It refuses to run on incomplete source. See [CI build contract](ci/android/README.md). The public certificate is included; the private signing material is never committed. The intended permanent application ID is org.dryadelder.helys (a separate installation from upstream and the old engine).
 
-1. Establish the upstream rendering baseline and identify native render passes.
-2. Implement the HELYS Vulkan backend at the rendering boundary, without a parallel world generator.
-3. Complete and verify 3D isometric rendering and platform input before feature migration.
-4. Migrate original HELYS enhancements, equipment, classes, effects and controls from the archived project as individually testable changes.
-5. Keep shared rendering behavior synchronized across Android and Windows.
-
-## Project references
-
-- Legacy archive: [DevilutionX-Helys-Engine](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine)
-- Other platform: [Helys-Windows-Vulkan](https://github.com/dryadelder-sudo/Helys-Windows-Vulkan)
-
-Status: planning and upstream reference only. No engine implementation or runnable build has been published yet.
+Original upstream code and notices remain under their existing license; modified files are described in the modification notice. Game data is not included.

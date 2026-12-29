@@ -1,0 +1,4 @@
+upstream=https://github.com/Kayo-b/DevilutionX1p
+tag=1.2
+commit=dff4f0c735e0af02a150afdf913ea5605876a7b7
+archive_sha256=a70e79d7746688131bedb5e8caa1ee510738ddda2ec7804b52436514db845b58

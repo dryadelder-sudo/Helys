@@ -1,0 +1,4 @@
+HELYS is a modified, independent, non-commercial project based on Kayo-b/DevilutionX1p v1.2.
+Original upstream Sustainable Use License and attribution remain applicable.
+HELYS modifications: project identity, Android release process, signing and build tooling.
+Android primary; Windows secondary. No original game data is provided by HELYS.
