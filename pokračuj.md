@@ -55,3 +55,5 @@ Ověřené Drive zálohy: 0.0 (APK, LGPL kit a kompletní Git historie) a zvlá�
 **Anti-blocklock 2D/ISO:** Emergency Phase Shift. Teleport naučený lvl 3+, DEX/MAG >50, 10 bloků rychle za sebou; hledat bezpečnou blízkou dlaždici, pak schody zpět, předchozí patro nebo bezpečný protilehlý roh. Nikdy schody dolů/nová lokace. Viz FPS_COMBAT_PORT.md. Časové hranice a fallback validace čekají.
 
 **Phase Shift fallback 4:** pouze bezpečný vzdálený/protilehlý roh, kterým postava již osobně prošla; samotné odhalení minimapy nestačí. Žádné neznámé lokace.
+
+**Phase Through:** únikový pohyb skrz monstra (ne zdi), nepřátelé stále zasahují a mohou zabít; hráč během fáze nemůže útočit. Aktivace/délka a bezpečné ukončení/fallback upřesnit. FPS_COMBAT_PORT.md, zatím bez buildu.
