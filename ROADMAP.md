@@ -23,3 +23,6 @@
 - M4b correction: enable the development base Marine independently of final release readiness (Bottle/wide stats/headless remain future work). Verify actual class creation, pistol and buckler, save/load, combat and dual input on the next authorized candidate; see HELYS_CONTENT_PORT.md M4b.
 
 - R7: RPG64 and Bottle prior to headless; remaining native roundtrip/full save validation and real gameplay evidence. Defense runtime hooks integrated in WIP; see PROJECT_STATE.md.
+
+
+- Approved controls follow [docs/CONTROLS.md](docs/CONTROLS.md); next feature implementation after current RPG native QA, verify real UI/camera/input across supported views.

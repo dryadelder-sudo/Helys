@@ -1,0 +1,50 @@
+# HELYS control contract — 2026-12-30
+
+Status: maintainer-approved design, **not yet implemented or runtime-verified**. Applies to native 2D, 3D isometric (ISO), and first-person 3D (FPS), on Windows and Android (physical gamepad on either). 3D ISO is a planned mode; implement the same actions when available. Do not fork gameplay logic by renderer or platform.
+
+## Shared action and Gatling motor semantics
+
+- Distinguish manual motor enable/disable, motor spin-up/cadence, trigger held, actual shot, and sniper zoom. A dual Gatling has one independent motor and trigger state per equipped hand. Manual motor toggles latch ON/OFF; no mana debit until actual shots, including Overcharge. A spinning motor alone never fires. Preserve existing firearm cadence, mana and equipment eligibility; no new allowed weapon pairs.
+- Without manually enabled motors, independent trigger actions retain normal individual firing (normal Gatling spin-up applies). With one or more manually enabled motors, the primary Fire action shoots only the enabled Gatling(s), after they reach firing readiness. An explicit secondary fire action can still operate its assigned Gatling. Simultaneous input must not cause duplicate shots or debit per hand/tick. Release stops firing without cancelling a latched motor. Clear held inputs and motor latches safely on weapon change/unequip, death, level change and gameplay input suspension/focus loss; never fire through inventory or menu.
+- Contextual zoom uses existing weapon/view logic or an appropriate supported zoom in each mode, not a forced camera-mode switch. No UI/renderer claims until verified.
+
+## Windows mouse and keyboard
+
+| Input | Single weapon | Dual Gatling |
+| --- | --- | --- |
+| Left mouse | Primary fire/attack | Fire left normally; when manual motor(s) enabled, shared fire of enabled Gatlings |
+| Right mouse | Sniper zoom / Gatling manual motor toggle / normal secondary action | Fire right independently |
+| Left Alt | Optional remappable left motor control | Toggle left motor |
+| Right Alt | Optional remappable right motor control | Toggle right motor |
+
+Contextual zoom versus motor must follow equipped weapon and allowed pair, not overwrite unrelated interaction. Both Alt bindings must be rebindable; verify AltGr/platform modifier conflict and menu focus.
+
+## Android touch
+
+- One primary Fire button; existing secondary/zoom action changes to Gatling motor control when appropriate. Single Gatling shows one manual ON/OFF slider/switch; dual Gatling exposes two independent compact ON/OFF sliders/switches (left/right) and one common Fire button. Fire routes to selected motors; preserve existing normal firing and secondary interaction when no motor toggle applies. Sniper exposes zoom, not Gatling motor controls. Existing movement/camera, UI selection and spell input remain intact; never change input ownership while a touch is held. Actual layout is to be reviewed using real Android UI screenshots, not mockups.
+
+## Physical gamepad (Xbox naming)
+
+Maintainer requested swapping LT/RT and B/Y from inherited DevX. Original defaults are registered in Source/diablo.cpp: B primary, Y secondary, X spell, A Speedbook/cancel, LB/RB potions, LT character, RT inventory, D-pad alternate movement. Current WIP firearm input is connected to primary and secondary actions. New defaults must use the existing rebindable Padmapper, with contextual routing in gameplay and preserved UI navigation.
+
+| Input | New default |
+| --- | --- |
+| RT | Primary fire/attack; shared fire of manually enabled Gatlings |
+| LT | Context: Sniper zoom when applicable; otherwise Gatling fire when equipped (dual: independent right Gatling); otherwise secondary action/interact |
+| B | Inventory |
+| Y | Character/statistics |
+| X | Active spell |
+| A | Speedbook / cancel |
+| LB / RB | Existing HP / Mana action |
+| Left stick | Movement |
+| Right stick | Camera in FPS / inherited view-appropriate function elsewhere |
+| D-pad Left / Right | Toggle respective Gatling motor in firearm gameplay context only; left/right remain normal movement/navigation outside that context. Single Gatling exposes its one motor toggle. |
+| D-pad Up / Down | Preserve inherited movement/UI behavior unless separately approved |
+
+Maintain inherited menu navigation, controller modifiers, spell selection, inventory item handling, talk/door/item interaction. Explicit LT action priority is zoom > Gatling fire > interaction. In a valid mixed loadout, use equipped weapon context and existing equipment constraints; never introduce a new allowed pair merely for controls. Document any necessary collision-resolution/rebinding decisions, including retained Back/Start combinations, before native implementation.
+
+## Headless acceptance
+
+Use real CPU framebuffer captures, Windows 1920x1080 and Android-style 2400x1080 profiles as initial review sizes (configurable; verify real Android aspect ratios and safe areas). Capture menus, class selection, inventory, HUD and motor OFF/ON/ready/firing states, single/dual Gatling, sniper zoom, with 2D, ISO, FPS per availability. Capture actual platform UI through correct platform input/render route; desktop profile alone is not Android runtime validation. Assert independent motor state, common fire routing, independent LT/secondary fire, no duplicate shot/debit, no mana while only pre-spinning, context switch, focus/menu/unequip clearing, touch concurrent camera/movement/fire, controller navigation and remapping. Verify actual Android and physical-controller device behavior separately. See [HEADLESS.md](HEADLESS.md).
+
+No source implementation or build triggered by this documentation change.

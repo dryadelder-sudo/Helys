@@ -149,3 +149,8 @@ Next authorized step: read-only prerequisite verification then one offscreen CPU
 - Current RPG/save decision allows breaking old development saves; new format correct and isolated test copies are mandatory. Historical audit remains evidence, later decisions take precedence.
 - Old Helys Engine archives reference-only; no 1:1 old geometry/bridge. Kayo local guide is inherited evidence, upstream master mutable. Do not repeat closed license audit absent new fact.
 - Historical docs may describe older milestones. Status in PROJECT_STATE and explicit latest decisions in gameplay docs supersede those; keep this document concise and update claims only with exact source and tests. No guessed results, no new implementation/build, no Vulkan activation.
+
+
+### Approved control/UI acceptance addition (2026-12-30)
+
+Follow [CONTROLS.md](CONTROLS.md) for shared firearm input, controller remap, dual Gatling motor states and real Windows/Android UI capture requirements. This adds acceptance requirements only; it does not mark the renderer or controls implemented.
