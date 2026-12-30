@@ -448,6 +448,7 @@ endif()
 if(NOT USE_SDL1 AND NOT VITA)
   list(APPEND devilutionx_assets
     ui_art/button.png
+    ui_art/helys-context.png
     ui_art/directions2.png
     ui_art/directions.png
     ui_art/menu-levelup.png

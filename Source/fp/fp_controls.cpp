@@ -306,7 +306,7 @@ void ApplyMovement(Player &player, float dt)
 	// The current native ranged predicate recognises bows. The firearms port
 	// must extend that native predicate before enabling custom guns.
 	const bool rangedMovement = FpsRangedMovementAllowed(IsMouseLookActive(), gbIsMultiplayer,
-	    leveltype == DTYPE_TOWN, player._pmode == PM_RATTACK, player.UsesRangedWeapon(),
+	    leveltype == DTYPE_TOWN, player._pmode == PM_RATTACK, player.UsesRangedWeapon() || player.HasFirearm(),
 	    !player.hasNoLife() && !MyPlayerIsDead, player._pLvlChanging,
 	    AutomapActive || PadMenuNavigatorActive || PadHotspellMenuActive, PauseMode != 0);
 	if (player._pmode != PM_STAND && !rangedMovement)

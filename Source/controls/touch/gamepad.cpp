@@ -9,6 +9,7 @@
 #include "control/control.hpp"
 #include "controls/touch/event_handlers.h"
 #include "controls/touch/gamepad.h"
+#include "player.h"
 #include "panels/quest_log.hpp"
 #include "utils/display.h"
 #include "utils/ui_fwd.h"
@@ -168,6 +169,15 @@ void InitializeVirtualGamepad()
 	secondaryActionButtonArea.position.y = padButtonTop;
 	secondaryActionButtonArea.radius = padButtonSize / 2;
 
+    // Two compact context slots above the action cluster; hidden if unused.
+    for (unsigned i=0;i<2;++i) {
+        auto &button = VirtualGamepadState.helysContextButtons[i];
+        const int diameter = padButtonSize * 3 / 4;
+        button.area.position = {padButtonRight - static_cast<int>(1-i)*(diameter+padButtonSpacing),padButtonTop - (padButtonSize+diameter)/2-padButtonSpacing};
+        button.area.radius = diameter / 2;
+        button.isUsable = [i] { return HelysTouchSlot(i) != HelysTouchAction::None; };
+    }
+
 	Circle &spellActionButtonArea = VirtualGamepadState.spellActionButton.area;
 	spellActionButtonArea.position.x = padButtonLeft;
 	spellActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
@@ -214,6 +224,8 @@ void VirtualGamepad::Deactivate()
 
 	primaryActionButton.Deactivate();
 	secondaryActionButton.Deactivate();
+    for (auto &button : helysContextButtons) button.Deactivate();
+    ClearHelysFirearmInput();
 	spellActionButton.Deactivate();
 	cancelButton.Deactivate();
 

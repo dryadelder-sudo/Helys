@@ -19,6 +19,8 @@
 
 #include "control/control.hpp"
 #include "controls/control_mode.hpp"
+#include "controls/game_controls.h"
+#include "engine/render/scrollrt.h"
 #include "controls/plrctrls.h"
 #include "cursor.h"
 #include "dead.h"
@@ -246,7 +248,7 @@ bool HelysFirearmContext(const Player &player)
 	    leveltype != DTYPE_TOWN && PauseMode == 0 && !player.hasNoLife() &&
 	    !player._pLvlChanging && !player._pInvincible && !AutomapActive &&
 	    !InGameMenu() && !IsPlayerInStore() && !IsLeftPanelOpen() && !IsRightPanelOpen() &&
-	    !IsChatActive() && !SpellSelectFlag && !DoomFlag && pcurs == CURSOR_HAND;
+	    !IsChatActive() && !SpellSelectFlag && !DoomFlag && !PadMenuNavigatorActive && !PadHotspellMenuActive && pcurs == CURSOR_HAND;
 }
 
 struct FirearmAimResult {
@@ -449,18 +451,36 @@ void BeginHelysFirearmAnimation(Player &player, Point target)
 	player.position.temp = target;
 }
 
+bool HelysZoom2D = false;
+void RefreshHelysZoom()
+{
+    const bool zoom = !fp::IsFirstPersonActive() && HelysSniperZoomActive();
+    if (zoom == HelysZoom2D) return;
+    HelysZoom2D = zoom;
+    if (!HeadlessMode) CalcViewportGeometry();
+}
+void ResetFirearmControls(Player &player)
+{
+    player.firearmInput.Clear();
+    for (auto &clock : player.firearmClocks) clock.CancelSpin();
+    if (&player == MyPlayer) RefreshHelysZoom();
+}
+
 void ProcessHelysFirearms(Player &player)
 {
 	using namespace two_fronts;
+	SyncHelysFirearmEquipment(player);
+	RefreshHelysZoom();
 	const std::array<unsigned,2> spinBefore {player.firearmClocks[0].SpinMs(),player.firearmClocks[1].SpinMs()};
 	if (PauseMode == 0) for (auto &clock : player.firearmClocks) clock.Advance(gnTickDelay);
-	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { player.firearmInput.Clear(); return; }
-	if (player._pmode != PM_STAND && player._pmode != PM_RATTACK) { player.firearmInput.ConsumePresses(); return; }
+	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { ResetFirearmControls(player); return; }
+	const bool canFire = player._pmode == PM_STAND || player._pmode == PM_RATTACK;
 	const auto left = player.EquippedFirearm(INVLOC_HAND_LEFT);
 	const auto right = player.EquippedFirearm(INVLOC_HAND_RIGHT);
 	const auto intent = FirearmIntent(FirearmKind(left),FirearmKind(right),
 	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != PairPolicy::Reject,
-	    player.firearmInput.Active(0),player.firearmInput.Active(1));
+	    canFire && player.firearmInput.Active(0),canFire && player.firearmInput.Active(1),player.firearmInput.manual,
+        canFire && player.firearmInput.Active(3),canFire && player.firearmInput.Active(2));
 	// Physical release of one hand never alters the other hand's clock.
 	player.firearmInput.ConsumePresses();
 	const std::array<StarterItem,2> equipped {left,right};
@@ -474,6 +494,7 @@ void ProcessHelysFirearms(Player &player)
 		if (spinBefore[i]<250 && now>=250) PlayHelysFirearmSound(AudioTier(equipped[i]),4,player.position.tile);
 		if (spinBefore[i]<500 && now>=500) PlayHelysFirearmSound(AudioTier(equipped[i]),5,player.position.tile);
 	}
+	if (!canFire) return;
 	bool fired = false;
 	const std::array<bool,2> fire {intent.leftFire,intent.rightFire};
 	for (unsigned i=0;i<2;++i) {
@@ -499,7 +520,7 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 	if (player.HasFirearm()) {
 		using namespace two_fronts;
 		const auto l=player.EquippedFirearm(INVLOC_HAND_LEFT), r=player.EquippedFirearm(INVLOC_HAND_RIGHT);
-		const auto intent=FirearmIntent(FirearmKind(l),FirearmKind(r),true,true,false);
+		const auto intent=FirearmIntent(FirearmKind(l),FirearmKind(r),true,true,false,player.firearmInput.manual);
 		const Point target{cx,cy};
 		bool fired=false;
 		if (intent.leftFire) fired |= TryHelysFirearmShot(player,INVLOC_HAND_LEFT,target);
@@ -669,6 +690,7 @@ void DropHalfPlayersGold(Player &player)
 
 void InitLevelChange(Player &player)
 {
+	ResetFirearmControls(player);
 	const Player &myPlayer = *MyPlayer;
 
 	RemoveEnemyReferences(player);
@@ -2442,7 +2464,7 @@ void Player::HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::S
          GetHelysBlockSpeed(*this) == BlockSpeed::Fastest ? 1 : 2, BlockChance(rawBlock)},
         std::max<unsigned>(1, (tickRate + 3) / 4), tickRate)) {
         destAction = ACTION_NONE;
-        firearmInput.Clear();
+        ResetFirearmControls(*this);
         firearmAnimation = false;
         if (!isWalking()) StartStand(*this, _pdir);
     }
@@ -3342,7 +3364,7 @@ void AddPlrMonstExper(int lvl, uint64_t exp, char pmask)
 
 void InitPlayer(Player &player, bool firstTime)
 {
-	player.firearmInput.Clear();
+	ResetFirearmControls(player);
 	player.firearmAnimation = false;
     player.attackOverchargeStep = player.spellOverchargeStep = two_fronts::overcharge::MinStep;
     player.bowVolleyOvercharge = 0;
@@ -3900,38 +3922,147 @@ void StartWarpLvl(Player &player, size_t pidx)
 	}
 }
 
-bool SetHelysFirearmButton(bool secondary, bool down)
+void SyncHelysFirearmEquipment(Player &player)
 {
-	if (MyPlayer == nullptr) return false;
-	auto &player = *MyPlayer;
-	const unsigned button = secondary ? 1 : 0;
-	if (!down) return player.firearmInput.Set(button,false);
-	if (!HelysFirearmContext(player)) return false;
-	// Leave inventory, talk, doors and item interaction with the original input.
-	if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
-	if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
-	    (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
-	if (secondary && !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,
-	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT]).kind)) return false;
-	if (player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::Reject) return false;
-	player.Stop();
-	LastPlayerAction = PlayerActionType::None;
-	return player.firearmInput.Set(button,true);
+    std::array<uint64_t,2> ids {};
+    for (unsigned i=0;i<2;++i) {
+        const auto hand = i==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
+        const auto gun = player.EquippedFirearm(hand);
+        if (two_fronts::FindFirearm(gun)) {
+            const auto &item = player.InvBody[hand];
+            ids[i] = (uint64_t(static_cast<unsigned>(gun)+1) << 32) | static_cast<uint32_t>(item._iSeed);
+        }
+    }
+    if (player.firearmInput.SyncEquipment(ids)) {
+        for (auto &clock : player.firearmClocks) clock.CancelSpin();
+        if (&player == MyPlayer) RefreshHelysZoom();
+    }
 }
 
+bool HelysMotorAvailable(unsigned hand)
+{
+    if (hand > 1 || MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer)) return false;
+    const auto &p = *MyPlayer;
+    return two_fronts::IsGatling(p.EquippedFirearm(hand==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT))
+        && p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+}
+
+int HelysSingleGatlingHand()
+{
+    if (MyPlayer == nullptr) return -1;
+    const auto &p = *MyPlayer;
+    const bool left = HelysMotorAvailable(0), right = HelysMotorAvailable(1);
+    if (left && !two_fronts::FindFirearm(p.EquippedFirearm(INVLOC_HAND_RIGHT))) return 0;
+    if (right && !two_fronts::FindFirearm(p.EquippedFirearm(INVLOC_HAND_LEFT))) return 1;
+    return -1;
+}
+bool ToggleHelysMotor(unsigned hand)
+{
+    if (!HelysMotorAvailable(hand)) return false;
+    SyncHelysFirearmEquipment(*MyPlayer);
+    return MyPlayer->firearmInput.ToggleMotor(hand);
+}
+bool SetHelysMotorKey(unsigned hand, bool down)
+{
+    if (MyPlayer == nullptr || hand > 1) return false;
+    auto &input = MyPlayer->firearmInput;
+    if (!down) {
+        const bool consumed = input.motorKeyHeld[hand];
+        input.motorKeyHeld[hand] = false;
+        return consumed;
+    }
+    if (!HelysMotorAvailable(hand)) return false;
+    SyncHelysFirearmEquipment(*MyPlayer);
+    if (!input.motorKeyHeld[hand]) {
+        input.ToggleMotor(hand);
+        input.motorKeyHeld[hand] = true;
+    }
+    return true;
+}
+bool HelysMotorEnabled(unsigned hand)
+{
+    return HelysMotorAvailable(hand) && MyPlayer->firearmInput.manual[hand];
+}
+bool HelysCanZoom()
+{
+    if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer)) return false;
+    const auto &p = *MyPlayer;
+    return (two_fronts::IsSniper(p.EquippedFirearm(INVLOC_HAND_LEFT)) || two_fronts::IsSniper(p.EquippedFirearm(INVLOC_HAND_RIGHT))) &&
+        two_fronts::HelysAllowsSniperZoom(p.HelysEquipItem(p.InvBody[INVLOC_HAND_LEFT]),
+        p.HelysEquipItem(p.InvBody[INVLOC_HAND_RIGHT])) &&
+        p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+}
+HelysTouchAction HelysTouchSlot(unsigned slot)
+{
+    const int single = HelysSingleGatlingHand();
+    if (slot == 0 && single != -1) return single == 0 ? HelysTouchAction::LeftMotor : HelysTouchAction::RightMotor;
+    if (single != -1) return HelysTouchAction::None;
+    if (slot == 0 && HelysCanZoom()) return HelysTouchAction::Zoom;
+    if (slot == 0 && HelysMotorAvailable(0)) return HelysTouchAction::LeftMotor;
+    if (slot == 1 && HelysMotorAvailable(1)) return HelysTouchAction::RightMotor;
+    return HelysTouchAction::None;
+}
+
+bool SetHelysFirearmButton(bool secondary, bool down, bool common)
+{
+    if (MyPlayer == nullptr) return false;
+    auto &player = *MyPlayer;
+    const unsigned button = secondary ? 1 : common ? 3 : 0;
+    if (!down) {
+        const bool owned = player.firearmInput.Set(button,false);
+        RefreshHelysZoom();
+        return owned;
+    }
+    if (!HelysFirearmContext(player)) return false;
+    if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
+    if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
+        (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
+    if (secondary && !HelysCanZoom() && !HelysMotorAvailable(0) && !HelysMotorAvailable(1) &&
+        !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,
+            player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT]).kind)) return false;
+    if (player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::Reject) return false;
+    SyncHelysFirearmEquipment(player);
+    // FPS movement is controlled separately; do not cancel the walk path on every trigger.
+    if (!fp::IsFirstPersonActive()) player.Stop();
+    LastPlayerAction = PlayerActionType::None;
+    const bool owned = player.firearmInput.Set(button,true);
+    RefreshHelysZoom();
+    return owned;
+}
+bool SetHelysGamepadSecondary(bool down)
+{
+    if (MyPlayer == nullptr) return false;
+    auto &player = *MyPlayer;
+    if (!down) {
+        const bool gatling = player.firearmInput.Set(2,false);
+        const bool zoom = SetHelysFirearmButton(true,false);
+        return gatling || zoom;
+    }
+    if (HelysCanZoom()) return SetHelysFirearmButton(true,true);
+    if (!HelysMotorAvailable(0) && !HelysMotorAvailable(1)) return false;
+    SyncHelysFirearmEquipment(player);
+    if (!fp::IsFirstPersonActive()) player.Stop();
+    LastPlayerAction = PlayerActionType::None;
+    return player.firearmInput.Set(2,true);
+}
 bool HelysSniperZoomActive()
 {
-	if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer) || !fp::IsFirstPersonActive() ||
-	    !MyPlayer->firearmInput.held[1]) return false;
-	const auto &player=*MyPlayer;
-	return two_fronts::HelysAllowsSniperZoom(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]),
-	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT])) &&
-	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+    return MyPlayer != nullptr && MyPlayer->firearmInput.held[1] && HelysCanZoom();
 }
-
+bool HelysWorldZoomed()
+{
+    return *GetOptions().Graphics.zoom || HelysZoom2D;
+}
+void UpdateHelysFirearmContext()
+{
+    if (MyPlayer == nullptr || !gbRunGame) return;
+    if (!HelysFirearmContext(*MyPlayer) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode))
+        ResetFirearmControls(*MyPlayer);
+    else RefreshHelysZoom();
+}
 void ClearHelysFirearmInput()
 {
-	if (MyPlayer != nullptr) MyPlayer->firearmInput.Clear();
+    if (MyPlayer != nullptr) ResetFirearmControls(*MyPlayer);
 }
 
 void ProcessPlayers()

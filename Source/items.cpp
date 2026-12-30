@@ -3097,6 +3097,7 @@ void CalcPlrInv(Player &player, bool loadgfx)
 	}
 	CalcPlrItemVals(player, loadgfx);
     player.RefreshHelysDefense();
+    SyncHelysFirearmEquipment(player);
 
 	if (&player == MyPlayer) {
 		// Now that stat gains from equipped items have been calculated, mark unusable scrolls etc

@@ -1,3 +1,4 @@
+#include "player.h"
 #include "controls/touch/renderers.h"
 
 #ifdef USE_SDL3
@@ -256,6 +257,8 @@ void VirtualGamepadRenderer::LoadArt()
 	directionPadRenderer.LoadArt();
 	LoadButtonArt(&buttonArt);
 	LoadPotionArt(&potionArt);
+    helysContextArt.surface.reset(LoadPNG("ui_art\\helys-context.png"));
+    helysContextArt.numSprites = 6;
 }
 
 void VirtualMenuPanelRenderer::LoadArt()
@@ -277,6 +280,23 @@ void VirtualGamepadRenderer::Render(RenderFunction renderFunction)
 
 	primaryActionButtonRenderer.Render(renderFunction, buttonArt);
 	secondaryActionButtonRenderer.Render(renderFunction, buttonArt);
+    if (helysContextArt.surface != nullptr || helysContextArt.texture != nullptr) {
+        const Size frame = helysContextArt.size();
+        for (unsigned i=0;i<2;++i) {
+            const auto action = HelysTouchSlot(i);
+            int index;
+            switch (action) {
+            case HelysTouchAction::LeftMotor: index = HelysMotorEnabled(0) ? 1 : 0; break;
+            case HelysTouchAction::RightMotor: index = HelysMotorEnabled(1) ? 3 : 2; break;
+            case HelysTouchAction::Zoom: index = HelysSniperZoomActive() ? 5 : 4; break;
+            default: continue;
+            }
+            const auto &area = VirtualGamepadState.helysContextButtons[i].area;
+            SDL_Rect src = MakeSdlRect(index*frame.width,0,frame.width,frame.height);
+            SDL_Rect dst = MakeSdlRect(area.position.x-area.radius,area.position.y-area.radius,2*area.radius,2*area.radius);
+            renderFunction(helysContextArt,&src,&dst);
+        }
+    }
 	spellActionButtonRenderer.Render(renderFunction, buttonArt);
 	cancelButtonRenderer.Render(renderFunction, buttonArt);
 	healthButtonRenderer.Render(renderFunction, buttonArt);
@@ -530,6 +550,7 @@ void VirtualGamepadRenderer::UnloadArt()
 	directionPadRenderer.UnloadArt();
 	buttonArt.clearSurface();
 	potionArt.clearSurface();
+    helysContextArt.clearSurface();
 }
 
 void VirtualMenuPanelRenderer::UnloadArt()
@@ -562,6 +583,10 @@ void VirtualGamepadRenderer::createTextures(SDL_Renderer &renderer)
 		buttonArt.texture.reset(SDL_CreateTextureFromSurface(&renderer, buttonArt.surface.get()));
 		buttonArt.surface = nullptr;
 	}
+    if (helysContextArt.surface != nullptr) {
+        helysContextArt.texture.reset(SDL_CreateTextureFromSurface(&renderer, helysContextArt.surface.get()));
+        helysContextArt.surface = nullptr;
+    }
 	if (potionArt.surface != nullptr) {
 		potionArt.texture.reset(SDL_CreateTextureFromSurface(&renderer, potionArt.surface.get()));
 		potionArt.surface = nullptr;
@@ -598,6 +623,7 @@ void VirtualGamepadRenderer::destroyTextures()
 	directionPadRenderer.destroyTextures();
 	buttonArt.destroyTexture();
 	potionArt.destroyTexture();
+    helysContextArt.destroyTexture();
 }
 
 void VirtualMenuPanelRenderer::destroyTextures()

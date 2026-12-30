@@ -288,6 +288,7 @@ private:
 
 	ButtonTexture buttonArt;
 	ButtonTexture potionArt;
+    ButtonTexture helysContextArt;
 };
 
 void InitVirtualGamepadGFX();

@@ -107,6 +107,7 @@ public:
         spinRequestMs_ = 150;
         return spinMs_ >= 500;
     }
+    void CancelSpin() { spinMs_ = spinRequestMs_ = 0; continuous_ = false; }
     unsigned SpinMs() const { return spinMs_; }
     unsigned SpinFor(StarterItem item) const { return item==spinItem_ ? spinMs_ : 0; }
 	// Native callers may advance time once independently of attack requests.
