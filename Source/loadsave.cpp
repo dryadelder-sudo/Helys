@@ -1380,8 +1380,6 @@ void SaveItem(SaveHelper &file, const Item &item)
         file.WriteBytes(record.data(), record.size());
         const auto stats = two_fronts::rpg::EncodeItemStats({ item._iMinDam, item._iMaxDam, item._iAC, item._iPLDam, item._iPLToHit, item._iPLAC, item._iPLStr, item._iPLMag, item._iPLDex, item._iPLVit, item._iPLDamMod, item._iPLGetHit, item._iPLEnAc, item._iFMinDam, item._iFMaxDam, item._iLMinDam, item._iLMaxDam, item._iMinStr, item._iMinMag, item._iMinDex });
         file.WriteBytes(stats.data(), stats.size());
-        const auto defense=two_fronts::rpg::EncodeDefense(player.helysDefense);
-        file.WriteBytes(defense.data(),defense.size());
         const auto pen = two_fronts::rpg::EncodeItemPenetration({item.helysArmorPenetration,item.helysElementPenetration});
         file.WriteBytes(pen.data(),pen.size());
     }
@@ -1631,6 +1629,8 @@ void SavePlayer(SaveHelper &file, const Player &player)
         file.WriteBytes(resources.data(), resources.size());
         const auto stats = two_fronts::rpg::EncodePlayerStats(player.GetPlayerStatValues());
         file.WriteBytes(stats.data(), stats.size());
+        const auto defense=two_fronts::rpg::EncodeDefense(player.helysDefense);
+        file.WriteBytes(defense.data(),defense.size());
 	} else {
 		file.Skip(20);
 	}
