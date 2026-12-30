@@ -45,6 +45,7 @@
 #include "levels/dun_tile_data.hpp"
 #include "levels/gendung.h"
 #include "utils/clx_decode.hpp"
+#include "two_fronts/horizon_render.hpp"
 #include "utils/str_cat.hpp"
 
 namespace devilution::fp {
@@ -1190,6 +1191,8 @@ void DrawFirstPersonView(const Surface &out)
 	DrawFog(out, proj, depthBuffer);
 	lap(2);
 	DrawEntities(out, proj, zBuffer, &depthBuffer);
+	if (MyPlayer != nullptr)
+		two_fronts::DrawHorizonFirstPerson(out, *MyPlayer);
 	lap(3);
 	if (timePhases) {
 		for (size_t i = 0; i < phase.size(); i++)

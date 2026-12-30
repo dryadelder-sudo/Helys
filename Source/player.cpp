@@ -1951,6 +1951,16 @@ two_fronts::EquipItem Player::HelysEquipItem(const Item &item) const
 	return { EquipKind::NativeOther };
 }
 
+bool Player::HasEquippedHorizon() const
+{
+	for (const auto slot : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+		const Item &item = InvBody[slot];
+		if (!item.isEmpty() && item._iStatFlag && HelysEquipItem(item).kind == two_fronts::EquipKind::Horizon && CanUseItem(item))
+			return true;
+	}
+	return false;
+}
+
 int Player::GetOverchargeStep() const
 {
     if (this != MyPlayer || gbIsMultiplayer || gbVanilla || gbIsSpawn) return two_fronts::overcharge::MinStep;
@@ -3021,6 +3031,17 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 			return;
 		if (!player._pBlockFlag)
 			return;
+		if (player.HasEquippedHorizon()) {
+			// Block files for shield-free weapon graphics do not exist. Keep
+			// native timing data, use the matching native shield sheet internally,
+			// and expose only the shield-free standing pose via currentSprite().
+			LoadPlrGFX(player, player_graphic::Stand);
+			switch (animWeaponId) {
+			case PlayerWeaponGraphic::Sword: animWeaponId = PlayerWeaponGraphic::SwordShield; break;
+			case PlayerWeaponGraphic::Mace: animWeaponId = PlayerWeaponGraphic::MaceShield; break;
+			default: animWeaponId = PlayerWeaponGraphic::UnarmedShield; break;
+			}
+		}
 		szCel = "bl";
 		break;
 	default:

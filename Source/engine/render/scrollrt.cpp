@@ -72,6 +72,7 @@
 #include "qol/xpbar.h"
 #include "stores.h"
 #include "towners.h"
+#include "two_fronts/horizon_render.hpp"
 #include "utils/attributes.h"
 #include "utils/display.h"
 #include "utils/is_of.hpp"
@@ -485,18 +486,21 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
 		ClxDraw(out, spriteBufferPosition, sprite);
+		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y });
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
 	}
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
+		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y });
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
 	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
+	two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y });
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }
 
@@ -1926,6 +1930,7 @@ void DrawAndBlit()
 
 #ifdef _DEBUG
 	DrawConsole(out);
+	fp::AutotestCaptureFrame();
 #endif
 
 	RedrawComplete();

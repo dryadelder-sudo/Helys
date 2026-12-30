@@ -2815,7 +2815,7 @@ PlayerWeaponGraphic GetPlrAnimWeaponId(const Player &player)
 {
 	const Item &leftHandItem = player.InvBody[INVLOC_HAND_LEFT];
 	const Item &rightHandItem = player.InvBody[INVLOC_HAND_RIGHT];
-	const bool holdsShield = player.isHoldingItem(ItemType::Shield);
+	const bool holdsShield = player.isHoldingItem(ItemType::Shield) && !player.HasEquippedHorizon();
 	const bool leftHandUsable = player.CanUseItem(leftHandItem);
 	const bool rightHandUsable = player.CanUseItem(rightHandItem);
 	ItemType weaponItemType = ItemType::None;
@@ -2888,7 +2888,7 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
 			const auto &item = player.InvBody[hand];
 			if (item.isEmpty() || !item._iStatFlag)
 				continue;
-			shield |= item._itype == ItemType::Shield;
+			shield |= item._itype == ItemType::Shield && player.HelysEquipItem(item).kind != EquipKind::Horizon;
 			const int mapping = AllItemsList[item.IDidx].iMappingId;
 			if (ItemFamily(mapping) != NativeFamily::Firearm)
 				continue;

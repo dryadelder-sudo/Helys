@@ -12,6 +12,7 @@ enum class HorizonVisualState : uint8_t { Standby, Block };
 inline constexpr std::string_view HorizonBaseName = "Horizon";
 inline constexpr std::string_view HorizonInventoryArt = "two_fronts/event_horizon/inventory.clx";
 inline constexpr std::string_view HorizonFieldArt = "two_fronts/event_horizon/field.clx";
+inline constexpr std::string_view HorizonDirectionalArt = "two_fronts/event_horizon/field_directions.clx";
 inline constexpr std::string_view HorizonRgbaFieldArt = "two_fronts/event_horizon/field.png";
 inline constexpr std::string_view HorizonPalette = "two_fronts/event_horizon/palette.rgb";
 
@@ -39,6 +40,12 @@ constexpr HorizonUniqueProfile HorizonProfile(HorizonVariant variant)
 constexpr unsigned HorizonFieldFrame(HorizonVisualState state)
 {
     return state == HorizonVisualState::Block ? 1U : 0U;
+}
+
+// Eight native directions, with standby/block stored consecutively.
+constexpr unsigned HorizonDirectionalFrame(HorizonVisualState state, unsigned direction)
+{
+    return (direction % 8U) * 2U + HorizonFieldFrame(state);
 }
 
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked

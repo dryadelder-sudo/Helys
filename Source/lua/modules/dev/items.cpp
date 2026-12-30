@@ -3,6 +3,7 @@
 
 #include <random>
 #include <string>
+#include <utility>
 
 #ifdef USE_SDL3
 #include <SDL3/SDL_timer.h>
@@ -15,6 +16,7 @@
 #include "cursor.h"
 #include "engine/random.hpp"
 #include "items.h"
+#include "inv.h"
 #include "lua/metadoc.hpp"
 #include "pack.h"
 #include "player.h"
@@ -120,9 +122,10 @@ std::string DebugSpawnItem(std::string itemName)
 	return StrCat("Item generated successfully - iterations: ", i);
 }
 
-std::string DebugSpawnUniqueItem(std::string itemName)
+std::string DebugGenerateUniqueItem(std::string itemName, bool equip)
 {
-	if (ActiveItemCount >= MAXITEMS) return "No space to generate the item!";
+	if (equip && gbIsMultiplayer) return "Equip fixture is single-player only.";
+	if (!equip && ActiveItemCount >= MAXITEMS) return "No space to generate the item!";
 
 	AsciiStrToLower(itemName);
 	UniqueItem uniqueItem;
@@ -187,6 +190,14 @@ std::string DebugSpawnUniqueItem(std::string itemName)
 			break;
 	}
 
+	if (equip) {
+		testItem._iIdentified = true;
+		testItem.updateRequiredStatsCacheForPlayer(*MyPlayer);
+		if (!AutoEquip(*MyPlayer, testItem))
+			return "Native auto-equip rejected item (check requirements and free slot).";
+		return StrCat("Equipped ", testItem._iIName, "; Horizon: ", MyPlayer->HasEquippedHorizon() ? "yes" : "no", "; block chance: ", MyPlayer->GetBlockChance());
+	}
+
 	int ii = AllocateItem();
 	auto &item = Items[ii];
 	item = testItem.pop();
@@ -198,6 +209,16 @@ std::string DebugSpawnUniqueItem(std::string itemName)
 	return StrCat("Item generated successfully - iterations: ", i);
 }
 
+std::string DebugSpawnUniqueItem(std::string name)
+{
+	return DebugGenerateUniqueItem(std::move(name), false);
+}
+
+std::string DebugEquipUniqueItem(std::string name)
+{
+	return DebugGenerateUniqueItem(std::move(name), true);
+}
+
 } // namespace
 
 sol::table LuaDevItemsModule(sol::state_view &lua)
@@ -207,6 +228,7 @@ sol::table LuaDevItemsModule(sol::state_view &lua)
 	LuaSetDocFn(table, "info", "()", "Show info of currently selected item.", &DebugCmdItemInfo);
 	LuaSetDocFn(table, "spawn", "(name: string)", "Attempt to generate an item.", &DebugSpawnItem);
 	LuaSetDocFn(table, "spawnUnique", "(name: string)", "Attempt to generate a unique item.", &DebugSpawnUniqueItem);
+	LuaSetDocFn(table, "equipUnique", "(name: string)", "Generate and auto-equip a unique item using native checks (single-player QA).", &DebugEquipUniqueItem);
 	return table;
 }
 

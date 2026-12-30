@@ -399,6 +399,7 @@ struct Player {
     bool spellCastResolved = false;
 	two_fronts::EquipClass HelysEquipClass() const;
 	two_fronts::EquipItem HelysEquipItem(const Item &item) const;
+	bool HasEquippedHorizon() const;
 	two_fronts::StarterItem EquippedFirearm(inv_body_loc hand) const;
 	two_fronts::PairPolicy HelysHandPair(const Item &left, const Item &right) const;
 	bool HasFirearm() const;
@@ -893,6 +894,13 @@ public:
 
 	[[nodiscard]] ClxSprite currentSprite() const
 	{
+		// The native block timings remain intact, but the Horizon has its own shield
+		// art. Render a shield-free base pose rather than the baked-in buckler.
+		if (!IsTwoFrontsMarine() && _pmode == PM_BLOCK && HasEquippedHorizon()) {
+			const auto &stand = AnimationData[static_cast<size_t>(player_graphic::Stand)];
+			if (stand.sprites)
+				return stand.spritesForDirection(_pdir)[0];
+		}
 		return previewCelSprite ? *previewCelSprite : AnimInfo.currentSprite();
 	}
 	[[nodiscard]] Displacement getRenderingOffset(const ClxSprite sprite) const

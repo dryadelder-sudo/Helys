@@ -12,6 +12,10 @@ int main()
     static_assert(guardian.indestructible && guardian.fastestHitRecovery && guardian.fastestBlock && guardian.omnidirectionalBlock && !guardian.absoluteBlock);
     static_assert(event.name == "Helys Event Horizon" && event.armorPercent == 500 && event.flatArmor == 200 && event.blockBonusPercent == 100 && event.allAttributes == 100 && event.allResistPercent == 100 && event.flatAbsorption == 200 && event.absoluteBlock);
     static_assert(HorizonFieldFrame(HorizonVisualState::Standby) == 0 && HorizonFieldFrame(HorizonVisualState::Block) == 1);
+    for (unsigned direction = 0; direction < 8; ++direction) {
+        assert(HorizonDirectionalFrame(HorizonVisualState::Standby, direction) == direction * 2);
+        assert(HorizonDirectionalFrame(HorizonVisualState::Block, direction) == direction * 2 + 1);
+    }
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, 100, 100) == 25);
     static_assert(HorizonManaCredit(HorizonVariant::Event, 100, 100) == 100);
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, INT_MAX, 5) == 5);

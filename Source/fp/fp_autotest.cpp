@@ -11,6 +11,7 @@
  *   shot:PATH         render the first-person view into a PPM file
  *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
  *   frame:PATH        save the full previous framebuffer, including the HUD
+ *   blockframe:PATH   initiate native block animation and capture that exact completed frame (visual QA)
  * FP_TEST_MENU_SCRIPT optionally overrides Return presses with comma-separated enter, esc, up,
  * down, left, right, text:NAME and wait:MS commands (for isolated new heroes).
  *   bench:N           log the average frame time over the next N frames
@@ -35,6 +36,8 @@
 #include "engine/surface.hpp"
 #include "fp/fp_view.hpp"
 #include "lua/repl.hpp"
+#include "levels/gendung.h"
+#include "player.h"
 #include "utils/log.hpp"
 #include "utils/ui_fwd.h"
 
@@ -50,6 +53,7 @@ int Frame = 0;
 int WaitFrames = 0;
 int BenchFrames = 0;
 int BenchTotal = 0;
+std::string PendingBlockCapture;
 Uint32 BenchStart = 0;
 
 void PushMenuKey(SDL_Keycode key)
@@ -198,6 +202,16 @@ void AutotestTick()
 		WriteIsoShot(step.substr(4));
 	} else if (step.rfind("frame:", 0) == 0) {
 		WriteIsoShot(step.substr(6), true);
+	} else if (step.rfind("blockframe:", 0) == 0) {
+		if (gbIsMultiplayer || leveltype == DTYPE_TOWN || MyPlayer == nullptr || !MyPlayer->_pBlockFlag || !MyPlayer->HasEquippedHorizon()) {
+			LogInfo("autotest blockframe rejected: use an equipped Horizon in a single-player dungeon");
+		} else {
+			StartPlrBlock(*MyPlayer, MyPlayer->_pdir);
+			if (MyPlayer->_pmode == PM_BLOCK)
+				PendingBlockCapture = step.substr(11);
+			else
+				LogInfo("autotest blockframe rejected: native block mode not entered");
+		}
 	} else if (step.rfind("shot:", 0) == 0) {
 		WriteShot(step.substr(5));
 	} else if (step == "quit") {
@@ -205,6 +219,19 @@ void AutotestTick()
 		event.type = SDL_QUIT;
 		SDL_PushEvent(&event);
 	}
+}
+
+void AutotestCaptureFrame()
+{
+	if (PendingBlockCapture.empty())
+		return;
+	if (MyPlayer != nullptr && MyPlayer->_pmode == PM_BLOCK) {
+		WriteIsoShot(PendingBlockCapture, true);
+		LogInfo("autotest blockframe captured: {}", PendingBlockCapture);
+	} else {
+		LogInfo("autotest blockframe failed: native block mode ended before capture");
+	}
+	PendingBlockCapture.clear();
 }
 
 } // namespace devilution::fp
