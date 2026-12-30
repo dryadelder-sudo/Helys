@@ -19,3 +19,5 @@
 ## Current development infrastructure priority
 
 [Headless Development Architecture](docs/HEADLESS.md) is canonical. P0–P3 below refer to infrastructure, not gameplay M0–M5 or past audit priorities. **PLANNED**, inherited portions inspected only. P0 headless CPU/offscreen existing tools, controlled ticks, reproducible scenarios, actual screenshots, environment preflight and Horizon reference. P1 sweeps/sequence/render diagnostics and functional/visual regression reports. P2 measured asset/cache/build optimization and selective archives. P3 Vulkan only after verified playable CPU milestone and approval; CPU retained for parity. BACKLOG original separate 3D equipment, animated humanoid/skeleton, modular armor and skins, as sequenced in headless doc. No source changes, compilation, dispatch or Vulkan work authorized by this documentation change.
+
+- M4b correction: enable the development base Marine independently of final release readiness (Bottle/wide stats/headless remain future work). Verify actual class creation, pistol and buckler, save/load, combat and dual input on the next authorized candidate; see HELYS_CONTENT_PORT.md M4b.

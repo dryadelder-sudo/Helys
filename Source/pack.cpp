@@ -17,6 +17,7 @@
 #include "stores.h"
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
+#include "two_fronts/native_binding_plan.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
 #include "utils/is_of.hpp"
@@ -116,11 +117,12 @@ void PackItem(ItemPack &packedItem, const Item &item, bool isHellfire)
 		packedItem.idx = 0xFFFF;
 	} else {
 		auto idx = item.IDidx;
-		if (!isHellfire) {
-			idx = RemapItemIdxToDiablo(idx);
-		}
-		if (gbIsSpawn) {
-			idx = RemapItemIdxToSpawn(idx);
+		const int mapping = AllItemsList[idx].iMappingId;
+		if (two_fronts::IsFirearmMapping(mapping)) {
+			idx = static_cast<_item_indexes>(mapping);
+		} else {
+			if (!isHellfire) idx = RemapItemIdxToDiablo(idx);
+			if (gbIsSpawn) idx = RemapItemIdxToSpawn(idx);
 		}
 		packedItem.idx = Swap16LE(idx);
 		if (item.IDidx == IDI_EAR) {
@@ -298,11 +300,16 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 
 	auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.idx));
 
-	if (gbIsSpawn) {
-		idx = RemapItemIdxFromSpawn(idx);
-	}
-	if (!isHellfire) {
-		idx = RemapItemIdxFromDiablo(idx);
+	if (two_fronts::IsFirearmMapping(idx)) {
+		const auto it = ItemMappingIdsToIndices.find(idx);
+		if (it == ItemMappingIdsToIndices.end() || gbIsSpawn || gbIsMultiplayer || gbVanilla) {
+			item.clear();
+			return;
+		}
+		idx = static_cast<_item_indexes>(it->second);
+	} else {
+		if (gbIsSpawn) idx = RemapItemIdxFromSpawn(idx);
+		if (!isHellfire) idx = RemapItemIdxFromDiablo(idx);
 	}
 
 	if (!IsItemAvailable(idx)) {
@@ -352,7 +359,7 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 
 void UnPackPlayer(const PlayerPack &packed, Player &player)
 {
-	if (!two_fronts::NativeClassLoadAllowed(packed.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Ready()))
+	if (!two_fronts::NativeClassLoadAllowed(packed.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
 		app_fatal(_("Unsupported character class"));
 	const Point position { packed.px, packed.py };
 
@@ -446,6 +453,8 @@ bool UnPackNetItem(const Player &player, const ItemNetPack &packedItem, Item &it
 	const auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.def.wIndx));
 	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()))
 		return true;
+	if (two_fronts::IsFirearmMapping(AllItemsList[idx].iMappingId))
+		return false; // Helys base firearms are single-player only.
 	if (idx == IDI_EAR) {
 		RecreateEar(item, Swap16LE(packedItem.ear.wCI), Swap32LE(packedItem.ear.dwSeed), packedItem.ear.bCursval, packedItem.ear.heroname);
 		return true;

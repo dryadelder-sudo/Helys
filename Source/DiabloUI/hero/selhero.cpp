@@ -221,13 +221,12 @@ void SelheroListEsc()
 
 bool HelysClassAvailable(size_t id)
 {
-    // Do not register/show a playable Marine until native data, assets, save
-    // and combat hooks have been integrated and verified.
+    // Base gameplay may be tested before future Bottle/wide-stat/headless work.
     static_assert(static_cast<int>(HeroClass::PsionicMarine) == two_fronts::MarineNativeClassId);
     static_assert(IDI_WARRSHLD == two_fronts::NativeBucklerMapping);
-    const bool MarineReady = two_fronts::MarineNativeReadiness.Ready()
+    const bool MarineReady = two_fronts::MarineNativeReadiness.Playable()
         && GetNumPlayerClasses() > static_cast<size_t>(HeroClass::PsionicMarine)
-        && two_fronts::MarineStarterBindingsPresent([](int mapping) {
+        && two_fronts::MarineBaseStarterBindingsPresent([](int mapping) {
             return ItemMappingIdsToIndices.find(mapping) != ItemMappingIdsToIndices.end();
         });
     if (!two_fronts::ClassAvailable(id, gbIsHellfire, gbIsSpawn, selhero_isMultiPlayer, gbVanilla, MarineReady))

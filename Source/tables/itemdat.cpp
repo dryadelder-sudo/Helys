@@ -630,7 +630,7 @@ void LoadItemDat()
 	AdditionalUniqueBaseItemStringsToIndices.clear();
 	ItemMappingIdsToIndices.clear();
 	LoadItemDatFromFile(dataFile, filename, 0);
-	if (two_fronts::MarineNativeReadiness.Ready()) {
+	if (two_fronts::MarineNativeReadiness.Playable()) {
 		if (AllItemsList.size() != two_fronts::NativeBaselineItemCount)
 			app_fatal("HELYS: native base item count changed");
 		const std::string_view firearmFilename = "txtdata\\items\\helys_firearms.tsv";

@@ -23,7 +23,7 @@
 namespace devilution {
 
 #define MAXITEMS 127
-#define ITEMTYPES 43
+#define ITEMTYPES 58
 
 #define GOLD_SMALL_LIMIT 1000
 #define GOLD_MEDIUM_LIMIT 2500
@@ -317,6 +317,7 @@ struct Item {
 		switch (this->_itype) {
 		case ItemType::Axe:
 		case ItemType::Bow:
+		case ItemType::Firearm:
 		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Staff:

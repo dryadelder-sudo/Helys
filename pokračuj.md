@@ -13,6 +13,10 @@
 
 **PLANNED:** zděděné Kayo offscreen/PPM, Lua a sweep skripty existují ve zdroji, ale nový Helys headless runtime a tick-exact QA neověřeny. Nejbližší budoucí krok po autorizaci: ověř potřebné nástroje, oprávněně dostupná data, izolované testovací postavy a existující `fp-tools/selftest/headless.sh`; proveď skutečný CPU smoke bez APK/EXE. Aktuální změna pouze dokumentace, nic neimplementovat a nespouštět build. P0 není tvrzení, že funkční mód je hotový.
 
+## Aktuální M4b — hratelný základ Marine
+
+[HELYS_CONTENT_PORT.md – M4b](HELYS_CONTENT_PORT.md#m4b--playable-base-marine-2026-12-30): základní Marine odemčen ve zdroji pro single-player non-vanilla, Conventional Pistol + Buckler, 15 základních zbraní, stabilní packed save mapping a originální inventory/floor CLX. Bottle, 64bit RPG a headless nejsou aktivační podmínky. Host testy PASS; plná kompilace, nové APK a herní ověření tohoto commitu ještě neprovedeny. Běh Android #2 je starší. Tento stav nahrazuje starší poznámky o zavřené bráně níže.
+
 ## Stav a odkazy podle úkolu
 
 - Helys je samostatný mód nad Kayo-b v1.2 / DevX 1.6-dev; stabilní DevX 1.5.5 jen pro srovnání. [INHERITED_MOD_AUDIT.md](INHERITED_MOD_AUDIT.md). Zachovat stávající geometrii, CPU renderer a native herní logiku. Žádný starý Engine renderer/bridge.

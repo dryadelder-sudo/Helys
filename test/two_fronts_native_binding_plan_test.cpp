@@ -9,6 +9,11 @@ int main()
     static_assert(MarineStarterBindings[2].slot==StarterSlot::BottleSlot);
     static_assert(MarineStarterBindingsPresent([](int mapping){return mapping==2||mapping==20003||mapping==20024;}));
     static_assert(!MarineStarterBindingsPresent([](int mapping){return mapping!=20024;}));
+    static_assert(MarineBaseStarterBindingsPresent([](int mapping){return mapping==2||mapping==20003;}));
+    static_assert(!MarineBaseStarterBindingsPresent([](int mapping){return mapping==2;}));
+    static_assert(!MarineBaseStarterBindingsPresent([](int mapping){return mapping==20003;}));
+    static_assert(IsFirearmMapping(20000) && IsFirearmMapping(20014) && !IsFirearmMapping(20015));
+    static_assert(FirearmArtIndex(229)==0 && FirearmArtIndex(243)==14 && FirearmArtIndex(244)==-1);
     static_assert(NativeCapacityValid(6,168,90));
     static_assert(NativeCapacityValid(6,168,110));
     static_assert(!NativeCapacityValid(7,168,90));

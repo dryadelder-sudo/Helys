@@ -37,6 +37,20 @@ constexpr bool MarineStarterBindingsPresent(Lookup lookup)
         if(!lookup(item.mapping)) return false;
     return true;
 }
+template<class Lookup>
+constexpr bool MarineBaseStarterBindingsPresent(Lookup lookup)
+{
+    return lookup(MarinePistolMapping) && lookup(NativeBucklerMapping);
+}
+constexpr bool IsFirearmMapping(int mapping)
+{
+    return mapping >= OriginalItemMappingBase && mapping < OriginalItemMappingBase + static_cast<int>(WeaponCount);
+}
+inline constexpr int FirearmCursorBase = 229;
+constexpr int FirearmArtIndex(int cursor)
+{
+    return cursor >= FirearmCursorBase && cursor < FirearmCursorBase + static_cast<int>(WeaponCount) ? cursor - FirearmCursorBase : -1;
+}
 constexpr NativeFamily ItemFamily(int mapping)
 {
     if(mapping>=20000&&mapping<20015)return NativeFamily::Firearm;

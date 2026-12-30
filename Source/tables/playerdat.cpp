@@ -354,7 +354,7 @@ void LoadClassDat()
 	DataFile dataFile = DataFile::loadOrDie(filename);
 	PlayersData.clear();
 	LoadClassDatFromFile(dataFile, filename);
-	if (two_fronts::MarineNativeReadiness.Ready()) {
+	if (two_fronts::MarineNativeReadiness.Playable()) {
 		if (PlayersData.size() != static_cast<size_t>(HeroClass::PsionicMarine))
 			app_fatal("HELYS: native class ID collision");
 		const std::string_view marineFilename = "txtdata\\classes\\helys_classdat.tsv";

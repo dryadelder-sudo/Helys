@@ -421,5 +421,52 @@ TEST(Writehero, pfile_write_hero)
 	    "e206d9233785e12fa222fe1550489ec2de19eaba99d6b5fee173c91f55af494b");
 }
 
+TEST(Writehero, HelysBaseFirearmPackedRoundtrip)
+{
+	LoadCoreArchives();
+	LoadGameArchives();
+	if (!HaveMainData())
+		GTEST_SKIP() << "Authorized game data not available";
+
+	struct RestoreMode {
+		bool vanilla = gbVanilla, hellfire = gbIsHellfire, spawn = gbIsSpawn, multi = gbIsMultiplayer;
+		~RestoreMode() { gbVanilla = vanilla; gbIsHellfire = hellfire; gbIsSpawn = spawn; gbIsMultiplayer = multi; }
+	} restore;
+	gbVanilla = false;
+	gbIsSpawn = false;
+	gbIsMultiplayer = false;
+	LoadSpellData();
+	LoadPlayerDataFiles();
+	LoadItemData();
+	ASSERT_EQ(GetNumPlayerClasses(), 7U);
+	const auto &attributes = GetClassAttributes(HeroClass::PsionicMarine);
+	EXPECT_EQ(attributes.baseStr, 30);
+	EXPECT_EQ(attributes.baseMag, 30);
+	EXPECT_EQ(attributes.baseDex, 30);
+	EXPECT_EQ(attributes.baseVit, 30);
+	Player player {};
+	player._pClass = HeroClass::PsionicMarine;
+	for (bool hellfire : { false, true }) {
+		gbIsHellfire = hellfire;
+		for (int mapping = 20000; mapping < 20015; ++mapping) {
+			const auto found = ItemMappingIdsToIndices.find(mapping);
+			ASSERT_NE(found, ItemMappingIdsToIndices.end());
+			Item gun {};
+			InitializeItem(gun, static_cast<_item_indexes>(found->second));
+			gun._iSeed = 123456;
+			gun._iDurability = 42;
+			ItemPack packed {};
+			PackItem(packed, gun, hellfire);
+			EXPECT_EQ(Swap16LE(packed.idx), mapping);
+			Item reloaded {};
+			UnPackItem(packed, player, reloaded, hellfire);
+			EXPECT_EQ(reloaded.IDidx, gun.IDidx);
+			EXPECT_EQ(reloaded._itype, ItemType::Firearm);
+			EXPECT_EQ(reloaded._iSeed, gun._iSeed);
+			EXPECT_EQ(reloaded._iDurability, 42);
+		}
+	}
+}
+
 } // namespace
 } // namespace devilution

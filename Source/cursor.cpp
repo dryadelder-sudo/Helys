@@ -19,6 +19,7 @@
 #endif
 
 #include "DiabloUI/diabloui.h"
+#include "appfat.h"
 #include "control/control.hpp"
 #include "controls/control_mode.hpp"
 #include "controls/plrctrls.h"
@@ -31,6 +32,7 @@
 #include "engine/render/primitive_render.hpp"
 #include "engine/trn.hpp"
 #include "headless_mode.hpp"
+#include "game_mode.hpp"
 #include "hwcursor.hpp"
 #include "inv.h"
 #include "levels/trigs.h"
@@ -51,6 +53,8 @@
 #include "utils/sdl_bilinear_scale.hpp"
 #include "utils/surface_to_clx.hpp"
 #include "utils/utf8.hpp"
+#include "two_fronts/native_art.hpp"
+#include "two_fronts/native_binding_plan.hpp"
 
 #ifdef UNPACKED_MPQS
 #include "engine/load_clx.hpp"
@@ -65,6 +69,7 @@ namespace {
 /** Cursor images CEL */
 OptionalOwnedClxSpriteList pCursCels;
 OptionalOwnedClxSpriteList pCursCels2;
+OptionalOwnedClxSpriteList HelysFirearmInventory;
 
 OptionalOwnedClxSpriteList *HalfSizeItemSprites;
 OptionalOwnedClxSpriteList *HalfSizeItemSpritesRed;
@@ -453,6 +458,12 @@ void InitCursor()
 		pCursCels2 = LoadOptionalCel("data\\inv\\objcurs2", ReadWidths(std::move(ref)).data());
 	}
 #endif
+	if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer) {
+		HelysFirearmInventory = LoadClx("two_fronts\\sono_laser\\inventory.clx");
+		if (HelysFirearmInventory->numSprites() != two_fronts::WeaponCount)
+			app_fatal("Invalid Helys firearm inventory sprites");
+		two_fronts::TranslateSonoLaser(*HelysFirearmInventory);
+	}
 	ClearCursor();
 }
 
@@ -460,12 +471,16 @@ void FreeCursor()
 {
 	pCursCels = std::nullopt;
 	pCursCels2 = std::nullopt;
+	HelysFirearmInventory = std::nullopt;
 	ClearCursor();
 }
 
 ClxSprite GetInvItemSprite(int cursId)
 {
 	assert(cursId > 0);
+	const int firearmIndex = two_fronts::FirearmArtIndex(cursId - CURSOR_FIRSTITEM);
+	if (firearmIndex >= 0 && HelysFirearmInventory)
+		return (*HelysFirearmInventory)[firearmIndex];
 	const size_t numSprites = pCursCels->numSprites();
 	if (static_cast<size_t>(cursId) <= numSprites) {
 		return (*pCursCels)[cursId - 1];
@@ -497,8 +512,9 @@ void CreateHalfSizeItemSprites()
 		return;
 	const uint32_t numInvItems = pCursCels->numSprites() - (static_cast<uint32_t>(CURSOR_FIRSTITEM) - 1)
 	    + (pCursCels2.has_value() ? pCursCels2->numSprites() : 0);
-	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[numInvItems];
-	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[numInvItems];
+	const auto capacity = std::max<size_t>(numInvItems, two_fronts::FirearmCursorBase + two_fronts::WeaponCount);
+	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[capacity];
+	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[capacity];
 	const uint8_t *redTrn = GetInfravisionTRN();
 
 	constexpr int MaxWidth = 28 * 3;
@@ -538,6 +554,10 @@ void CreateHalfSizeItemSprites()
 		for (size_t i = 0, n = pCursCels2->numSprites(); i < n; ++i, ++outputIndex) {
 			createHalfSize((*pCursCels2)[i], outputIndex);
 		}
+	}
+	if (HelysFirearmInventory) {
+		for (unsigned i = 0; i < two_fronts::WeaponCount; ++i)
+			createHalfSize((*HelysFirearmInventory)[i], two_fronts::FirearmCursorBase + i);
 	}
 }
 

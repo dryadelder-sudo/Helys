@@ -490,7 +490,7 @@ void LoadPlayer(LoadHelper &file, Player &player)
 	file.NextBytes(player._pName, PlayerNameLength);
 	TerminateUtf8(player._pName, PlayerNameLength);
 	const auto savedClass = static_cast<uint8_t>(file.NextLE<int8_t>());
-	if (!two_fronts::NativeClassLoadAllowed(savedClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Ready()))
+	if (!two_fronts::NativeClassLoadAllowed(savedClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
 		app_fatal(_("Unsupported character class"));
 	player._pClass = static_cast<HeroClass>(savedClass);
 	file.Skip(3); // Alignment

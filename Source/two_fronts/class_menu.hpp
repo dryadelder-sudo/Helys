@@ -1,13 +1,13 @@
 // Adapted from DevX – Helys Engine (Dryadelder, 2026), 4ba8a81d52df9dc96640c352087b10c37b67ef72.
-// HELYS modifications: explicit activation gate until native Marine integration.
+// HELYS modifications: base gameplay activation separated from final release evidence.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 
 namespace devilution::two_fronts {
 enum class ClassGroup : uint8_t { Diablo, Hellfire, Helys };
-// This is a source-stage gate, not a user toggle. Each field changes only
-// after the corresponding native integration and tests actually pass.
+// Development playability is independent of future RPG features and release QA.
+// These flags describe source wiring, not a claim of device verification.
 struct MarineReadiness {
     bool registry;
     bool classRuntime;
@@ -15,9 +15,11 @@ struct MarineReadiness {
     bool combat;
     bool versionedSaves;
     bool headlessQa;
-    constexpr bool Ready() const { return registry && classRuntime && starterInventory && combat && versionedSaves && headlessQa; }
+    bool packedAndFullBaseSaves;
+    constexpr bool Playable() const { return registry && classRuntime && starterInventory && combat && packedAndFullBaseSaves; }
+    constexpr bool Ready() const { return Playable() && versionedSaves && headlessQa; }
 };
-inline constexpr MarineReadiness MarineNativeReadiness {false,false,false,false,false,false};
+inline constexpr MarineReadiness MarineNativeReadiness {true,true,true,true,false,false,true};
 constexpr bool NativeClassLoadAllowed(std::size_t id, std::size_t loadedClasses, bool spawn, bool multi, bool vanilla, bool marineReady)
 {
     return id < loadedClasses && (id < 6 || (id == 6 && marineReady && !spawn && !multi && !vanilla));
