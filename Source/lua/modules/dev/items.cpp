@@ -219,6 +219,19 @@ std::string DebugEquipUniqueItem(std::string name)
 	return DebugGenerateUniqueItem(std::move(name), true);
 }
 
+std::string DebugStowHand(int hand)
+{
+	if (gbIsMultiplayer || (hand != 0 && hand != 1))
+		return "Stow fixture requires single-player and hand 0 or 1.";
+	const auto slot = hand == 0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
+	Item &item = MyPlayer->InvBody[slot];
+	if (item.isEmpty()) return "Hand already empty.";
+	if (!AutoPlaceItemInInventory(*MyPlayer, item)) return "Inventory full; equipment unchanged.";
+	RemoveEquipment(*MyPlayer, slot, false);
+	CalcPlrInv(*MyPlayer, true);
+	return "Equipment moved to inventory.";
+}
+
 } // namespace
 
 sol::table LuaDevItemsModule(sol::state_view &lua)
@@ -229,6 +242,7 @@ sol::table LuaDevItemsModule(sol::state_view &lua)
 	LuaSetDocFn(table, "spawn", "(name: string)", "Attempt to generate an item.", &DebugSpawnItem);
 	LuaSetDocFn(table, "spawnUnique", "(name: string)", "Attempt to generate a unique item.", &DebugSpawnUniqueItem);
 	LuaSetDocFn(table, "equipUnique", "(name: string)", "Generate and auto-equip a unique item using native checks (single-player QA).", &DebugEquipUniqueItem);
+	LuaSetDocFn(table, "stowHand", "(hand: number)", "Move existing hand equipment to inventory, if space permits (single-player QA).", &DebugStowHand);
 	return table;
 }
 

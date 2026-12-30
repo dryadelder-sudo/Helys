@@ -56,7 +56,7 @@ inline const uint8_t *HorizonTranslation()
     return translation.data();
 }
 
-inline void DrawHorizonActor(const Surface &out, const Player &player, Point feet)
+inline void DrawHorizonActor(const Surface &out, const Player &player, Point feet, bool behindActor)
 {
     if (player._pmode == PM_DEATH || !player.HasEquippedHorizon())
         return;
@@ -66,8 +66,12 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, Point fee
         return;
     const auto state = CurrentHorizonVisualState(player);
     const auto sprite = (*art)[HorizonDirectionalFrame(state, static_cast<unsigned>(player._pdir))];
-    const int offset = state == HorizonVisualState::Standby ? 18 : 0;
-    ClxDrawTRN(out, { feet.x + offset - sprite.width() / 2, feet.y }, sprite, translation);
+    const Item &left = player.InvBody[INVLOC_HAND_LEFT];
+    const bool oppositeHand = !left.isEmpty() && left._iStatFlag && player.HelysEquipItem(left).kind == EquipKind::Horizon;
+    const auto anchor = HorizonActorAnchor(state, static_cast<unsigned>(player._pdir), oppositeHand);
+    if (anchor.behind != behindActor)
+        return;
+    ClxDrawTRN(out, { feet.x + anchor.x - sprite.width() / 2, feet.y + anchor.y }, sprite, translation);
 }
 
 inline void DrawHorizonFirstPerson(const Surface &out, const Player &player)

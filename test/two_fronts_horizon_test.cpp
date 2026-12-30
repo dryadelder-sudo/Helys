@@ -16,6 +16,13 @@ int main()
         assert(HorizonDirectionalFrame(HorizonVisualState::Standby, direction) == direction * 2);
         assert(HorizonDirectionalFrame(HorizonVisualState::Block, direction) == direction * 2 + 1);
     }
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).x == 18);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0, true).x == -18);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 6).behind);
+    static_assert(!HorizonActorAnchor(HorizonVisualState::Standby, 2).behind);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Block, 4).behind);
+    static_assert(!HorizonActorAnchor(HorizonVisualState::Block, 0).behind);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Block, 0).y > HorizonActorAnchor(HorizonVisualState::Standby, 0).y);
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, 100, 100) == 25);
     static_assert(HorizonManaCredit(HorizonVariant::Event, 100, 100) == 100);
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, INT_MAX, 5) == 5);
