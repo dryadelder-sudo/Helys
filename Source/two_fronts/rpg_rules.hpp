@@ -13,6 +13,20 @@ using Stat = std::int64_t;
 using Experience = std::uint64_t;
 using Level = std::uint32_t;
 constexpr Stat MaxStat = std::numeric_limits<Stat>::max();
+constexpr Experience MaxExperience = std::numeric_limits<Experience>::max();
+// Exact floor(xp * max(0, 10 + delta) / 10), saturated at uint64.
+constexpr Experience ScaleExperience(Experience xp, int delta)
+{
+    const auto factor = static_cast<Experience>(std::max<std::int64_t>(0, 10 + static_cast<std::int64_t>(delta)));
+    const auto whole = factor != 0 && xp / 10 > MaxExperience / factor ? MaxExperience : (xp / 10) * factor;
+    const auto remainder = ((xp % 10) * factor) / 10;
+    return remainder > MaxExperience - whole ? MaxExperience : whole + remainder;
+}
+constexpr Experience GainExperience(Experience current, Experience amount, Experience cap)
+{
+    current = std::min(current, cap);
+    return current + std::min(amount, cap - current);
+}
 constexpr std::uint32_t PercentScale = 100000;
 
 constexpr Stat Positive(Stat x) { return std::max<Stat>(0, x); }

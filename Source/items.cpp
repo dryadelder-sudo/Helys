@@ -1835,6 +1835,11 @@ void printItemMiscGamepad(const Item &item, bool isOil, bool isCastOnTarget)
 
 void PrintItemMisc(const Item &item)
 {
+	if (item._iMiscId == IMISC_INFINITE_BOTTLE) {
+		if (MyPlayer != nullptr) AddItemInfoBoxString(FormatRuntime(_("Stored energy: {:s}"), two_fronts::rpg::Compact(MyPlayer->infiniteBottleEnergy / 64)));
+		AddItemInfoBoxString(_("Use to restore health and mana"));
+		return;
+	}
 	if (item._iMiscId == IMISC_EAR) {
 		AddItemInfoBoxString(FormatRuntime(pgettext("player", "Level: {:d}"), item._ivalue));
 		return;
@@ -2395,7 +2400,7 @@ bool IsItemAvailable(int i)
 {
 	if (i < 0 || i >= static_cast<int>(AllItemsList.size()))
 		return false;
-	if (two_fronts::IsFirearmMapping(AllItemsList[i].iMappingId))
+	if (two_fronts::IsHelysPackedMapping(AllItemsList[i].iMappingId))
 		return !gbIsSpawn && !gbIsMultiplayer && !gbVanilla;
 
 	if (gbIsSpawn) {
@@ -2633,7 +2638,7 @@ void CalcPlrDamageMod(Player &player)
 	}
 }
 
-void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, int fire, int lightning, int magic)
+void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, two_fronts::rpg::Stat fire, two_fronts::rpg::Stat lightning, two_fronts::rpg::Stat magic)
 {
 	const uint8_t playerLevel = player.getCharacterLevel();
 
@@ -2658,9 +2663,11 @@ void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, int fire, int l
 		lightning = 0;
 	}
 
-	player._pMagResist = std::clamp(magic, 0, MaxResistance);
-	player._pFireResist = std::clamp(fire, 0, MaxResistance);
-	player._pLghtResist = std::clamp(lightning, 0, MaxResistance);
+	const bool helys = !gbIsMultiplayer && !gbVanilla && !gbIsSpawn;
+	const auto cap = helys ? two_fronts::rpg::MaxStat : MaxResistance;
+	player._pMagResist = std::clamp<two_fronts::rpg::Stat>(magic, 0, cap);
+	player._pFireResist = std::clamp<two_fronts::rpg::Stat>(fire, 0, cap);
+	player._pLghtResist = std::clamp<two_fronts::rpg::Stat>(lightning, 0, cap);
 }
 
 void CalcPlrLifeMana(Player &player, int vitality, int magic, int life, int mana)
@@ -2868,9 +2875,9 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 
 	uint64_t spells = 0;
 
-	int fireRes = 0;
-	int lightRes = 0;
-	int magicRes = 0;
+	two_fronts::rpg::Stat fireRes = 0;
+	two_fronts::rpg::Stat lightRes = 0;
+	two_fronts::rpg::Stat magicRes = 0;
 
 	int damMod = 0;
 	int getHit = 0;
@@ -3112,7 +3119,7 @@ void CreatePlrItems(Player &player)
 			app_fatal("HELYS: Marine starter item types are invalid");
 		for (const auto &binding : MarineStarterBindings) {
 			if (binding.slot == StarterSlot::BottleSlot)
-				continue; // shared Bottle creation is a separate, still closed gate
+				continue; // shared starter below, once for all classes
 			const auto mapping = ItemMappingIdsToIndices.find(binding.mapping);
 			auto &item = player.InvBody[binding.slot == StarterSlot::MainHand ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT];
 			InitializeItem(item, static_cast<_item_indexes>(mapping->second));
@@ -3125,6 +3132,17 @@ void CreatePlrItems(Player &player)
 				CreateStartingItem(player, itemData);
 		}
 	}
+	if (!gbIsSpawn && !gbIsMultiplayer && !gbVanilla) {
+        const auto bottle = ItemMappingIdsToIndices.find(two_fronts::InfiniteBottleMapping);
+        if (bottle == ItemMappingIdsToIndices.end())
+            app_fatal("HELYS: Infinite Bottle starter mapping is missing");
+        Item item {};
+        InitializeItem(item, static_cast<_item_indexes>(bottle->second));
+        GenerateNewSeed(item);
+        item.updateRequiredStatsCacheForPlayer(player);
+        if (!AutoPlaceItemInBelt(player, item, true) && !AutoPlaceItemInInventory(player, item))
+            app_fatal("HELYS: no starter slot for Infinite Bottle");
+    }
 	FreeCursor();
 
 	if (loadout.gold > 0) {
@@ -3989,24 +4007,24 @@ bool DoOil(Player &player, int cii)
 		return FormatRuntime(_("armor class: {:d}"), item._iAC);
 	case IPL_FIRERES:
 	case IPL_FIRERES_CURSE:
-		if (item._iPLFR < MaxResistance)
+		if ((!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) || item._iPLFR < MaxResistance)
 			return FormatRuntime(_("Resist Fire: {:+d}%"), item._iPLFR);
 		else
 			return FormatRuntime(_("Resist Fire: {:+d}% MAX"), MaxResistance);
 	case IPL_LIGHTRES:
 	case IPL_LIGHTRES_CURSE:
-		if (item._iPLLR < MaxResistance)
+		if ((!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) || item._iPLLR < MaxResistance)
 			return FormatRuntime(_("Resist Lightning: {:+d}%"), item._iPLLR);
 		else
 			return FormatRuntime(_("Resist Lightning: {:+d}% MAX"), MaxResistance);
 	case IPL_MAGICRES:
 	case IPL_MAGICRES_CURSE:
-		if (item._iPLMR < MaxResistance)
+		if ((!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) || item._iPLMR < MaxResistance)
 			return FormatRuntime(_("Resist Magic: {:+d}%"), item._iPLMR);
 		else
 			return FormatRuntime(_("Resist Magic: {:+d}% MAX"), MaxResistance);
 	case IPL_ALLRES:
-		if (item._iPLFR < MaxResistance)
+		if ((!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) || item._iPLFR < MaxResistance)
 			return FormatRuntime(_("Resist All: {:+d}%"), item._iPLFR);
 		else
 			return FormatRuntime(_("Resist All: {:+d}% MAX"), MaxResistance);

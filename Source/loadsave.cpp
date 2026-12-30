@@ -7,6 +7,7 @@
 
 #include <climits>
 #include <cstddef>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <expected>
@@ -39,6 +40,7 @@
 #include "stores.h"
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
+#include "two_fronts/rpg_save.hpp"
 #include "utils/algorithm/container.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
@@ -640,7 +642,18 @@ void LoadPlayer(LoadHelper &file, Player &player)
 	player.pDiabloKillLevel = file.NextLE<uint32_t>();
 	sgGameInitInfo.nDifficulty = static_cast<_difficulty>(file.NextLE<uint32_t>());
 	player.pDamAcFlags = static_cast<ItemSpecialEffectHf>(file.NextLE<uint32_t>());
-	file.Skip(20); // Available bytes
+	two_fronts::rpg::SaveRecord rpgRecord {};
+	file.NextBytes(rpgRecord.data(), rpgRecord.size());
+	two_fronts::rpg::SaveValues values {};
+	player.infiniteBottleEnergy = 0;
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+		if (two_fronts::rpg::DecodeSave(rpgRecord, values)) {
+			player._pExperience = values.xp;
+			player.infiniteBottleEnergy = values.bottle;
+		} else if (two_fronts::rpg::HasSaveSignature(rpgRecord)) {
+			app_fatal(_("Unsupported Helys RPG save record"));
+		}
+	}
 	CalcPlrInv(player, false);
 
 	player.executedSpell = player.queuedSpell; // Ensures backwards compatibility
@@ -1375,13 +1388,13 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<uint8_t>(player.getCharacterLevel());
 	file.Skip<uint8_t>(); // skip _pMaxLevel, this value is uninitialised in most cases in Diablo/Hellfire so there's no point setting it.
 	file.Skip(2);         // Alignment
-	file.WriteLE<uint32_t>(player._pExperience);
+	file.WriteLE<uint32_t>(two_fronts::rpg::LegacyXp(player._pExperience));
 	file.Skip<uint32_t>();                                       // Skip _pMaxExp
-	file.WriteLE<uint32_t>(player.getNextExperienceThreshold()); // set _pNextExper for backwards compatibility
+	file.WriteLE<uint32_t>(two_fronts::rpg::LegacyXp(player.getNextExperienceThreshold())); // set _pNextExper for backwards compatibility
 	file.WriteLE<int8_t>(player._pArmorClass);
-	file.WriteLE<int8_t>(player._pMagResist);
-	file.WriteLE<int8_t>(player._pFireResist);
-	file.WriteLE<int8_t>(player._pLghtResist);
+	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pMagResist, 0, MaxResistance))); // derived from equipment on load
+	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pFireResist, 0, MaxResistance))); // derived from equipment on load
+	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pLghtResist, 0, MaxResistance))); // derived from equipment on load
 	file.WriteLE<int32_t>(player._pGold);
 	file.WriteLE<uint32_t>(player._pInfraFlag ? 1 : 0);
 
@@ -1490,7 +1503,12 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<uint32_t>(player.pDiabloKillLevel);
 	file.WriteLE<uint32_t>(sgGameInitInfo.nDifficulty);
 	file.WriteLE<uint32_t>(static_cast<uint32_t>(player.pDamAcFlags));
-	file.Skip(20); // Available bytes
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+		const auto record = two_fronts::rpg::EncodeSave({ player._pExperience, player.infiniteBottleEnergy });
+		file.WriteBytes(record.data(), record.size());
+	} else {
+		file.Skip(20);
+	}
 
 	// Omit pointer _pNData
 	// Omit pointer _pWData

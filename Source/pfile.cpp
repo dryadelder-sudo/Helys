@@ -6,6 +6,7 @@
 #include "pfile.h"
 
 #include <cstddef>
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -34,6 +35,7 @@
 #include "qol/stash.h"
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
+#include "two_fronts/rpg_save.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
 #include "utils/file_util.h"
@@ -150,6 +152,15 @@ void RenameTempToPerm(SaveWriter &saveWriter)
 		}
 	}
 	assert(!GetPermSaveNames(dwIndex, szPerm));
+}
+
+bool HelysRpgRecordCompatible(const PlayerPack &packed)
+{
+    two_fronts::rpg::SaveRecord record {};
+    std::copy_n(packed.reserved3, record.size(), record.begin());
+    two_fronts::rpg::SaveValues values {};
+    return !two_fronts::rpg::HasSaveSignature(record)
+        || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && two_fronts::rpg::DecodeSave(record, values));
 }
 
 bool ReadHero(SaveReader &archive, PlayerPack *pPack)
@@ -705,7 +716,7 @@ bool pfile_ui_set_hero_infos(bool (*uiAddHeroInfo)(_uiheroinfo *))
 				_uiheroinfo uihero;
 				uihero.saveNumber = i;
 				CopyUtf8(hero_names[i], std::string_view(pkplr.pName, PlayerNameLength), sizeof(hero_names[i]));
-				if (!two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable())) {
+				if (!HelysRpgRecordCompatible(pkplr) || !two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable())) {
 					// Preserve an occupied slot for unsupported characters; never alias to another class or overwrite it.
 					if (hero_names[i][0] == '\0') hero_names[i][0] = '?';
 					continue;
@@ -797,7 +808,7 @@ void pfile_read_player_from_save(uint32_t saveNum, Player &player)
 			app_fatal(_("Unable to open archive"));
 		if (!ReadHero(*archive, &pkplr))
 			app_fatal(_("Unable to load character"));
-		if (!two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
+		if (!HelysRpgRecordCompatible(pkplr) || !two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
 			app_fatal(_("Unsupported character class"));
 
 		gbValidSaveFile = ArchiveContainsGame(*archive);

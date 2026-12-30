@@ -99,7 +99,7 @@ std::pair<int, int> GetDamage()
 	return { mindam, maxdam };
 }
 
-StyledText GetResistInfo(int8_t resist)
+StyledText GetResistInfo(two_fronts::rpg::Stat resist)
 {
 	UiFlags style = UiFlags::ColorBlue;
 	if (resist == 0)
@@ -109,7 +109,9 @@ StyledText GetResistInfo(int8_t resist)
 	else if (resist >= MaxResistance)
 		style = UiFlags::ColorWhitegold;
 
-	return { style, StrCat(resist, "%") };
+	if (two_fronts::rpg::ElementImmune(resist))
+		return { UiFlags::ColorWhitegold, two_fronts::rpg::Compact(resist) + "% " + _("IMM") };
+	return { style, two_fronts::rpg::Compact(resist) + "%" };
 }
 
 constexpr int LeftColumnLabelX = 88;
@@ -140,7 +142,7 @@ PanelEntry panelEntries[] = {
 	        if (InspectPlayer->isMaxCharacterLevel()) {
 		        return StyledText { UiFlags::ColorWhitegold, std::string(_("None")) };
 	        }
-	        const uint32_t nextExperienceThreshold = InspectPlayer->getNextExperienceThreshold();
+	        const uint64_t nextExperienceThreshold = InspectPlayer->getNextExperienceThreshold();
 	        return StyledText { UiFlags::ColorWhite, FormatInteger(nextExperienceThreshold) };
 	    } },
 

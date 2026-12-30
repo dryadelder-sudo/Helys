@@ -103,14 +103,12 @@ void DrawXPBar(const Surface &out)
 		return;
 
 	const uint64_t prevXpDelta1 = player._pExperience - prevXp;
-	const uint64_t prevXpDelta = GetNextExperienceThresholdForLevel(charLevel) - prevXp;
-	const uint64_t fullBar = BarWidth * prevXpDelta1 / prevXpDelta;
-
-	// Figure out how much to fill the last pixel of the XP bar, to make it gradually appear with gained XP
-	const uint64_t onePx = (prevXpDelta / BarWidth) + 1;
-	const uint64_t lastFullPx = fullBar * prevXpDelta / BarWidth;
-
-	const uint64_t fade = (prevXpDelta1 - lastFullPx) * (SilverGradient.size() - 1) / onePx;
+	const uint64_t nextXp = GetNextExperienceThresholdForLevel(charLevel);
+	if (nextXp <= prevXp) return;
+	const uint64_t prevXpDelta = nextXp - prevXp;
+	const long double progress = static_cast<long double>(std::min(prevXpDelta1, prevXpDelta)) / prevXpDelta * BarWidth;
+	const auto fullBar = static_cast<uint64_t>(progress);
+	const auto fade = static_cast<uint64_t>((progress - fullBar) * (SilverGradient.size() - 1));
 
 	// Draw beginning of bar full brightness
 	DrawBar(out, position, static_cast<int>(fullBar), SilverGradient);
@@ -150,9 +148,9 @@ bool CheckXPBarInfo()
 	InfoColor = UiFlags::ColorWhite;
 
 	AddInfoBoxString(FormatRuntime(_("Experience: {:s}"), FormatInteger(player._pExperience)));
-	const uint32_t nextExperienceThreshold = player.getNextExperienceThreshold();
+	const uint64_t nextExperienceThreshold = player.getNextExperienceThreshold();
 	AddInfoBoxString(FormatRuntime(_("Next Level: {:s}"), FormatInteger(nextExperienceThreshold)));
-	AddInfoBoxString(FormatRuntime(_("{:s} to Level {:d}"), FormatInteger(nextExperienceThreshold - player._pExperience), charLevel + 1));
+	AddInfoBoxString(FormatRuntime(_("{:s} to Level {:d}"), FormatInteger(nextExperienceThreshold - std::min(nextExperienceThreshold, player._pExperience)), charLevel + 1));
 
 	return true;
 }

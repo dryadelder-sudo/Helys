@@ -36,7 +36,7 @@ namespace {
 
 class ExperienceData {
 	/** Specifies the experience point limit of each level. */
-	std::vector<uint32_t> levelThresholds;
+	std::vector<uint64_t> levelThresholds;
 
 public:
 	[[nodiscard]] uint8_t getMaxLevel() const
@@ -49,21 +49,21 @@ public:
 		levelThresholds.clear();
 	}
 
-	[[nodiscard]] uint32_t getThresholdForLevel(unsigned level) const
+	[[nodiscard]] uint64_t getThresholdForLevel(unsigned level) const
 	{
-		if (level > 0)
-			return levelThresholds[std::min<unsigned>(level - 1, getMaxLevel())];
+		if (level > 0 && !levelThresholds.empty())
+			return levelThresholds[std::min<size_t>(level - 1, levelThresholds.size() - 1)];
 
 		return 0;
 	}
 
-	void setThresholdForLevel(unsigned level, uint32_t experience)
+	void setThresholdForLevel(unsigned level, uint64_t experience)
 	{
 		if (level > 0) {
 			if (level > levelThresholds.size()) {
 				// To avoid ValidatePlayer() resetting players to 0 experience we need to use the maximum possible value here
 				// As long as the file has no gaps it'll get initialised properly.
-				levelThresholds.resize(level, std::numeric_limits<uint32_t>::max());
+				levelThresholds.resize(level, std::numeric_limits<uint64_t>::max());
 			}
 
 			levelThresholds[static_cast<size_t>(level - 1)] = experience;
@@ -109,7 +109,7 @@ void ReloadExperienceData()
 	ExperienceData.clear();
 	for (DataFileRecord record : dataFile) {
 		uint8_t level = 0;
-		uint32_t experience = 0;
+		uint64_t experience = 0;
 		bool skipRecord = false;
 
 		FieldIterator fieldIt = record.begin();
@@ -415,7 +415,7 @@ SfxID GetHeroSound(HeroClass clazz, HeroSpeech speech)
 	return SfxID::None;
 }
 
-uint32_t GetNextExperienceThresholdForLevel(unsigned level)
+uint64_t GetNextExperienceThresholdForLevel(unsigned level)
 {
 	return ExperienceData.getThresholdForLevel(level);
 }

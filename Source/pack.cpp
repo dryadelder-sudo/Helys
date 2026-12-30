@@ -5,6 +5,7 @@
  */
 #include "pack.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 
@@ -18,6 +19,7 @@
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
 #include "two_fronts/native_binding_plan.hpp"
+#include "two_fronts/rpg_save.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
 #include "utils/is_of.hpp"
@@ -118,7 +120,7 @@ void PackItem(ItemPack &packedItem, const Item &item, bool isHellfire)
 	} else {
 		auto idx = item.IDidx;
 		const int mapping = AllItemsList[idx].iMappingId;
-		if (two_fronts::IsFirearmMapping(mapping)) {
+		if (two_fronts::IsHelysPackedMapping(mapping)) {
 			idx = static_cast<_item_indexes>(mapping);
 		} else {
 			if (!isHellfire) idx = RemapItemIdxToDiablo(idx);
@@ -175,7 +177,7 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pBaseVit = player._pBaseVit;
 	packed.pLevel = player.getCharacterLevel();
 	packed.pStatPts = player._pStatPts;
-	packed.pExperience = Swap32LE(player._pExperience);
+	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
 	packed.pGold = Swap32LE(player._pGold);
 	packed.pHPBase = Swap32LE(player._pHPBase);
 	packed.pMaxHPBase = Swap32LE(player._pMaxHPBase);
@@ -205,6 +207,11 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pDamAcFlags = Swap32LE(static_cast<uint32_t>(player.pDamAcFlags));
 	packed.pDiabloKillLevel = Swap32LE(player.pDiabloKillLevel);
 	packed.bIsHellfire = gbIsHellfire ? 1 : 0;
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+		const auto record = two_fronts::rpg::EncodeSave({ player._pExperience, player.infiniteBottleEnergy });
+		static_assert(sizeof(packed.reserved3) == record.size());
+		std::copy(record.begin(), record.end(), packed.reserved3);
+	}
 }
 
 void PackNetItem(const Item &item, ItemNetPack &packedItem)
@@ -236,7 +243,7 @@ void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 	packed.pBaseVit = player._pBaseVit;
 	packed.pLevel = player.getCharacterLevel();
 	packed.pStatPts = player._pStatPts;
-	packed.pExperience = Swap32LE(player._pExperience);
+	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
 	packed.pHPBase = Swap32LE(player._pHPBase);
 	packed.pMaxHPBase = Swap32LE(player._pMaxHPBase);
 	packed.pManaBase = Swap32LE(player._pManaBase);
@@ -300,7 +307,7 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 
 	auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.idx));
 
-	if (two_fronts::IsFirearmMapping(idx)) {
+	if (two_fronts::IsHelysPackedMapping(idx)) {
 		const auto it = ItemMappingIdsToIndices.find(idx);
 		if (it == ItemMappingIdsToIndices.end() || gbIsSpawn || gbIsMultiplayer || gbVanilla) {
 			item.clear();
@@ -394,6 +401,17 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 	player._pStatPts = packed.pStatPts;
 
 	player._pExperience = Swap32LE(packed.pExperience);
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+		two_fronts::rpg::SaveRecord record {};
+		std::copy_n(packed.reserved3, record.size(), record.begin());
+		two_fronts::rpg::SaveValues values {};
+		if (two_fronts::rpg::DecodeSave(record, values)) {
+			player._pExperience = values.xp;
+			player.infiniteBottleEnergy = values.bottle;
+		} else if (two_fronts::rpg::HasSaveSignature(record)) {
+			app_fatal(_("Unsupported Helys RPG save record"));
+		}
+	}
 	player._pGold = Swap32LE(packed.pGold);
 	if ((int)(player._pHPBase & 0xFFFFFFC0) < 64)
 		player._pHPBase = 64;
@@ -453,7 +471,7 @@ bool UnPackNetItem(const Player &player, const ItemNetPack &packedItem, Item &it
 	const auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.def.wIndx));
 	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()))
 		return true;
-	if (two_fronts::IsFirearmMapping(AllItemsList[idx].iMappingId))
+	if (two_fronts::IsHelysPackedMapping(AllItemsList[idx].iMappingId))
 		return false; // Helys base firearms are single-player only.
 	if (idx == IDI_EAR) {
 		RecreateEar(item, Swap16LE(packedItem.ear.wCI), Swap32LE(packedItem.ear.dwSeed), packedItem.ear.bCursval, packedItem.ear.heroname);

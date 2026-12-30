@@ -465,6 +465,7 @@ std::expected<item_misc_id, std::string> ParseItemMiscId(std::string_view value)
 	if (value == "AURIC") return IMISC_AURIC;
 	if (value == "NOTE") return IMISC_NOTE;
 	if (value == "ARENAPOT") return IMISC_ARENAPOT;
+	if (value == "INFINITE_BOTTLE") return IMISC_INFINITE_BOTTLE;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -636,6 +637,9 @@ void LoadItemDat()
 		const std::string_view firearmFilename = "txtdata\\items\\helys_firearms.tsv";
 		DataFile firearmData = DataFile::loadOrDie(firearmFilename);
 		LoadItemDatFromFile(firearmData, firearmFilename, two_fronts::OriginalItemMappingBase);
+		const std::string_view bottleFilename = "txtdata\\items\\helys_bottle.tsv";
+		DataFile bottleData = DataFile::loadOrDie(bottleFilename);
+		LoadItemDatFromFile(bottleData, bottleFilename, two_fronts::InfiniteBottleMapping);
 	}
 
 	lua::ItemDataLoaded();

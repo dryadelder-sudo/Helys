@@ -493,6 +493,7 @@ enum item_misc_id : int8_t {
 	IMISC_AURIC,
 	IMISC_NOTE,
 	IMISC_ARENAPOT,
+	IMISC_INFINITE_BOTTLE,
 	IMISC_INVALID = -1,
 };
 

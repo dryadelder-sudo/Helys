@@ -32,6 +32,7 @@
 #include "two_fronts/class_registry.hpp"
 #include "two_fronts/mk1_motion.hpp"
 #include "two_fronts/native_firearms.hpp"
+#include "two_fronts/rpg_rules.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -258,7 +259,18 @@ struct Player {
 	int _pIFMaxDam;
 	int _pILMinDam;
 	int _pILMaxDam;
-	uint32_t _pExperience;
+	two_fronts::rpg::Experience _pExperience;
+	two_fronts::rpg::Stat infiniteBottleEnergy = 0;
+	bool HasInfiniteBottle() const;
+	bool DepositInfiniteBottle(two_fronts::rpg::Stat energy);
+	void UseInfiniteBottle();
+	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags);
+	void HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental);
+	void TickHelysRegen();
+	two_fronts::rpg::RegenCarry helysRegenCarry {};
+	unsigned helysCombatTicks = 0;
+	int RollPartialLife() const;
+	int RollPartialMana() const;
 	PLR_MODE _pmode;
 	int8_t walkpath[MaxPathLengthPlayer];
 	bool plractive;
@@ -359,9 +371,9 @@ public:
 	bool _pLvlChanging;
 
 	int8_t _pArmorClass;
-	int8_t _pMagResist;
-	int8_t _pFireResist;
-	int8_t _pLghtResist;
+	two_fronts::rpg::Stat _pMagResist;
+	two_fronts::rpg::Stat _pFireResist;
+	two_fronts::rpg::Stat _pLghtResist;
 	bool _pInfraFlag;
 	/** Player's direction when ending movement. Also used for casting direction of SpellID::FireWall. */
 	Direction tempDirection;
@@ -851,14 +863,14 @@ public:
 	}
 
 private:
-	void _addExperience(uint32_t experience, int levelDelta);
+	void _addExperience(uint64_t experience, int levelDelta);
 
 public:
 	/**
 	 * @brief Adds experience to the local player based on the current game mode
 	 * @param experience base value to add, this will be adjusted to prevent power leveling in multiplayer games
 	 */
-	void addExperience(uint32_t experience)
+	void addExperience(uint64_t experience)
 	{
 		_addExperience(experience, 0);
 	}
@@ -869,12 +881,12 @@ public:
 	 * @param experience base value to add, will be scaled up/down by the difference between player and monster level
 	 * @param monsterLevel level of the monster that has rewarded this experience
 	 */
-	void addExperience(uint32_t experience, int monsterLevel)
+	void addExperience(uint64_t experience, int monsterLevel)
 	{
 		_addExperience(experience, monsterLevel - getCharacterLevel());
 	}
 
-	[[nodiscard]] uint32_t getNextExperienceThreshold() const;
+	[[nodiscard]] uint64_t getNextExperienceThreshold() const;
 
 	/** @brief Checks if the player is on the same level as the local player (MyPlayer). */
 	bool isOnActiveLevel() const

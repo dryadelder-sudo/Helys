@@ -1198,16 +1198,18 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 		blkper = GenerateRnd(100);
 	}
 	int blk = player.GetBlockChance() - (monster.level(sgGameInitInfo.nDifficulty) * 2);
+	const int rawBlock = blk;
 	blk = std::clamp(blk, 0, 100);
 	if (hper >= hit)
 		return;
 	if (blkper < blk) {
 		const Direction dir = GetDirection(player.position.tile, monster.position.tile);
 		StartPlrBlock(player, dir);
-		if (&player == MyPlayer && player.wReflections > 0) {
+		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && rawBlock > 100))) {
 			int dam = GenerateRnd(((maxDam - minDam) << 6) + 1) + (minDam << 6);
 			dam = std::max(dam + (player._pIGetHit << 6), 64);
-			CheckReflect(monster, player, dam);
+			player.HelysBlockRecovery(dam, rawBlock, false);
+			if (player.wReflections > 0) CheckReflect(monster, player, dam);
 		}
 		return;
 	}

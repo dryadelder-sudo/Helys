@@ -1,5 +1,9 @@
 # Pokračuj — Helys
 
+## Nejnovější checkpoint — R1 (64bit + Infinite Bottle před headless)
+
+[docs/RPG_NATIVE_CHECKPOINT.md](docs/RPG_NATIVE_CHECKPOINT.md) — nativní R1 WIP, skutečné změny ve zdroji, portable tests PASS, plná nativní konfigurace BLOCKED na chybějících závislostech. XP, raw resistance a reserve jsou 64bitové; ostatní staty/level/úplné save a účinky dosud ne. Pokračuj přesně podle kroku 1–3 v checkpointu; **P0 headless nespouštěj, dokud nejsou obě funkce kompletní**. MPQ už poskytl maintainer v owner-only Drive (podrobnosti v checkpointu); nevyžaduj opětovné nahrání.
+
 ## Nejdřív načíst
 
 - [AGENTS.md](AGENTS.md) — závazný workflow, licence, podpis, checkpointy.

@@ -15,7 +15,7 @@ inline constexpr int OriginalItemMappingBase=20000;
 inline constexpr int OriginalUniqueMappingBase=21000;
 inline constexpr int OriginalHelysItems=24;
 inline constexpr int OriginalHelysUniques=42;
-// Reserved after the 24 recovered original base mappings; not registered yet.
+// Independent stable mapping after the 24 recovered original base mappings.
 inline constexpr int InfiniteBottleMapping=OriginalItemMappingBase+OriginalHelysItems;
 inline constexpr int NativeBucklerMapping=2; // IDI_WARRSHLD, native table
 inline constexpr int MarinePistolMapping=OriginalItemMappingBase+static_cast<int>(MarineStartingInventory[0]);
@@ -45,6 +45,10 @@ constexpr bool MarineBaseStarterBindingsPresent(Lookup lookup)
 constexpr bool IsFirearmMapping(int mapping)
 {
     return mapping >= OriginalItemMappingBase && mapping < OriginalItemMappingBase + static_cast<int>(WeaponCount);
+}
+constexpr bool IsHelysPackedMapping(int mapping)
+{
+    return IsFirearmMapping(mapping) || mapping == InfiniteBottleMapping;
 }
 inline constexpr int FirearmCursorBase = 229;
 constexpr int FirearmArtIndex(int cursor)

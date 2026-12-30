@@ -420,6 +420,7 @@ set(devilutionx_assets
   txtdata/items/item_suffixes.tsv
   txtdata/items/itemdat.tsv
   txtdata/items/helys_firearms.tsv
+  txtdata/items/helys_bottle.tsv
   txtdata/items/unique_itemdat.tsv
   txtdata/missiles/misdat.tsv
   txtdata/missiles/missile_sprites.tsv

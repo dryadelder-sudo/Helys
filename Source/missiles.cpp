@@ -321,8 +321,12 @@ bool MonsterMHit(const Player &player, Monster &monster, int mindam, int maxdam,
 	if (resist)
 		dam >>= 2;
 
-	if (&player == MyPlayer)
+	if (&player == MyPlayer) {
+		const auto before = monster.hitPoints;
 		ApplyMonsterDamage(damageType, monster, dam);
+		if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && missileData.isArrow() && damageType == DamageType::Physical)
+			MyPlayer->HelysLeech(before, monster.hitPoints, player._pIFlags);
+	}
 
 	if (monster.hasNoLife()) {
 		M_StartKill(monster, player);
@@ -368,7 +372,7 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 		return false;
 	}
 
-	int8_t resper;
+	two_fronts::rpg::Stat resper;
 	switch (damageType) {
 	case DamageType::Fire:
 		resper = target._pFireResist;
@@ -427,7 +431,7 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 	if (!missileData.isArrow())
 		dam /= 2;
 	if (resper > 0) {
-		dam -= (dam * resper) / 100;
+		dam = static_cast<int>(two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance));
 		if (&player == MyPlayer)
 			NetSendCmdDamage(true, target, dam, damageType);
 		target.Say(HeroSpeech::ArghClang);
@@ -1117,9 +1121,10 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 	int blkper = player.GetBlockChance(false);
 	if (monster != nullptr)
 		blkper -= (monster->level(sgGameInitInfo.nDifficulty) - player.getCharacterLevel()) * 2;
+	const int rawBlock = blkper;
 	blkper = std::clamp(blkper, 0, 100);
 
-	int8_t resper;
+	two_fronts::rpg::Stat resper;
 	switch (damageType) {
 	case DamageType::Fire:
 		resper = player._pFireResist;
@@ -1162,22 +1167,41 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 		dam = std::max(dam, 64);
 	}
 
-	if ((resper <= 0 || gbIsHellfire) && blk < blkper) {
+	if ((resper <= 0 || gbIsHellfire || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn)) && blk < blkper) {
 		Direction dir = player._pdir;
 		if (monster != nullptr) {
 			dir = GetDirection(player.position.tile, monster->position.tile);
 		}
 		*blocked = true;
+		if (&player == MyPlayer) player.HelysBlockRecovery(dam, rawBlock, damageType != DamageType::Physical);
 		StartPlrBlock(player, dir);
 		return true;
 	}
+
+    if (&player == MyPlayer && !gbIsMultiplayer && !gbVanilla && !gbIsSpawn && two_fronts::rpg::ElementImmune(resper)) {
+        const auto &left = player.InvBody[INVLOC_HAND_LEFT];
+        const auto &right = player.InvBody[INVLOC_HAND_RIGHT];
+        const bool shield = (left._itype == ItemType::Shield && player.CanUseItem(left)) || (right._itype == ItemType::Shield && player.CanUseItem(right));
+        if (monster != nullptr && !monster->hasNoLife() && !monster->isImmune(mtype, damageType)) {
+            auto reflected = two_fronts::rpg::Reflection(dam, resper, 0, shield);
+            if (monster->isResistant(mtype, damageType)) reflected /= 4;
+            const int actual = static_cast<int>(std::min<two_fronts::rpg::Stat>(reflected, std::max(0, monster->hitPoints)));
+            if (actual > 0) {
+                ApplyMonsterDamage(damageType, *monster, actual);
+                if (monster->hasNoLife()) M_StartKill(*monster, player);
+                else M_StartHit(*monster, player, actual);
+            }
+        }
+        player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
+        return true;
+    }
 
 	if (monster != nullptr) {
 		MonsterReducePlayerAttribute(*monster, player);
 	}
 
 	if (resper > 0) {
-		dam -= dam * resper / 100;
+        dam = static_cast<int>(two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance));
 		if (&player == MyPlayer) {
 			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
 		}
