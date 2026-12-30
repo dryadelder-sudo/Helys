@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 
 #include "engine/assets.hpp"
@@ -41,10 +43,7 @@ inline const uint8_t *HorizonTranslation()
             const int b = static_cast<uint8_t>(palette->data[i * 3 + 2]);
             int best = std::numeric_limits<int>::max();
             for (unsigned j = 1; j < previous.size(); ++j) {
-                const int dr = r - previous[j].r;
-                const int dg = g - previous[j].g;
-                const int db = b - previous[j].b;
-                const int distance = dr * dr * 3 + dg * dg * 6 + db * db;
+                const int distance = HorizonColorDistance(r, g, b, previous[j].r, previous[j].g, previous[j].b);
                 if (distance < best) {
                     best = distance;
                     translation[i] = static_cast<uint8_t>(j);
@@ -54,6 +53,44 @@ inline const uint8_t *HorizonTranslation()
         ready = true;
     }
     return translation.data();
+}
+
+// Decode through the native CLX renderer, preserving its transparent runs.
+// All translated visible pixels are nonzero. Resample only the isolated field,
+// never the scene or the actor; clip to the actual viewport before writing.
+inline void DrawScaledHorizon(const Surface &out, ClxSprite sprite, const uint8_t *translation, int centerX, int bottomY, int height)
+{
+    if (height <= 0 || sprite.width() == 0 || sprite.height() == 0)
+        return;
+
+    static OwnedSurface scratch(96, 144);
+    if (sprite.width() > scratch.w() || sprite.height() > scratch.h())
+        return;
+    const Surface src = scratch.subregion(0, 0, sprite.width(), sprite.height());
+    for (int y = 0; y < src.h(); ++y)
+        std::memset(src.at(0, y), 0, static_cast<size_t>(src.w()));
+    ClxDrawTRN(src, { 0, src.h() - 1 }, sprite, translation);
+
+    const int width = std::max(1, (src.w() * height + src.h() / 2) / src.h());
+    const int left = centerX - width / 2;
+    const int top = bottomY - height + 1;
+    const int endX = std::min(out.w(), left + width);
+    const int endY = std::min(out.h(), top + height);
+    for (int y = std::max(0, top); y < endY; ++y) {
+        const int sy = (y - top) * src.h() / height;
+        for (int x = std::max(0, left); x < endX; ++x) {
+            const int sx = (x - left) * src.w() / width;
+            const uint8_t pixel = *src.at(sx, sy);
+            if (pixel != 0)
+                *out.at(x, y) = pixel;
+        }
+    }
+}
+
+inline bool HorizonOppositeHand(const Player &player)
+{
+    const Item &left = player.InvBody[INVLOC_HAND_LEFT];
+    return !left.isEmpty() && left._iStatFlag && player.HelysEquipItem(left).kind == EquipKind::Horizon && player.CanUseItem(left);
 }
 
 inline void DrawHorizonActor(const Surface &out, const Player &player, Point feet, bool behindActor)
@@ -66,12 +103,10 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, Point fee
         return;
     const auto state = CurrentHorizonVisualState(player);
     const auto sprite = (*art)[HorizonDirectionalFrame(state, static_cast<unsigned>(player._pdir))];
-    const Item &left = player.InvBody[INVLOC_HAND_LEFT];
-    const bool oppositeHand = !left.isEmpty() && left._iStatFlag && player.HelysEquipItem(left).kind == EquipKind::Horizon;
-    const auto anchor = HorizonActorAnchor(state, static_cast<unsigned>(player._pdir), oppositeHand);
+    const auto anchor = HorizonActorAnchor(state, static_cast<unsigned>(player._pdir), HorizonOppositeHand(player));
     if (anchor.behind != behindActor)
         return;
-    ClxDrawTRN(out, { feet.x + anchor.x - sprite.width() / 2, feet.y + anchor.y }, sprite, translation);
+    DrawScaledHorizon(out, sprite, translation, feet.x + anchor.x, feet.y + anchor.y, HorizonActorRenderHeight(state, sprite.height()));
 }
 
 inline void DrawHorizonFirstPerson(const Surface &out, const Player &player)
@@ -84,10 +119,10 @@ inline void DrawHorizonFirstPerson(const Surface &out, const Player &player)
         return;
     const auto state = CurrentHorizonVisualState(player);
     const auto sprite = (*art)[HorizonFieldFrame(state)];
-    // Camera-local equipment, lowered when idle; expanded original sprite
-    // rises into the view during native block. Translucent to retain visibility.
-    const int x = state == HorizonVisualState::Block ? out.w() / 2 : out.w() * 3 / 4;
-    ClxDrawBlendedTRN(out, { x - sprite.width() / 2, out.h() - 1 }, sprite, translation);
+    // The indexed CLX already contains a translucent stippled interior;
+    // a second 50% blend washed out its energy and made it hard to see.
+    const auto view = HorizonViewAnchor(state, out.w(), out.h(), HorizonOppositeHand(player));
+    DrawScaledHorizon(out, sprite, translation, view.centerX, view.bottomY, view.height);
 }
 
 } // namespace devilution::two_fronts

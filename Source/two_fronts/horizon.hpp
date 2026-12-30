@@ -70,6 +70,43 @@ constexpr HorizonActorPlacement HorizonActorAnchor(HorizonVisualState state, uns
     return { ArmX[side], ArmY[side], side >= 5 };
 }
 
+// Native actor art is roughly a person tall at 80 pixels. Do not draw the
+// 144-pixel source field 1:1; its artwork is independent of world scale.
+constexpr int HorizonActorRenderHeight(HorizonVisualState state, int sourceHeight)
+{
+    return state == HorizonVisualState::Block ? (sourceHeight * 5 + 4) / 8 : sourceHeight;
+}
+
+struct HorizonViewPlacement {
+    int centerX, bottomY, height;
+};
+
+// Camera-local shield: normally carried in the left hand (right inventory slot).
+// In an alternate legal slot mirror the entire placement. Blocking brings it
+// inward and upward while staying on the same side of the player's view.
+constexpr HorizonViewPlacement HorizonViewAnchor(HorizonVisualState state, int viewportWidth, int viewportHeight, bool oppositeHand = false)
+{
+    const bool blocking = state == HorizonVisualState::Block;
+    const int center = viewportWidth * (blocking ? 43 : 20) / 100;
+    return {
+        oppositeHand ? viewportWidth - center : center,
+        viewportHeight + viewportHeight * (blocking ? 5 : 10) / 100,
+        viewportHeight * (blocking ? 78 : 43) / 100,
+    };
+}
+
+// Keep cyan energy chromatic when reducing the source's RGB palette to the
+// native indexed framebuffer. A neutral white is not a suitable cyan glow.
+constexpr int HorizonColorDistance(int r, int g, int b, int pr, int pg, int pb)
+{
+    const int dr = r - pr, dg = g - pg, db = b - pb;
+    const int cyan = (g < b ? g : b) - r;
+    const int candidateCyan = (pg < pb ? pg : pb) - pr;
+    const int chromaGap = cyan - candidateCyan;
+    return dr * dr * 3 + dg * dg * 6 + db * db
+        + (cyan >= 16 ? (candidateCyan < 8 ? 32000 : 0) + chromaGap * chromaGap * 2 : 0);
+}
+
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked
 // damage once per accepted hit, all quantities in the same fixed-point units.
 // This function does not decide eligibility, damage ordering or hit acceptance.

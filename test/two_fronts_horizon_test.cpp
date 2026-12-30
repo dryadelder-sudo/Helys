@@ -23,6 +23,15 @@ int main()
     static_assert(HorizonActorAnchor(HorizonVisualState::Block, 4).behind);
     static_assert(!HorizonActorAnchor(HorizonVisualState::Block, 0).behind);
     static_assert(HorizonActorAnchor(HorizonVisualState::Block, 0).y > HorizonActorAnchor(HorizonVisualState::Standby, 0).y);
+    static_assert(HorizonActorRenderHeight(HorizonVisualState::Standby, 42) == 42);
+    static_assert(HorizonActorRenderHeight(HorizonVisualState::Block, 144) == 90);
+    constexpr auto fpIdle = HorizonViewAnchor(HorizonVisualState::Standby, 640, 352);
+    constexpr auto fpBlock = HorizonViewAnchor(HorizonVisualState::Block, 640, 352);
+    constexpr auto fpOther = HorizonViewAnchor(HorizonVisualState::Standby, 640, 352, true);
+    static_assert(fpIdle.centerX < 320 && fpOther.centerX > 320 && fpIdle.centerX + fpOther.centerX == 640);
+    static_assert(fpBlock.centerX > fpIdle.centerX && fpBlock.centerX < 320);
+    static_assert(fpBlock.height > fpIdle.height && fpBlock.bottomY - fpBlock.height < fpIdle.bottomY - fpIdle.height);
+    static_assert(HorizonColorDistance(30, 200, 210, 60, 110, 125) < HorizonColorDistance(30, 200, 210, 160, 160, 160));
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, 100, 100) == 25);
     static_assert(HorizonManaCredit(HorizonVariant::Event, 100, 100) == 100);
     static_assert(HorizonManaCredit(HorizonVariant::Guardian, INT_MAX, 5) == 5);
