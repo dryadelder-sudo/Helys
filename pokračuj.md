@@ -1,5 +1,9 @@
 # Pokračuj — Helys
 
+## Aktuální pokračování — R1 před headless (2026-12-30)
+
+**Maintainer: nejdřív dokončit nativní 64bit RPG a Infinite Bottle, pak teprve P0 headless.** Rozpracovaný skutečný nativní zdroj je v [wip/rpg64-infinite-bottle](https://github.com/dryadelder-sudo/Helys/tree/wip/rpg64-infinite-bottle), immutable commit `17638cea33e1b0fc760e5d840e25043bb70a7531`. [Přesný checkpoint a zbývající kroky](https://github.com/dryadelder-sudo/Helys/blob/17638cea33e1b0fc760e5d840e25043bb70a7531/docs/RPG_NATIVE_CHECKPOINT.md). Portable rules/save PASS; plná nativní kompilace blokována chybějícími závislostmi, proto zatím neintegruj WIP do main bez ověření. XP, raw resistance a reserve widened; úplné HP/mana/stats/damage/level, wide save a zbývající native effects nedokončeny. Pokračuj na této větvi, neopakuj přípravu. Žádné headless, APK/EXE ani Vulkan; uživatel poskytl MPQ v owner-only Drive (položka mpqs.zip, nepřidávat do GitHubu).
+
 ## Nejdřív načíst
 
 - [AGENTS.md](AGENTS.md) — závazný workflow, licence, podpis, checkpointy.

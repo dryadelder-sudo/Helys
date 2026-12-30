@@ -114,3 +114,8 @@ Maintainer explicitly requested the base Marine become playable now, without wai
 
 ## Permanent implementation workflow — 2026-12-30
 Maintainer approved analyze-once, prepare/test, immediately integrate in the same authorized implementation pass, then verify the actual changed game via CPU headless where possible, fix and regress. Canonical rule in AGENTS.md; DEVELOPMENT, HEADLESS and continuation cross-link it. Unchanged evidence must be reused, not repeated; unrelated future features and release gates must not block base development playability. Current implementation pin M4b `e6f9b3fc10bcc7d5c675b2cfdfa5e98eae6bd183`; this is documentation only, no runtime, build or checkpoint changes.
+
+
+## R1 checkpoint — 2026-12-30 (source WIP, no release)
+
+Maintainer required full native 64-bit RPG and Infinite Bottle before CPU headless. Candidate source commit `17638cea33e1b0fc760e5d840e25043bb70a7531` on branch `wip/rpg64-infinite-bottle`; [exact evidence and continuation](https://github.com/dryadelder-sudo/Helys/blob/17638cea33e1b0fc760e5d840e25043bb70a7531/docs/RPG_NATIVE_CHECKPOINT.md). Native source partial integration, portable RPG and save/XP tests PASS; CMake configuration blocked and native compile not verified. Do not mark complete or run headless. Main playable baseline unchanged, no release or Drive backup replacement.
