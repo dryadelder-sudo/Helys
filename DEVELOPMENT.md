@@ -17,3 +17,5 @@ Base gameplay development activation is separate from release acceptance. Do not
 ## R7 native RPG persistence
 
 HRP v4 adds a 20-byte defense record (v1–3 remain readable). The native QA workflow now includes a CPU-only packed player/Bottle test, not a headless game/render test. See latest PROJECT_STATE.md for result and next step.
+
+- R14 controls: shared simulation clock per hand; cold triggers auto-spin 500 ms, manual pre-spin optional, no mana until emission. See docs/CONTROLS.md and PROJECT_STATE.md for source and QA limits.

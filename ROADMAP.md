@@ -26,3 +26,5 @@
 
 
 - Approved controls follow [docs/CONTROLS.md](docs/CONTROLS.md); next feature implementation after current RPG native QA, verify real UI/camera/input across supported views.
+
+- R14 control implementation is in WIP `4c112198f743055b9d22ceaf17895e600ae3e2ab`; next native CPU QA then headless capture/runtime verification of actual platform UI. R13 CPU QA #12 passed. 3D ISO remains planned.
