@@ -110,7 +110,7 @@ StyledText GetResistInfo(two_fronts::rpg::Stat resist)
 		style = UiFlags::ColorWhitegold;
 
 	if (two_fronts::rpg::ElementImmune(resist))
-		return { UiFlags::ColorWhitegold, two_fronts::rpg::Compact(resist) + "% " + _("IMM") };
+		return { UiFlags::ColorWhitegold, two_fronts::rpg::Compact(resist) + "% " + std::string(_("IMM")) };
 	return { style, two_fronts::rpg::Compact(resist) + "%" };
 }
 
