@@ -269,6 +269,16 @@ struct LevelConversionData {
 	MonsterConversionData monsterConversionData[MaxMonsters];
 };
 
+constexpr bool IsWideItemMarker(uint32_t marker)
+{
+    return marker == two_fronts::rpg::ItemResourceMarker;
+}
+
+bool UseWideItemRecords()
+{
+    return !gbIsMultiplayer && !gbVanilla && !gbIsSpawn;
+}
+
 [[nodiscard]] bool LoadItemData(LoadHelper &file, Item &item)
 {
 	item._iSeed = file.NextLE<uint32_t>();
@@ -278,7 +288,11 @@ struct LevelConversionData {
 	item.position.x = file.NextLE<int32_t>();
 	item.position.y = file.NextLE<int32_t>();
 	item._iAnimFlag = file.NextBool32();
-	file.Skip(4); // Skip pointer _iAnimData
+	item.helysLifeSteal = 0;
+	item.helysManaSteal = 0;
+	item.helysHpRegen = 0;
+	item.helysManaRegen = 0;
+	const bool wide = IsWideItemMarker(file.NextLE<uint32_t>()); // formerly pointer _iAnimData
 	item.AnimInfo = {};
 	item.AnimInfo.numberOfFrames = file.NextLENarrow<int32_t, int8_t>();
 	item.AnimInfo.currentFrame = file.NextLENarrow<int32_t, int8_t>(-1);
@@ -329,14 +343,15 @@ struct LevelConversionData {
 	file.Skip(2); // Alignment
 
 	const auto uniqueMappingId = file.NextLE<int32_t>();
+	bool validMapping = true;
 	if (item._iMagical == ITEM_QUALITY_UNIQUE) {
 		const auto findIt = UniqueItemMappingIdsToIndices.find(uniqueMappingId);
 		if (findIt == UniqueItemMappingIdsToIndices.end()) {
-			return false;
+			validMapping = false;
+			item._iUid = 0;
+		} else {
+			item._iUid = findIt->second;
 		}
-
-		const int uniqueIndex = findIt->second;
-		item._iUid = uniqueIndex;
 	} else {
 		item._iUid = 0;
 	}
@@ -368,16 +383,33 @@ struct LevelConversionData {
 	}
 	const auto findIt = ItemMappingIdsToIndices.find(itemMappingId);
 	if (findIt == ItemMappingIdsToIndices.end()) {
-		return false;
+		validMapping = false;
+	} else {
+		item.IDidx = static_cast<_item_indexes>(findIt->second);
 	}
-	const auto itemIndex = static_cast<_item_indexes>(findIt->second);
-	item.IDidx = itemIndex;
 
 	item.dwBuff = file.NextLE<uint32_t>();
 	if (gbIsHellfireSaveGame)
 		item._iDamAcFlags = static_cast<ItemSpecialEffectHf>(file.NextLE<uint32_t>());
 	else
 		item._iDamAcFlags = ItemSpecialEffectHf::None;
+    if (wide) {
+        two_fronts::rpg::ItemResourceRecord record {};
+        two_fronts::rpg::ItemResourceValues values {};
+        if (!file.IsValid(record.size())) return false;
+        file.NextBytes(record.data(), record.size());
+        if (!UseWideItemRecords() || !two_fronts::rpg::DecodeItemResources(record, values)) return false;
+        item._iPLFR = values[0];
+        item._iPLLR = values[1];
+        item._iPLMR = values[2];
+        item._iPLMana = values[3];
+        item._iPLHP = values[4];
+        item.helysLifeSteal = values[5];
+        item.helysManaSteal = values[6];
+        item.helysHpRegen = values[7];
+        item.helysManaRegen = values[8];
+    }
+    if (!validMapping) return false;
 	UpdateHellfireFlag(item, item._iIName);
 
 	return true;
@@ -1202,7 +1234,7 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item.position.x);
 	file.WriteLE<int32_t>(item.position.y);
 	file.WriteLE<uint32_t>(item._iAnimFlag ? 1 : 0);
-	file.Skip(4); // Skip pointer _iAnimData
+	file.WriteLE<uint32_t>(UseWideItemRecords() ? two_fronts::rpg::ItemResourceMarker : 0); // formerly pointer _iAnimData
 	file.WriteLE<int32_t>(item.AnimInfo.numberOfFrames);
 	file.WriteLE<int32_t>(item.AnimInfo.currentFrame + 1);
 	// write _iAnimWidth for vanilla compatibility
@@ -1240,18 +1272,18 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item._iPLMag);
 	file.WriteLE<int32_t>(item._iPLDex);
 	file.WriteLE<int32_t>(item._iPLVit);
-	file.WriteLE<int32_t>(item._iPLFR);
-	file.WriteLE<int32_t>(item._iPLLR);
-	file.WriteLE<int32_t>(item._iPLMR);
-	file.WriteLE<int32_t>(item._iPLMana);
-	file.WriteLE<int32_t>(item._iPLHP);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLFR));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLLR));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLMR));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLMana));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLHP));
 	file.WriteLE<int32_t>(item._iPLDamMod);
 	file.WriteLE<int32_t>(item._iPLGetHit);
 	file.WriteLE<int32_t>(item._iPLLight);
 	file.WriteLE<int8_t>(item._iSplLvlAdd);
 	file.WriteLE<int8_t>(item._iRequest ? 1 : 0);
 	file.Skip(2); // Alignment
-	file.WriteLE<int32_t>(UniqueItems[item._iUid].mappingId);
+	file.WriteLE<int32_t>(static_cast<size_t>(item._iUid) < UniqueItems.size() ? UniqueItems[item._iUid].mappingId : 0);
 	file.WriteLE<int32_t>(item._iFMinDam);
 	file.WriteLE<int32_t>(item._iFMaxDam);
 	file.WriteLE<int32_t>(item._iLMinDam);
@@ -1273,6 +1305,10 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<uint32_t>(item.dwBuff);
 	if (gbIsHellfire)
 		file.WriteLE<uint32_t>(static_cast<uint32_t>(item._iDamAcFlags));
+    if (UseWideItemRecords()) {
+        const auto record = two_fronts::rpg::EncodeItemResources({ item._iPLFR, item._iPLLR, item._iPLMR, item._iPLMana, item._iPLHP, item.helysLifeSteal, item.helysManaSteal, item.helysHpRegen, item.helysManaRegen });
+        file.WriteBytes(record.data(), record.size());
+    }
 }
 
 void SavePlayer(SaveHelper &file, const Player &player)
@@ -1970,7 +2006,7 @@ void SaveLevel(SaveWriter &saveWriter, LevelConversionData *levelConversionData)
 
 	char szName[MaxMpqPathSize];
 	GetTempLevelNames(szName);
-	SaveHelper file(saveWriter, szName, 256 * 1024);
+	SaveHelper file(saveWriter, szName, 256 * 1024 + (UseWideItemRecords() ? 128 * 1024 : 0));
 
 	if (leveltype != DTYPE_TOWN) {
 		for (int j = 0; j < MAXDUNY; j++) {
@@ -2142,9 +2178,9 @@ std::expected<void, std::string> LoadLevel(LevelConversionData *levelConversionD
 const int DiabloItemSaveSize = 368;
 const int HellfireItemSaveSize = 372;
 
-bool IsStashSizeValid(size_t stashSize, uint32_t pages, uint32_t itemCount)
+bool IsStashSizeValid(size_t stashSize, uint32_t pages, uint32_t itemCount, bool wide)
 {
-	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize);
+	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (wide ? two_fronts::rpg::ItemResourceRecord{}.size() : 0);
 
 	const size_t expectedSize = sizeof(uint8_t)
 	    + sizeof(uint32_t)
@@ -2220,8 +2256,8 @@ void RemoveInvalidItem(Item &item)
 		isInvalid = isInvalid || (item._itype == ItemType::Staff && GetSpellStaffLevel(item._iSpell) == -1);
 		isInvalid = isInvalid || (item._iMiscId == IMISC_BOOK && GetSpellBookLevel(item._iSpell) == -1);
 		isInvalid = isInvalid || item._iDamAcFlags != ItemSpecialEffectHf::None;
-		isInvalid = isInvalid || item._iPrePower > IPL_LASTDIABLO;
-		isInvalid = isInvalid || item._iSufPower > IPL_LASTDIABLO;
+		isInvalid = isInvalid || (item._iPrePower > IPL_LASTDIABLO && !(UseWideItemRecords() && item._iPrePower >= IPL_HELYS_HP_REGEN && item._iPrePower <= IPL_HELYS_MANA_STEAL));
+		isInvalid = isInvalid || (item._iSufPower > IPL_LASTDIABLO && !(UseWideItemRecords() && item._iSufPower >= IPL_HELYS_HP_REGEN && item._iSufPower <= IPL_HELYS_MANA_STEAL));
 	}
 
 	if (isInvalid) {
@@ -2440,7 +2476,7 @@ void LoadHeroItems(Player &player)
 	gbIsHellfireSaveGame = gbIsHellfire;
 }
 
-constexpr uint8_t StashVersion = 0;
+constexpr uint8_t StashVersion = 1;
 
 void LoadStash()
 {
@@ -2457,7 +2493,7 @@ void LoadStash()
 		return;
 
 	auto version = file.NextLE<uint8_t>();
-	if (version > StashVersion) {
+	if (version > StashVersion || (version == 1 && !UseWideItemRecords())) {
 		EventPlrMsg(_("Stash version invalid. If you attempt to access your stash, data will be overwritten!!"), UiFlags::ColorRed);
 		return;
 	}
@@ -2475,7 +2511,7 @@ void LoadStash()
 	}
 
 	auto itemCount = file.NextLE<uint32_t>();
-	if (!IsStashSizeValid(file.Size(), pages, itemCount)) {
+	if (!IsStashSizeValid(file.Size(), pages, itemCount, version == 1)) {
 		Stash = {};
 		EventPlrMsg(_("Stash size invalid. If you attempt to access your stash, data will be overwritten!!"), UiFlags::ColorRed);
 		return;
@@ -2724,7 +2760,7 @@ std::expected<void, std::string> LoadGame(bool firstflag)
 void SaveHeroItems(SaveWriter &saveWriter, Player &player)
 {
 	const size_t itemCount = static_cast<size_t>(NUM_INVLOC) + InventoryGridCells + MaxBeltItems;
-	SaveHelper file(saveWriter, "heroitems", (itemCount * (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize)) + sizeof(uint8_t));
+	SaveHelper file(saveWriter, "heroitems", (itemCount * ((gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() : 0))) + sizeof(uint8_t));
 
 	file.WriteLE<uint8_t>(gbIsHellfire ? 1 : 0);
 
@@ -2744,7 +2780,7 @@ void SaveStash(SaveWriter &stashWriter)
 	else
 		filename = "mpstashitems";
 
-	const int itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize);
+	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() : 0);
 
 	SaveHelper file(
 	    stashWriter,
@@ -2757,7 +2793,7 @@ void SaveStash(SaveWriter &stashWriter)
 	        + (itemSize * Stash.stashList.size())
 	        + sizeof(uint32_t));
 
-	file.WriteLE<uint8_t>(StashVersion);
+	file.WriteLE<uint8_t>(UseWideItemRecords() ? StashVersion : 0);
 
 	file.WriteLE<uint32_t>(Stash.gold);
 
@@ -2795,7 +2831,7 @@ void SaveStash(SaveWriter &stashWriter)
 
 void SaveGameData(SaveWriter &saveWriter)
 {
-	SaveHelper file(saveWriter, "game", 320 * 1024);
+	SaveHelper file(saveWriter, "game", 320 * 1024 + (UseWideItemRecords() ? 128 * 1024 : 0));
 
 	if (gbIsSpawn && !gbIsHellfire)
 		file.WriteLE<uint32_t>(LoadLE32("SHAR"));

@@ -280,7 +280,7 @@ struct Player {
 	bool HasInfiniteBottle() const;
 	bool DepositInfiniteBottle(two_fronts::rpg::Stat energy);
 	void UseInfiniteBottle();
-	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags);
+	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand = nullptr);
 	void HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental);
 	void TickHelysRegen();
 	two_fronts::rpg::RegenCarry helysRegenCarry {};

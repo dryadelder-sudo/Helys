@@ -81,6 +81,37 @@ constexpr bool DecodeResourceSave(SaveRecord in, SaveValues &out)
     in[3] = 1;
     return DecodeSave(in, out);
 }
+// Signed item resource/resistance affixes, including curses. The envelope
+// is independent of legacy item mirrors and the packed hero resource record.
+using ItemResourceValues = std::array<Stat, 9>;
+using ItemResourceRecord = std::array<std::uint8_t, 80>;
+constexpr std::uint32_t ItemResourceMarker = 0x31524948; // HIR1 in LE
+constexpr ItemResourceRecord EncodeItemResources(const ItemResourceValues &values)
+{
+    ItemResourceRecord out { 'H', 'I', 'R', 1, 9, 0, 0, 0 };
+    for (unsigned i = 0; i < values.size(); ++i) {
+        const auto u = static_cast<std::uint64_t>(values[i]);
+        for (unsigned j = 0; j < 8; ++j)
+            out[8 + 8*i + j] = static_cast<std::uint8_t>(u >> (8*j));
+    }
+    return out;
+}
+constexpr bool DecodeItemResources(const ItemResourceRecord &in, ItemResourceValues &out)
+{
+    if (in[0] != 'H' || in[1] != 'I' || in[2] != 'R' || in[3] != 1 || in[4] != 9 || in[5] != 0 || in[6] != 0 || in[7] != 0)
+        return false;
+    ItemResourceValues staged {};
+    for (unsigned i = 0; i < staged.size(); ++i) {
+        std::uint64_t u = 0;
+        for (unsigned j = 0; j < 8; ++j)
+            u |= static_cast<std::uint64_t>(in[8 + 8*i + j]) << (8*j);
+        staged[i] = u <= static_cast<std::uint64_t>(MaxStat) ? static_cast<Stat>(u) : -1 - static_cast<Stat>(~u);
+    }
+    for (unsigned i = 5; i < staged.size(); ++i)
+        if (staged[i] < 0) return false; // equipment bonus percentages are nonnegative
+    out = staged;
+    return true;
+}
 constexpr std::int32_t LegacyStat(Stat v)
 {
     return static_cast<std::int32_t>(std::clamp<Stat>(v, INT32_MIN, INT32_MAX));

@@ -108,3 +108,6 @@ See [R1 exact native checkpoint](docs/RPG_NATIVE_CHECKPOINT.md). Integrated 64-b
 
 ## R2 native resource migration — WIP 2026-12-30
 See [R2](docs/RPG_RESOURCE_CHECKPOINT.md) for precise native changes and evidence. Signed 64-bit Player HP/mana storage, wide bottle transfers, v2 resource record and bounded/compact gauges integrated in source; portable tests PASS. R1 native CPU compilation isolated a duplicate firearm case, now fixed in R2; R2 not yet native-compiled. Item/monster values, damage/rating/level and balance caps remain pending. No headless or release.
+
+## R3 — native item resources and Bottle equipment (WIP)
+See [R3](docs/RPG_ITEM_BOTTLE_CHECKPOINT.md): signed 64-bit life/mana/resistance item affixes, HIR1 exact item persistence, native equipment regen and siphon, per-target firearm splash siphon. Portable save/rules regressions PASS. Native compilation and actual persistence unverified. Player attributes, damage/armor/level, monster stats, Phase Through and penetration still pending. No new gameplay caps chosen, no headless.

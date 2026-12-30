@@ -750,18 +750,18 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iAC -= r;
 		break;
 	case IPL_FIRERES:
-		item._iPLFR += r;
+		item._iPLFR = two_fronts::rpg::SignedAdd(item._iPLFR, r);
 		break;
 	case IPL_LIGHTRES:
-		item._iPLLR += r;
+		item._iPLLR = two_fronts::rpg::SignedAdd(item._iPLLR, r);
 		break;
 	case IPL_MAGICRES:
-		item._iPLMR += r;
+		item._iPLMR = two_fronts::rpg::SignedAdd(item._iPLMR, r);
 		break;
 	case IPL_ALLRES:
-		item._iPLFR = std::max(item._iPLFR + r, 0);
-		item._iPLLR = std::max(item._iPLLR + r, 0);
-		item._iPLMR = std::max(item._iPLMR + r, 0);
+		item._iPLFR = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(item._iPLFR, r));
+		item._iPLLR = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(item._iPLLR, r));
+		item._iPLMR = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(item._iPLMR, r));
 		break;
 	case IPL_SPLLVLADD:
 		item._iSplLvlAdd = r;
@@ -834,17 +834,17 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iPLGetHit -= r;
 		break;
 	case IPL_LIFE:
-		item._iPLHP += r << 6;
+		item._iPLHP = two_fronts::rpg::SignedAdd(item._iPLHP, static_cast<int64_t>(r) * 64);
 		break;
 	case IPL_LIFE_CURSE:
-		item._iPLHP -= r << 6;
+		item._iPLHP = two_fronts::rpg::SignedSub(item._iPLHP, static_cast<int64_t>(r) * 64);
 		break;
 	case IPL_MANA:
-		item._iPLMana += r << 6;
+		item._iPLMana = two_fronts::rpg::SignedAdd(item._iPLMana, static_cast<int64_t>(r) * 64);
 		RedrawComponent(PanelDrawComponent::Mana);
 		break;
 	case IPL_MANA_CURSE:
-		item._iPLMana -= r << 6;
+		item._iPLMana = two_fronts::rpg::SignedSub(item._iPLMana, static_cast<int64_t>(r) * 64);
 		RedrawComponent(PanelDrawComponent::Mana);
 		break;
 	case IPL_DUR: {
@@ -929,6 +929,22 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 			item._iFlags |= ItemSpecialEffect::StealLife5;
 		RedrawComponent(PanelDrawComponent::Health);
 		break;
+	case IPL_HELYS_HP_REGEN:
+		if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+			item.helysHpRegen = two_fronts::rpg::Add(item.helysHpRegen, r);
+		break;
+	case IPL_HELYS_MANA_REGEN:
+		if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+			item.helysManaRegen = two_fronts::rpg::Add(item.helysManaRegen, r);
+		break;
+	case IPL_HELYS_LIFE_STEAL:
+		if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+			item.helysLifeSteal = two_fronts::rpg::Add(item.helysLifeSteal, r);
+		break;
+	case IPL_HELYS_MANA_STEAL:
+		if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+			item.helysManaSteal = two_fronts::rpg::Add(item.helysManaSteal, r);
+		break;
 	case IPL_TARGAC:
 		if (gbIsHellfire)
 			item._iPLEnAc = power.param1;
@@ -1002,13 +1018,13 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iLMaxDam = 0;
 		break;
 	case IPL_FIRERES_CURSE:
-		item._iPLFR -= r;
+		item._iPLFR = two_fronts::rpg::SignedSub(item._iPLFR, r);
 		break;
 	case IPL_LIGHTRES_CURSE:
-		item._iPLLR -= r;
+		item._iPLLR = two_fronts::rpg::SignedSub(item._iPLLR, r);
 		break;
 	case IPL_MAGICRES_CURSE:
-		item._iPLMR -= r;
+		item._iPLMR = two_fronts::rpg::SignedSub(item._iPLMR, r);
 		break;
 	case IPL_DEVASTATION:
 		item._iDamAcFlags |= ItemSpecialEffectHf::Devastation;
@@ -1030,14 +1046,14 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iDamAcFlags |= ItemSpecialEffectHf::ACAgainstUndead;
 		break;
 	case IPL_MANATOLIFE: {
-		const int portion = ((player._pMaxManaBase >> 6) * 50 / 100) << 6;
-		item._iPLMana -= portion;
-		item._iPLHP += portion;
+		const auto portion = two_fronts::rpg::Multiply(two_fronts::rpg::Percent(player._pMaxManaBase >> 6, 50), 64);
+		item._iPLMana = two_fronts::rpg::SignedSub(item._iPLMana, portion);
+		item._iPLHP = two_fronts::rpg::SignedAdd(item._iPLHP, portion);
 	} break;
 	case IPL_LIFETOMANA: {
-		const int portion = ((player._pMaxHPBase >> 6) * 40 / 100) << 6;
-		item._iPLHP -= portion;
-		item._iPLMana += portion;
+		const auto portion = two_fronts::rpg::Multiply(two_fronts::rpg::Percent(player._pMaxHPBase >> 6, 40), 64);
+		item._iPLHP = two_fronts::rpg::SignedSub(item._iPLHP, portion);
+		item._iPLMana = two_fronts::rpg::SignedAdd(item._iPLMana, portion);
 	} break;
 	default:
 		break;
@@ -2645,15 +2661,15 @@ void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, two_fronts::rpg
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
 
 	if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::NaturalResistance)) {
-		magic += playerLevel;
-		fire += playerLevel;
-		lightning += playerLevel;
+		magic = two_fronts::rpg::SignedAdd(magic, playerLevel);
+		fire = two_fronts::rpg::SignedAdd(fire, playerLevel);
+		lightning = two_fronts::rpg::SignedAdd(lightning, playerLevel);
 	}
 
 	if (HasAnyOf(player._pSpellFlags, SpellFlag::RageCooldown)) {
-		magic -= playerLevel;
-		fire -= playerLevel;
-		lightning -= playerLevel;
+		magic = two_fronts::rpg::SignedSub(magic, playerLevel);
+		fire = two_fronts::rpg::SignedSub(fire, playerLevel);
+		lightning = two_fronts::rpg::SignedSub(lightning, playerLevel);
 	}
 
 	if (HasAnyOf(iflgs, ItemSpecialEffect::ZeroResistance)) {
@@ -2670,14 +2686,14 @@ void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, two_fronts::rpg
 	player._pLghtResist = std::clamp<two_fronts::rpg::Stat>(lightning, 0, cap);
 }
 
-void CalcPlrLifeMana(Player &player, int vitality, int magic, int life, int mana)
+void CalcPlrLifeMana(Player &player, int vitality, int magic, two_fronts::rpg::Stat life, two_fronts::rpg::Stat mana)
 {
 	const ClassAttributes &playerClassAttributes = player.getClassAttributes();
 	vitality = (vitality * playerClassAttributes.itmLife) >> 6;
-	life += (vitality << 6);
+	life = two_fronts::rpg::SignedAdd(life, static_cast<int64_t>(vitality) * 64);
 
 	magic = (magic * playerClassAttributes.itmMana) >> 6;
-	mana += (magic << 6);
+	mana = two_fronts::rpg::SignedAdd(mana, static_cast<int64_t>(magic) * 64);
 
 	player._pMaxHP = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(life, player._pMaxHPBase), 1 << 6, 2000 << 6);
 	player._pHitPoints = std::min(two_fronts::rpg::SignedAdd(life, player._pHPBase), player._pMaxHP);
@@ -2884,8 +2900,8 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 
 	int lightRadius = 10;
 
-	int life = 0;
-	int mana = 0;
+	two_fronts::rpg::Stat life = 0;
+	two_fronts::rpg::Stat mana = 0;
 
 	int8_t splLvlAdd = 0;
 	int targetAc = 0;
@@ -2916,14 +2932,14 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 				magic += item._iPLMag;
 				dexterity += item._iPLDex;
 				vitality += item._iPLVit;
-				fireRes += item._iPLFR;
-				lightRes += item._iPLLR;
-				magicRes += item._iPLMR;
+				fireRes = two_fronts::rpg::SignedAdd(fireRes, item._iPLFR);
+				lightRes = two_fronts::rpg::SignedAdd(lightRes, item._iPLLR);
+				magicRes = two_fronts::rpg::SignedAdd(magicRes, item._iPLMR);
 				damMod += item._iPLDamMod;
 				getHit += item._iPLGetHit;
 				lightRadius += item._iPLLight;
-				life += item._iPLHP;
-				mana += item._iPLMana;
+				life = two_fronts::rpg::SignedAdd(life, item._iPLHP);
+				mana = two_fronts::rpg::SignedAdd(mana, item._iPLMana);
 				splLvlAdd += item._iSplLvlAdd;
 				targetAc += item._iPLEnAc;
 				minFireDam += item._iFMinDam;
@@ -4124,6 +4140,14 @@ bool DoOil(Player &player, int cii)
 		if (HasAnyOf(item._iFlags, ItemSpecialEffect::StealLife5))
 			return _(/*xgettext:no-c-format*/ "hit steals 5% life");
 		return {};
+	case IPL_HELYS_HP_REGEN:
+		return FormatRuntime(_("Life regeneration: {:+d}%"), item.helysHpRegen);
+	case IPL_HELYS_MANA_REGEN:
+		return FormatRuntime(_("Mana regeneration: {:+d}%"), item.helysManaRegen);
+	case IPL_HELYS_LIFE_STEAL:
+		return FormatRuntime(_("Life siphon to Bottle: {:+d}%"), item.helysLifeSteal);
+	case IPL_HELYS_MANA_STEAL:
+		return FormatRuntime(_("Mana siphon to Bottle: {:+d}%"), item.helysManaSteal);
 	case IPL_TARGAC:
 		return _("penetrates target's armor");
 	case IPL_FASTATTACK:

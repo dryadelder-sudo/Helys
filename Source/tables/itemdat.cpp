@@ -551,6 +551,10 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
 	if (value == "ACUNDEAD") return IPL_ACUNDEAD;
 	if (value == "MANATOLIFE") return IPL_MANATOLIFE;
 	if (value == "LIFETOMANA") return IPL_LIFETOMANA;
+	if (value == "HELYS_HP_REGEN") return IPL_HELYS_HP_REGEN;
+	if (value == "HELYS_MANA_REGEN") return IPL_HELYS_MANA_REGEN;
+	if (value == "HELYS_LIFE_STEAL") return IPL_HELYS_LIFE_STEAL;
+	if (value == "HELYS_MANA_STEAL") return IPL_HELYS_MANA_STEAL;
 	return std::unexpected("Unknown enum value");
 }
 

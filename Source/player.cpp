@@ -41,6 +41,7 @@
 #include "effects.h"
 #include "two_fronts/firearm_trace.hpp"
 #include "two_fronts/helys_unique.hpp"
+#include "two_fronts/resonance.hpp"
 #include "gamemenu.h"
 #include "headless_mode.hpp"
 #include "help.h"
@@ -353,10 +354,12 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 			    !CanTalkToMonst(monster) && !monster.isImmune(MissileID::Arrow,DamageType::Physical);
 		};
 		auto apply = [&](Monster &monster,int amount) {
+            const auto before = monster.hitPoints;
 			ApplyMonsterDamage(DamageType::Physical,monster,amount*64);
 			if (monster.hasNoLife()) M_StartKill(monster,player);
 			else M_StartHit(monster,player,amount*64);
 			if (monster.activeForTicks == 0) { monster.activeForTicks = UINT8_MAX; monster.position.last = player.position.tile; }
+            player.HelysLeech(before, monster.hitPoints, flags, &item);
 		};
 		Monster *victim = aim.monster;
 		bool direct = false;
@@ -365,9 +368,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
 			if (direct) {
 				const int directDamage = unique ? static_cast<int>(std::min<int64_t>(int64_t(damage)*UniqueDamageMultiplier(GenerateRnd(100)<5),std::numeric_limits<int>::max()/64)) : damage;
-				const auto before = victim->hitPoints;
 				apply(*victim,directDamage);
-				player.HelysLeech(before, victim->hitPoints, item._iFlags);
 				if (!victim->hasNoLife() && victim->mode != MonsterMode::Petrified && HasAnyOf(flags,ItemSpecialEffect::Knockback))
 					M_GetKnockback(*victim,player.position.tile);
 			}
@@ -2204,16 +2205,63 @@ void Player::UseInfiniteBottle()
     }
 }
 
-void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags)
+namespace {
+struct BottleEquipment {
+    two_fronts::rpg::Stat lifeSteal = 0, manaSteal = 0, hpRegen = 0, manaRegen = 0;
+    ItemSpecialEffect legacy = ItemSpecialEffect::None;
+    unsigned resonance = 0;
+};
+
+BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand = nullptr)
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    BottleEquipment result;
+    for (const auto &item : player.InvBody) {
+        if (item.isEmpty() || !item._iStatFlag || (item._iMagical != ITEM_QUALITY_NORMAL && !item._iIdentified))
+            continue;
+        const auto rarity = player.HelysEquipItem(item).rarity;
+        const auto profile = UniqueProfile(rarity == EquipRarity::Godlike ? UniqueSeries::SuperRare :
+            rarity == EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None);
+        // Explicit and mapped unique values are alternate representations of
+        // the same bonus; never count a unique twice.
+        result.hpRegen = Add(result.hpRegen, std::max<Stat>(item.helysHpRegen, profile.regenPercent - 100));
+        result.manaRegen = Add(result.manaRegen, std::max<Stat>(item.helysManaRegen, profile.regenPercent - 100));
+        if (item._iMagical == ITEM_QUALITY_UNIQUE && item._iIdentified &&
+            static_cast<size_t>(item._iUid) < UniqueItems.size() &&
+            UniqueItems[item._iUid].mappingId == 21036)
+            ++result.resonance;
+        // A gun gets its own weapon siphon plus non-weapon equipment;
+        // the other firearm cannot credit this hit.
+        if (firingHand && &item != firingHand && item._itype == ItemType::Firearm)
+            continue;
+        const Stat life = std::max<Stat>(item.helysLifeSteal, profile.steal);
+        const Stat mana = std::max<Stat>(item.helysManaSteal, profile.steal);
+        result.lifeSteal = Add(result.lifeSteal, life);
+        result.manaSteal = Add(result.manaSteal, mana);
+        auto flags = item._iFlags;
+        if (life > 0) flags &= ~(ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5);
+        if (mana > 0) flags &= ~(ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5);
+        result.legacy |= flags;
+    }
+    const auto factor = ResonanceFactor(result.resonance);
+    result.lifeSteal = Percent(Add(result.lifeSteal, HasAnyOf(result.legacy, ItemSpecialEffect::StealLife5) ? 5 : HasAnyOf(result.legacy, ItemSpecialEffect::StealLife3) ? 3 : 0), factor);
+    result.manaSteal = Percent(Add(result.manaSteal, HasAnyOf(result.legacy, ItemSpecialEffect::StealMana5) ? 5 : HasAnyOf(result.legacy, ItemSpecialEffect::StealMana3) ? 3 : 0), factor);
+    result.hpRegen = Percent(result.hpRegen, factor);
+    result.manaRegen = Percent(result.manaRegen, factor);
+    return result;
+}
+}
+
+void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand)
 {
     using namespace two_fronts::rpg;
     if (!HasInfiniteBottle()) return;
-    const Stat hpPercent = HasAnyOf(flags, ItemSpecialEffect::StealLife5) ? 5 : HasAnyOf(flags, ItemSpecialEffect::StealLife3) ? 3 : 0;
-    const Stat manaPercent = HasAnyOf(flags, ItemSpecialEffect::StealMana5) ? 5 : HasAnyOf(flags, ItemSpecialEffect::StealMana3) ? 3 : 0;
-    Stat energy = Add(Steal(before, after, hpPercent), Steal(before, after, manaPercent));
-    if (HasAnyOf(flags, ItemSpecialEffect::RandomStealLife)) {
+    const auto effects = GetBottleEquipment(*this, firingHand);
+    Stat energy = Add(Steal(before, after, effects.lifeSteal), Steal(before, after, effects.manaSteal));
+    if (HasAnyOf(effects.legacy & flags, ItemSpecialEffect::RandomStealLife)) {
         const auto actual = Positive(before) - std::min(Positive(before), Positive(after));
-        energy = Add(energy, GenerateRnd(static_cast<int>(std::min<Stat>(actual / 8, std::numeric_limits<int>::max()))));
+        energy = Add(energy, WidePotionRoll(actual / 8));
     }
     DepositInfiniteBottle(std::min(energy, MaxStat - infiniteBottleEnergy));
 }
@@ -2267,9 +2315,10 @@ void Player::TickHelysRegen()
     default: return;
     }
     const auto coeff = Coefficients(cls);
-    const auto hpRate = RegenRate(_pVitality, coeff.hp, 0);
+    const auto effects = GetBottleEquipment(*this);
+    const auto hpRate = RegenRate(_pVitality, coeff.hp, effects.hpRegen);
     const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
-    const auto manaRate = noMana ? 0 : RegenRate(_pMagic, coeff.mana, 0);
+    const auto manaRate = noMana ? 0 : RegenRate(_pMagic, coeff.mana, effects.manaRegen);
     Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
     const auto oldHp = r.hp.value;
     const auto oldMana = r.mana.value;

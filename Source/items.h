@@ -227,11 +227,16 @@ struct Item {
 	int16_t _iPLMag = 0;
 	int16_t _iPLDex = 0;
 	int16_t _iPLVit = 0;
-	int16_t _iPLFR = 0;
-	int16_t _iPLLR = 0;
-	int16_t _iPLMR = 0;
-	int16_t _iPLMana = 0;
-	int16_t _iPLHP = 0;
+	int64_t _iPLFR = 0;
+	int64_t _iPLLR = 0;
+	int64_t _iPLMR = 0;
+	int64_t _iPLMana = 0;
+	int64_t _iPLHP = 0;
+	// HELYS explicit percentage-point bonuses, separate from legacy flag powers.
+	int64_t helysLifeSteal = 0;
+	int64_t helysManaSteal = 0;
+	int64_t helysHpRegen = 0;
+	int64_t helysManaRegen = 0;
 	int16_t _iPLDamMod = 0;
 	int16_t _iPLGetHit = 0;
 	int16_t _iPLLight = 0;

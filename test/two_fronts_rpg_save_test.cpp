@@ -55,4 +55,17 @@ int main()
     assert(DecodeResourceSave(marker, decoded) && decoded.xp == UINT64_MAX && decoded.bottle == MaxStat);
     static_assert(LegacyStat(MaxStat) == INT32_MAX && LegacyStat(MinStat) == INT32_MIN);
     static_assert(!FitsLegacyStat(6000000000LL) && FitsLegacyStat(42));
+    const ItemResourceValues item { MaxStat, MinStat, 5000000000LL, -5000000000LL, 12345678901234LL, 500, 300, 1000, MaxStat };
+    const auto itemRecord = EncodeItemResources(item);
+    ItemResourceValues decodedItem {};
+    assert(DecodeItemResources(itemRecord, decodedItem) && decodedItem == item);
+    auto invalidItem = itemRecord;
+    invalidItem[3] = 2;
+    assert(!DecodeItemResources(invalidItem, decodedItem) && decodedItem == item);
+    invalidItem = itemRecord;
+    invalidItem[4] = 4;
+    assert(!DecodeItemResources(invalidItem, decodedItem) && decodedItem == item);
+    auto invalidEffects = item;
+    invalidEffects[5] = -1;
+    assert(!DecodeItemResources(EncodeItemResources(invalidEffects), decodedItem) && decodedItem == item);
 }
