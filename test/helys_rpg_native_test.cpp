@@ -17,6 +17,7 @@
 #include "spells.h"
 #include "player.h"
 #include "tables/itemdat.h"
+#include "tables/misdat.h"
 #include "tables/playerdat.hpp"
 #include "tables/spelldat.h"
 
@@ -44,6 +45,8 @@ int main(int argc, char **argv)
     LoadCoreArchives();
     std::cout << "[QA] load spell data\n";
     LoadSpellData();
+    std::cout << "[QA] load missile metadata\n";
+    LoadMissileData(); // Real game startup prerequisite; no sprite loading in headless mode.
     std::cout << "[QA] load player data\n";
     LoadPlayerDataFiles();
     std::cout << "[QA] load item data\n";
