@@ -99,3 +99,7 @@ Latest WIP [R11 `f085ec11157bbe79a55ac1067d29f1041f2ae07b`](https://github.com/d
 ## 2026-12-30 — approved unified firearm controls
 
 Maintainer approved [HELYS control contract](docs/CONTROLS.md): Windows manual left/right Alt motor toggles, Android independent motor switches and shared Fire, gamepad RT fire / LT contextual sniper zoom or Gatling fire or secondary interaction, B inventory, Y character, contextual D-pad left/right motor toggles. All modes (2D, 3D ISO, FPS) share action logic; real Windows and Android UI screenshots requested for layout review. This is documentation only, not implemented; no build dispatched. R13 native CPU QA remains pending authorization/verification.
+
+
+### R13 native CPU QA dispatched — 2026-12-30
+- [CPU QA #12](https://github.com/dryadelder-sudo/Helys/actions/runs/52781744756) started on maintainer request, exact source `c6901c76733dd72489195177f2237a10de3a452c`; verified exact-commit run lookup, initial status in_progress. One dispatch only. The approved control design remains documentation only and is not included in this test. Inspect result when requested; no automatic retry or Vulkan/Android build.
