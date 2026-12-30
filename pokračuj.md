@@ -83,3 +83,9 @@ Latest WIP [R11 `f085ec11157bbe79a55ac1067d29f1041f2ae07b`](https://github.com/d
 ## 2026-12-30 — R11 CPU QA #10 result and R12 crash diagnostic
 
 [CPU QA #10](https://github.com/dryadelder-sudo/Helys/actions/runs/52768175425), native-cpu job 163325830767, on R11 f085ec11157bbe79a55ac1067d29f1041f2ae07b: **FAILED**. All 14 portable contracts, CMake configuration and full native CPU compile SUCCESS; final actual native packed hero/Bottle/archive integration executable terminated with SIGSEGV (139). Log has no flushed stage output or stack trace; do not infer which assertion, call or archive failed; R8 packed hero/Bottle remains verified separately. R12 [`f2c29a832c3e107aac50d5345716803c98c376a5`](https://github.com/dryadelder-sudo/Helys/commit/f2c29a832c3e107aac50d5345716803c98c376a5) updates only test and QA workflow to print flushed stage checkpoints and run the native test exactly once under GDB with child result and backtrace on crash. Existing assertions and game source unchanged. No claim of root-cause fix and no dispatch yet; **next action is one explicitly authorized diagnostic CPU dispatch on exact R12, inspect stack trace or precise assertion, then fix real root cause.** No headless rendering, release, Vulkan or MPQ access. No blind R11 retry.
+
+
+### R12 diagnostic CPU QA — dispatched 2026-12-30
+- User approved exactly one diagnostic run; dispatched successfully: [native CPU QA #11](https://github.com/dryadelder-sudo/Helys/actions/runs/52774627638).
+- Source: `f2c29a832c3e107aac50d5345716803c98c376a5`; trigger `workflow_dispatch`, verified by exact-commit run lookup. Initial status: in_progress.
+- Next: inspect completed run once requested; use stage markers/GDB backtrace to identify concrete root cause if failed. Do not retry blindly or launch Vulkan/Android/headless gameplay yet.
