@@ -2847,6 +2847,24 @@ std::expected<void, std::string> LoadGame(bool firstflag)
 	return {};
 }
 
+#ifdef HELYS_NATIVE_RPG_QA
+void SaveHelysQaPlayerRecord(SaveWriter &writer, const Player &player)
+{
+    SaveHelper file(writer, "qa-player", 128 * 1024);
+    SavePlayer(file,player);
+    file.WriteLE<uint32_t>(0x51415034); // sentinel verifies that the reader consumed the exact record
+}
+
+bool LoadHelysQaPlayerRecord(uint32_t saveNum, Player &player)
+{
+    LoadHelper file(OpenSaveArchive(saveNum),"qa-player");
+    if (!file.IsValid()) return false;
+    gbIsHellfireSaveGame=gbIsHellfire;
+    LoadPlayer(file,player);
+    return file.IsValid(sizeof(uint32_t)) && file.NextLE<uint32_t>()==0x51415034 && !file.IsValid();
+}
+#endif
+
 void SaveHeroItems(SaveWriter &saveWriter, Player &player)
 {
 	const size_t itemCount = static_cast<size_t>(NUM_INVLOC) + InventoryGridCells + MaxBeltItems;

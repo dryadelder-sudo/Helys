@@ -40,5 +40,7 @@ jobs:
           -DDEVILUTIONX_DISABLE_EXCEPTIONS=ON -DDEVILUTIONX_DISABLE_RTTI=ON
       - name: Compile native CPU target
         run: cmake --build build --parallel 2 -- -k 0
-      - name: Native packed hero and Bottle roundtrip
-        run: ./build/helys_rpg_native_test
+      - name: Native packed hero, Bottle and actual save archive roundtrip
+        run: |
+          save_dir="$(mktemp -d)"
+          ./build/helys_rpg_native_test "$save_dir"
