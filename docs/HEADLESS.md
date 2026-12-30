@@ -18,7 +18,7 @@ Status vocabulary: **IMPLEMENTED** = source exists and is integrated as describe
 | Actual PNG/GIF/MP4 sequence and tick-exact instrumentation | PLANNED. Inherited screenshots are PPM; helper scripts use Pillow to make PNG sheets. Current `wait:N` counts frames, not deterministic simulation ticks. |
 | Lua camera, map, seed, warp, interactions, render toggles | IMPLEMENTED debug APIs, source VERIFIED. See section 3; not a complete deterministic scenario API. |
 | Current AI Workshop host smoke | BLOCKED for execution until toolchain, game binary, authorized data and isolated fixture are provisioned/verified. No build/run performed in this documentation task. |
-| Helys Horizon/Marine/weapon content | Recovered 201 original assets and staged rules/catalog, VERIFIED blob hashes and portable contracts per PROJECT_STATE; native gear/actor activation still PLANNED. No in-game Horizon capture in this tree yet. |
+| Helys Horizon/Marine/weapon content | Recovered 201 original assets and staged rules/catalog, VERIFIED blob hashes and portable contracts per PROJECT_STATE; base Marine and 15 firearms IMPLEMENTED and development-active in M4b (`e6f9b3f`); native CPU compile and gameplay verification on that revision pending. Horizon and advanced equipment still PLANNED. No in-game Horizon capture in this tree yet. |
 | Vulkan infrastructure | Implemented isolated salvage sources under [Source/vulkan](../Source/vulkan/README.md), two host tests historically VERIFIED; not wired into game or CMake, no Vulkan renderer/device proof. Integration P3 only. |
 | Full asset cache, headless CI, general 3D equipment, screenshots/regression archive | PLANNED or BACKLOG below. No new folders, workflows or executable tools created by this documentation change. |
 
@@ -31,6 +31,8 @@ Status vocabulary: **IMPLEMENTED** = source exists and is integrated as describe
 - Android is primary product, Windows secondary, one repository. A Linux local DEV/QA executable or compatible Linux runner is a diagnostic tool, **not** a new release platform or accepted APK/EXE checkpoint.
 
 ## 3. P0 — reuse actual headless tools, close gaps
+
+The permanent [implementation loop](../AGENTS.md#permanent-implementation-loop--analyze-once-integrate-immediately) makes this the post-integration runtime verification stage, not a reason to repeat an already passed preparatory contract or leave a safe base feature inactive. Verify the actual integrated native code with real captures plus functional assertions; if a scenario fails, fix the root cause and rerun the same scenario. Development activation and release acceptance remain distinct.
 
 Read the inherited [fp-tools guide](../fp-tools/README.md) especially sections 2 and 4; original [Kayo-b reference](https://github.com/Kayo-b/DevilutionX1p/blob/master/fp-tools/README.md) (master mutable; local pinned guide/source authoritative). No upstream merge or re-audit of approved licenses without a concrete reason.
 

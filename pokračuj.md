@@ -7,11 +7,15 @@
 - [ROADMAP.md](ROADMAP.md), [BUILD.md](BUILD.md), [DEVELOPMENT.md](DEVELOPMENT.md), [LICENSE.md](LICENSE.md) a [Android CI](ci/android/README.md).
 - Zkontroluj skutečný main HEAD a poslední Actions evidence; nespouštěj build bez výslovného schválení.
 
+## Trvalý vývojový postup
+
+[AGENTS.md — Analyze once, integrate immediately](AGENTS.md#permanent-implementation-loop--analyze-once-integrate-immediately): analýza → příprava → cílené ověření → okamžitá nativní implementace/aktivace → test skutečného Helys (primárně CPU headless) → oprava a regresní test. Neopakovat platnou přípravu bez nové skutečnosti; neodkládat funkční základ kvůli budoucím funkcím nebo release gate. Platí pro každé nové implementační zadání. Výslovné zákazy implementace a buildů nadále platí.
+
 ## Aktuální vývojová priorita: P0 Headless CPU
 
 [**docs/HEADLESS.md — Helys Headless Development Architecture**](docs/HEADLESS.md) je hlavní externí paměť pro vývojové nástroje: CPU-first, offscreen skutečný render, Lua/CLI, deterministické scénáře, Horizon jako první komplexní referenční test, diagnostika a cache, budoucí Vulkan, 3D backlog a ukládání výstupů.
 
-**PLANNED:** zděděné Kayo offscreen/PPM, Lua a sweep skripty existují ve zdroji, ale nový Helys headless runtime a tick-exact QA neověřeny. Nejbližší budoucí krok po autorizaci: ověř potřebné nástroje, oprávněně dostupná data, izolované testovací postavy a existující `fp-tools/selftest/headless.sh`; proveď skutečný CPU smoke bez APK/EXE. Aktuální změna pouze dokumentace, nic neimplementovat a nespouštět build. P0 není tvrzení, že funkční mód je hotový.
+**PLANNED:** zděděné Kayo offscreen/PPM, Lua a sweep skripty existují ve zdroji, ale nový Helys headless runtime a tick-exact QA neověřeny. Nejbližší budoucí krok po autorizaci: ověř potřebné nástroje, oprávněně dostupná data, izolované testovací postavy a existující `fp-tools/selftest/headless.sh`; proveď skutečný CPU smoke bez APK/EXE. P0 není tvrzení, že funkční mód je hotový; aktuální dostupnost viz PROJECT_STATE.
 
 ## Aktuální M4b — hratelný základ Marine
 
