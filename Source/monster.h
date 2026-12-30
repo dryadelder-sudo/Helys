@@ -359,6 +359,7 @@ struct Monster { // note: missing field _mAFNum
 	 */
 	uint64_t exp(_difficulty difficulty) const
 	{
+		if (HelysRpgMode()) return two_fronts::rpg::FixedMonsterExperience(data().exp, difficulty, isUnique());
 		const unsigned multiplier = difficulty == DIFF_HELL ? 4 : difficulty == DIFF_NIGHTMARE ? 2 : 1;
 		return two_fronts::rpg::MonsterExperience(data().exp, multiplier, isUnique());
 	}
@@ -397,6 +398,7 @@ struct Monster { // note: missing field _mAFNum
 			}
 		}
 
+		if (HelysRpgMode()) return static_cast<unsigned>(baseLevel * two_fronts::rpg::DifficultyStatMultiplier(difficulty));
 		if (difficulty == DIFF_NIGHTMARE) {
 			baseLevel += 15;
 		} else if (difficulty == DIFF_HELL) {

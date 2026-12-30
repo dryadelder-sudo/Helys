@@ -677,6 +677,7 @@ public:
 	 */
 	two_fronts::rpg::Stat GetMeleeToHit() const
 	{
+		if (HelysRpgMode()) return 100;
 		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity / 2, _pIBonusToHit), static_cast<int64_t>(getCharacterLevel()) + getPlayerCombatData().baseMeleeToHit);
 	}
 
@@ -685,6 +686,7 @@ public:
 	 */
 	two_fronts::rpg::Stat GetMeleePiercingToHit() const
 	{
+		if (HelysRpgMode()) return 100;
 		auto hper = GetMeleeToHit();
 		// in hellfire armor piercing ignores % of enemy armor instead, no way to include it here
 		if (!gbIsHellfire)
@@ -697,11 +699,13 @@ public:
 	 */
 	two_fronts::rpg::Stat GetRangedToHit() const
 	{
+		if (HelysRpgMode()) return 100;
 		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity, _pIBonusToHit), static_cast<int64_t>(getCharacterLevel()) + getPlayerCombatData().baseRangedToHit);
 	}
 
 	two_fronts::rpg::Stat GetRangedPiercingToHit() const
 	{
+		if (HelysRpgMode()) return 100;
 		auto hper = GetRangedToHit();
 		// in hellfire armor piercing ignores % of enemy armor instead, no way to include it here
 		if (!gbIsHellfire)
@@ -714,6 +718,7 @@ public:
 	 */
 	two_fronts::rpg::Stat GetMagicToHit() const
 	{
+		if (HelysRpgMode()) return 100;
 		return two_fronts::rpg::SignedAdd(_pMagic, getPlayerCombatData().baseMagicToHit);
 	}
 
@@ -724,7 +729,7 @@ public:
 	two_fronts::rpg::Stat GetBlockChance(bool useLevel = true) const
 	{
 		auto blkper = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity, getBaseToBlock()), HelysBlockBonus());
-		if (useLevel)
+		if (useLevel && !HelysRpgMode())
 			blkper = two_fronts::rpg::SignedAdd(blkper, static_cast<int64_t>(getCharacterLevel()) * 2);
 		return blkper;
 	}
@@ -771,6 +776,7 @@ public:
 	 */
 	two_fronts::rpg::Stat CalculateArmorPierce(two_fronts::rpg::Stat monsterArmor, bool isMelee, const Item *firingHand = nullptr) const
 	{
+		if (HelysRpgMode()) return two_fronts::rpg::Positive(monsterArmor);
 		auto tmac = monsterArmor;
 		if (_pIEnAc > 0) {
 			if (gbIsHellfire) {

@@ -292,7 +292,7 @@ bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat m
 	if (monster.tryLiftGargoyle())
 		return true;
 
-	if (hit >= hper) {
+	if (!HelysRpgMode() && hit >= hper) {
 #ifdef _DEBUG
 		if (!DebugGodMode)
 #endif
@@ -318,7 +318,7 @@ bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat m
 	const bool resist = monster.isResistant(t, damageType);
 	if (!shift)
 		dam = two_fronts::rpg::SignedScale(dam,64);
-	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) dam = two_fronts::overcharge::Damage(dam, overchargeStep);
+	if (HelysRpgMode()) dam = two_fronts::overcharge::Damage(two_fronts::rpg::CriticalDamage(dam, player._pDexterity, GenerateRnd(100)), overchargeStep);
 	if (resist)
 		dam = two_fronts::rpg::SignedScale(dam,25 + std::min<int64_t>(75, player.HelysPenetration(true)),100);
 
@@ -1034,7 +1034,7 @@ bool MonsterTrapHit(Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::
 	hper = std::clamp<two_fronts::rpg::Stat>(hper, 5, 95);
 	if (monster.tryLiftGargoyle())
 		return true;
-	if (hit >= hper && monster.mode != MonsterMode::Petrified) {
+	if (!HelysRpgMode() && hit >= hper && monster.mode != MonsterMode::Petrified) {
 #ifdef _DEBUG
 		if (!DebugGodMode)
 #endif
@@ -1120,7 +1120,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 		blk = 100;
 
 	auto blkper = player.GetBlockChance(false);
-	if (monster != nullptr)
+	if (monster != nullptr && !HelysRpgMode())
 		blkper -= (static_cast<int64_t>(monster->level(sgGameInitInfo.nDifficulty)) - player.getCharacterLevel()) * 2;
 	if (player.HelysAbsoluteBlock()) blkper = std::max<int64_t>(100,blkper);
 	const auto rawBlock = blkper;
@@ -1143,7 +1143,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 		break;
 	}
 
-	if (hit >= hper) {
+	if (!HelysRpgMode() && hit >= hper) {
 		return false;
 	}
 

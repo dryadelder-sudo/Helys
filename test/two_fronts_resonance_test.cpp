@@ -12,7 +12,17 @@ int main() {
     static_assert(DamageAfterAegis(1000,DefenseKind::Guardian,0)==700);
     static_assert(DamageAfterAegis(1000,DefenseKind::Guardian,2)==400);
     static_assert(AdaptiveAfterHit(195,DefenseKind::Ion,2)==200);
-    assert(DefenseStats(DefenseKind::Eternal).cooldownMs==0);
+    static_assert(PassiveReduction(DefenseKind::Absolute,2)==90);
+    static_assert(PassiveIgnoreChance(DefenseKind::Absolute,2)==5000);
+    static_assert(DamageAfterAegis(1000,DefenseKind::Absolute,2)==100);
+    static_assert(GodlikePhysicalFloor(1,1000,true,false)==20);
+    static_assert(GodlikePhysicalFloor(1,1000,true,true)==0);
+    assert(DefenseStats(DefenseKind::Eternal).cooldownMs==30000);
+    DefenseState eternal;
+    assert(eternal.Emergency(DefenseKind::Eternal,2,0,1000)==1000);
+    assert(eternal.Emergency(DefenseKind::Eternal,2,0,1000)==0);
+    eternal.Tick(30000);
+    assert(eternal.Emergency(DefenseKind::Eternal,2,0,1000)==1000);
     DefenseState state;
     state.Bind(21037,123);
     for(int i=0;i<30;++i) state.Hit(DefenseKind::Ion,0);

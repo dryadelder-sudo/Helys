@@ -10,16 +10,25 @@ struct DefenseProfile {
 constexpr DefenseProfile DefenseStats(DefenseKind kind) {
     switch(kind) {
     case DefenseKind::Ion: case DefenseKind::Gravity: return {100,30,100,50,0,25,25,0,0,0,5,100,50,60000,true,false};
-    case DefenseKind::Eternal: return {500,200,100,100,0,500,500,0,0,0,10,500,100,0,true,true};
+    case DefenseKind::Eternal: return {500,200,100,100,0,500,500,0,0,0,10,500,100,30000,true,true};
     case DefenseKind::Guardian: return {100,0,100,50,30,0,25,30,15,50,0,0,0,0,false,false};
     case DefenseKind::Absolute: return {500,0,100,100,200,0,500,95,95,500,0,0,0,0,false,true};
     default:return {};
     }
 }
 constexpr bool IsGodlikeDefense(DefenseKind kind) { return kind==DefenseKind::Eternal||kind==DefenseKind::Absolute; }
-constexpr int DamageAfterAegis(int damage,DefenseKind kind,unsigned rings) {
-    const auto p=DefenseStats(kind);
-    return static_cast<int>(int64_t(std::max(0,damage)) * (100-std::clamp(ResonanceScale(p.reduction,rings),0,100))/100);
+constexpr int PassiveReduction(DefenseKind kind,unsigned rings) {
+    return std::clamp(ResonanceScale(DefenseStats(kind).reduction,rings),0,90);
+}
+constexpr int PassiveIgnoreChance(DefenseKind kind,unsigned rings) {
+    return std::min(5000,ResonanceChance(DefenseStats(kind).ignore,rings));
+}
+constexpr rpg::Stat DamageAfterAegis(rpg::Stat damage,DefenseKind kind,unsigned rings) {
+    return rpg::Percent(damage,100-PassiveReduction(kind,rings));
+}
+constexpr rpg::Stat GodlikePhysicalFloor(rpg::Stat damage,rpg::Stat incoming,bool godlike,bool ignored) {
+    if (ignored) return 0;
+    return godlike && incoming>0 ? std::max(damage,std::max<rpg::Stat>(1,rpg::Percent(incoming,2))) : damage;
 }
 constexpr int AdaptiveAfterHit(int current,DefenseKind kind,unsigned rings) {
     auto p=DefenseStats(kind);

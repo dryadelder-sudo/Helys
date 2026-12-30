@@ -118,6 +118,72 @@ constexpr Stat DamageWithBonuses(Stat base, Stat percent, Stat flat, Stat attrib
     return Positive(SignedAdd(SignedAdd(SignedAdd(base, SignedScale(base, percent, 100)), flat), attribute));
 }
 constexpr Stat Percent(Stat value, Stat rating) { return Scale(value, rating, 100).value; }
+// Helys single-player progression and combat policy.
+constexpr Stat BaseAttributeCap = 2000;
+constexpr Level TechnicalLevelCap = 2147483647;
+constexpr Experience NormalClearExperience = 2279920;
+constexpr Experience PostNormalLevelCost = NormalClearExperience * 3 / 25;
+constexpr Experience ExperienceForLevel(Level level)
+{
+    if (level <= 1) return 0;
+    if (level <= 25) {
+        const auto n = static_cast<Experience>(level - 1);
+        return NormalClearExperience * n * n * n / (24 * 24 * 24);
+    }
+    return NormalClearExperience + (static_cast<Experience>(level) - 25) * PostNormalLevelCost;
+}
+constexpr Level LevelForExperience(Experience xp)
+{
+    if (xp >= NormalClearExperience) {
+        const auto extra = (xp - NormalClearExperience) / PostNormalLevelCost;
+        return static_cast<Level>(25 + std::min<Experience>(extra, TechnicalLevelCap - 25));
+    }
+    Level lo = 1, hi = 25;
+    while (lo < hi) {
+        const auto mid = lo + (hi - lo + 1) / 2;
+        if (xp >= ExperienceForLevel(mid)) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
+}
+constexpr unsigned FixedDifficultyCount = 8;
+constexpr Stat DifficultyStatMultiplier(unsigned difficulty)
+{
+    return difficulty == 0 ? 1 : 3 * (1LL << (std::min(difficulty, FixedDifficultyCount - 1) - 1));
+}
+constexpr Stat DifficultyHpMultiplier(unsigned difficulty)
+{
+    return 1LL << (2 * std::min(difficulty, FixedDifficultyCount - 1));
+}
+constexpr Experience FixedMonsterExperience(Experience base, unsigned difficulty, bool unique)
+{
+    return MultiplyExperience(MultiplyExperience(base, DifficultyStatMultiplier(difficulty)), unique ? 2 : 1);
+}
+constexpr Stat CriticalPercent(Stat dex, unsigned roll)
+{
+    if (dex < 100) return static_cast<Stat>(roll % 100) < Positive(dex) ? 200 : 100;
+    if (dex >= 525) return 4000;
+    return (1LL << (dex / 100)) * (100 + dex % 100);
+}
+constexpr Stat CriticalDamage(Stat damage, Stat dex, unsigned roll)
+{
+    return Percent(damage, CriticalPercent(dex, roll));
+}
+// Exact floor(damage*100/(100+armor)), including full-width armor.
+constexpr Stat ArmorMitigate(Stat damage, Stat armor)
+{
+    const auto d = static_cast<std::uint64_t>(Positive(damage));
+    const auto den = static_cast<std::uint64_t>(Positive(armor)) + 100;
+    const auto rem = d % den;
+    unsigned lo = 0, hi = 99;
+    while (lo < hi) {
+        const unsigned mid = lo + (hi - lo + 1) / 2;
+        const auto threshold = (den / 100) * mid + ((den % 100) * mid + 99) / 100;
+        if (rem >= threshold) lo = mid;
+        else hi = mid - 1;
+    }
+    return static_cast<Stat>((d / den) * 100 + lo);
+}
 constexpr Stat Steal(Stat before, Stat after, Stat percent, bool eligible = true)
 {
     return eligible ? Percent(Positive(before) - std::min(Positive(before), Positive(after)), percent) : 0;

@@ -251,7 +251,18 @@ void InitMonster(Monster &monster, Direction rd, size_t typeIndex, Point positio
 		monster.mode = MonsterMode::SpecialMeleeAttack;
 	}
 
-	if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
+	if (HelysRpgMode()) {
+        using namespace two_fronts::rpg;
+        const auto factor = DifficultyStatMultiplier(sgGameInitInfo.nDifficulty);
+        monster.maxHitPoints = Multiply(monster.maxHitPoints, DifficultyHpMultiplier(sgGameInitInfo.nDifficulty));
+        monster.hitPoints = monster.maxHitPoints;
+        monster.minDamage = Multiply(monster.minDamage, factor);
+        monster.maxDamage = Multiply(monster.maxDamage, factor);
+        monster.minDamageSpecial = Multiply(monster.minDamageSpecial, factor);
+        monster.maxDamageSpecial = Multiply(monster.maxDamageSpecial, factor);
+        monster.armorClass = Multiply(monster.armorClass, factor);
+        if (sgGameInitInfo.nDifficulty >= DIFF_HELL) monster.resistance = monster.data().resistanceHell;
+    } else if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
 		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,3);
 		if (gbIsHellfire)
 			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 100 : 50) << 6);
@@ -1120,7 +1131,7 @@ void MonsterAttackMonster(Monster &attacker, Monster &target, int64_t hper, int6
 		hit = 0;
 	if (target.tryLiftGargoyle())
 		return;
-	if (hit >= hper)
+	if (!HelysRpgMode() && hit >= hper)
 		return;
 
 	const auto dam = two_fronts::rpg::SignedScale(RandomStatBetween(mind, maxd),64);
@@ -1198,11 +1209,11 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t 
 	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK || (player.HelysPhaseActive() && player.isWalking())) && player._pBlockFlag) {
 		blkper = GenerateRnd(100);
 	}
-	auto blk = two_fronts::rpg::SignedSub(player.GetBlockChance(), monster.level(sgGameInitInfo.nDifficulty) * 2);
+	auto blk = HelysRpgMode() ? player.GetBlockChance(false) : two_fronts::rpg::SignedSub(player.GetBlockChance(), monster.level(sgGameInitInfo.nDifficulty) * 2);
 	if (player.HelysAbsoluteBlock()) blk = std::max<int64_t>(100,blk);
 	const auto rawBlock = blk;
 	blk = std::clamp<int64_t>(blk, 0, 100);
-	if (hper >= hit)
+	if (!HelysRpgMode() && hper >= hit)
 		return;
 	if (blkper < blk) {
 		const Direction dir = GetDirection(player.position.tile, monster.position.tile);
@@ -3366,7 +3377,16 @@ std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMons
 		monster.goal = MonsterGoal::Inquiring;
 	}
 
-	if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
+	if (HelysRpgMode()) {
+        using namespace two_fronts::rpg;
+        const auto factor = DifficultyStatMultiplier(sgGameInitInfo.nDifficulty);
+        monster.maxHitPoints = Multiply(monster.maxHitPoints, DifficultyHpMultiplier(sgGameInitInfo.nDifficulty));
+        monster.hitPoints = monster.maxHitPoints;
+        monster.minDamage = Multiply(monster.minDamage, factor);
+        monster.maxDamage = Multiply(monster.maxDamage, factor);
+        monster.minDamageSpecial = Multiply(monster.minDamageSpecial, factor);
+        monster.maxDamageSpecial = Multiply(monster.maxDamageSpecial, factor);
+    } else if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
 		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,3);
 		if (gbIsHellfire)
 			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 100 : 50) << 6);
@@ -3396,7 +3416,9 @@ std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMons
 	if (uniqueMonsterData.customArmorClass != 0) {
 		monster.armorClass = uniqueMonsterData.customArmorClass;
 
-		if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
+		if (HelysRpgMode()) {
+			monster.armorClass = two_fronts::rpg::Multiply(monster.armorClass, two_fronts::rpg::DifficultyStatMultiplier(sgGameInitInfo.nDifficulty));
+		} else if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
 			monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, NightmareAcBonus);
 		} else if (sgGameInitInfo.nDifficulty == DIFF_HELL) {
 			monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, HellAcBonus);
@@ -3872,6 +3894,8 @@ void AddDoppelganger(Monster &monster)
 
 void ApplyMonsterDamage(DamageType damageType, Monster &monster, int64_t damage)
 {
+	if (HelysRpgMode() && damageType == DamageType::Physical)
+		damage = two_fronts::rpg::ArmorMitigate(damage, monster.armorClass);
 	lua::OnMonsterTakeDamage(&monster, damage, static_cast<int>(damageType));
 
 	monster.hitPoints = two_fronts::rpg::SignedSub(monster.hitPoints, two_fronts::rpg::Positive(damage));
@@ -4495,7 +4519,10 @@ void PrintMonstHistory(int mt)
 			hpBonusNightmare = (!gbIsMultiplayer ? 50 : 100);
 			hpBonusHell = (!gbIsMultiplayer ? 100 : 200);
 		}
-		if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
+		if (HelysRpgMode()) {
+			minHP = two_fronts::rpg::Multiply(minHP, two_fronts::rpg::DifficultyHpMultiplier(sgGameInitInfo.nDifficulty));
+			maxHP = two_fronts::rpg::Multiply(maxHP, two_fronts::rpg::DifficultyHpMultiplier(sgGameInitInfo.nDifficulty));
+		} else if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
 			minHP = 3 * minHP + hpBonusNightmare;
 			maxHP = 3 * maxHP + hpBonusNightmare;
 		} else if (sgGameInitInfo.nDifficulty == DIFF_HELL) {
@@ -4505,7 +4532,7 @@ void PrintMonstHistory(int mt)
 		AddInfoBoxString(FormatRuntime(_("Hit Points: {:d}-{:d}"), minHP, maxHP));
 	}
 	if (MonsterKillCounts[mt] >= 15) {
-		const int res = (sgGameInitInfo.nDifficulty != DIFF_HELL) ? MonstersData[mt].resistance : MonstersData[mt].resistanceHell;
+		const int res = (sgGameInitInfo.nDifficulty < DIFF_HELL) ? MonstersData[mt].resistance : MonstersData[mt].resistanceHell;
 		if ((res & (RESIST_MAGIC | RESIST_FIRE | RESIST_LIGHTNING | IMMUNE_MAGIC | IMMUNE_FIRE | IMMUNE_LIGHTNING)) == 0) {
 			AddInfoBoxString(_("No magic resistance"));
 		} else {

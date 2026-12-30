@@ -2658,10 +2658,10 @@ void CalcPlrPrimaryStats(Player &player, two_fronts::rpg::Stat strength, two_fro
 		vitality = two_fronts::rpg::SignedSub(vitality, 2 * playerLevel);
 	}
 
-	player._pStrength = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(strength, player._pBaseStr), 0, 750);
-	player._pMagic = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(magic, player._pBaseMag), 0, 750);
-	player._pDexterity = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(dexterity, player._pBaseDex), 0, 750);
-	player._pVitality = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(vitality, player._pBaseVit), 0, 750);
+	player._pStrength = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(strength, player._pBaseStr), 0, HelysRpgMode() ? two_fronts::rpg::MaxStat : 750);
+	player._pMagic = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(magic, player._pBaseMag), 0, HelysRpgMode() ? two_fronts::rpg::MaxStat : 750);
+	player._pDexterity = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(dexterity, player._pBaseDex), 0, HelysRpgMode() ? two_fronts::rpg::MaxStat : 750);
+	player._pVitality = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(vitality, player._pBaseVit), 0, HelysRpgMode() ? two_fronts::rpg::MaxStat : 750);
 }
 
 void CalcPlrLightRadius(Player &player, int lrad)
@@ -2781,14 +2781,14 @@ void CalcPlrLifeMana(Player &player, two_fronts::rpg::Stat vitality, two_fronts:
     using namespace two_fronts::rpg;
     life = SignedAdd(life, SignedScale(Positive(SignedAdd(life, player._pMaxHPBase)), poolPercent, 100));
     mana = SignedAdd(mana, SignedScale(Positive(SignedAdd(mana, player._pMaxManaBase)), poolPercent, 100));
-	player._pMaxHP = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(life, player._pMaxHPBase), 1 << 6, 2000 << 6);
+	player._pMaxHP = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(life, player._pMaxHPBase), 1 << 6, HelysRpgMode() ? two_fronts::rpg::MaxStat : 2000 << 6);
 	player._pHitPoints = std::min(two_fronts::rpg::SignedAdd(life, player._pHPBase), player._pMaxHP);
 
 	if (&player == MyPlayer && player.hasNoLife()) {
 		SetPlayerHitPoints(player, 0);
 	}
 
-	player._pMaxMana = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(mana, player._pMaxManaBase), 0, 2000 << 6);
+	player._pMaxMana = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(mana, player._pMaxManaBase), 0, HelysRpgMode() ? two_fronts::rpg::MaxStat : 2000 << 6);
 	player._pMana = std::min(two_fronts::rpg::SignedAdd(mana, player._pManaBase), player._pMaxMana);
 }
 
@@ -3401,6 +3401,12 @@ void GetItemAttrs(Item &item, _item_indexes itemData, int lvl)
 		rndv = 5 * (itemlevel + 16) + GenerateRnd(10 * (itemlevel + 16));
 		break;
 	case DIFF_HELL:
+	case DIFF_INFERNO:
+	case DIFF_ABYSS:
+	case DIFF_CATACLYSM:
+	case DIFF_APOCALYPSE:
+	case DIFF_HELYS:
+	default:
 		rndv = 5 * (itemlevel + 32) + GenerateRnd(10 * (itemlevel + 32));
 		break;
 	}

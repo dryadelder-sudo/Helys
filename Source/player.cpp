@@ -343,7 +343,6 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	const auto rings = player.HelysResonanceCount();
 	const auto percent = two_fronts::rpg::SignedSub(player._pIBonusDam, otherGun ? ScaledAffix(other._iPLDam,rings) : 0);
 	const auto flat = two_fronts::rpg::SignedSub(player._pIBonusDamMod, otherGun ? ScaledAffix(other._iPLDamMod,rings) : 0);
-	const auto toHit = two_fronts::rpg::SignedSub(player.GetRangedPiercingToHit(), otherGun ? ScaledAffix(other._iPLToHit,rings) : 0);
 	const auto flags = player._pIFlags;
 	const auto rarity = player.HelysEquipItem(item).rarity;
 	const auto series = rarity==EquipRarity::Godlike ? UniqueSeries::SuperRare : rarity==EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None;
@@ -365,7 +364,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		};
 		auto apply = [&](Monster &monster,two_fronts::rpg::Stat amount) {
             const auto before = monster.hitPoints;
-			const auto physical = overcharge::Damage(two_fronts::rpg::SignedScale(amount,64), overchargeStep);
+			const auto physical = overcharge::Damage(two_fronts::rpg::SignedScale(two_fronts::rpg::CriticalDamage(amount, player._pDexterity, GenerateRnd(100)),64), overchargeStep);
 			ApplyMonsterDamage(DamageType::Physical,monster,physical);
             if (unique && profile.element > 0) {
                 // Three distinct elements; immunity is evaluated individually.
@@ -385,8 +384,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		Monster *victim = aim.monster;
 		bool direct = false;
 		if (victim && eligible(*victim) && !victim->tryLiftGargoyle()) {
-			const int chance = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedSub(toHit,player.CalculateArmorPierce(victim->armorClass,false,&item)),5,95);
-			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
+			direct = true;
 			if (direct) {
 				const auto directDamage = unique ? two_fronts::rpg::SignedScale(damage, ResonanceMultiplier(UniqueDamageMultiplier(GenerateRnd(10000)<ResonanceChance(5,rings)),rings)) : damage;
 				apply(*victim,directDamage);
@@ -878,7 +876,7 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 	if (monster.tryLiftGargoyle())
 		return true;
 
-	if (hit >= hper) {
+	if (!HelysRpgMode() && hit >= hper) {
 #ifdef _DEBUG
 		if (!DebugGodMode)
 #endif
@@ -898,7 +896,9 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 	dam = two_fronts::rpg::SignedAdd(dam, player._pDamageMod);
 
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
-	if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::CriticalStrike)) {
+	if (HelysRpgMode()) {
+		dam = two_fronts::rpg::CriticalDamage(dam, player._pDexterity, GenerateRnd(100));
+	} else if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::CriticalStrike)) {
 		if (GenerateRnd(100) < player.getCharacterLevel()) {
 			dam = two_fronts::rpg::SignedScale(dam, 2);
 		}
@@ -2113,6 +2113,7 @@ two_fronts::rpg::Stat Player::GetCurrentAttributeValue(CharacterAttribute attrib
 
 two_fronts::rpg::Stat Player::GetMaximumAttributeValue(CharacterAttribute attribute) const
 {
+	if (HelysRpgMode()) return two_fronts::rpg::BaseAttributeCap;
 	const ClassAttributes &attr = getClassAttributes();
 	switch (attribute) {
 	case CharacterAttribute::Strength:
@@ -2416,7 +2417,7 @@ two_fronts::rpg::Stat Player::HelysPenetration(bool elemental, const Item *firin
 {
     using namespace two_fronts;
     using namespace two_fronts::rpg;
-    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) return 0;
+    if (gbIsMultiplayer || gbVanilla || gbIsSpawn || !elemental) return 0;
     Stat result = 0;
     unsigned resonance = 0;
     for (const auto &item : InvBody) {
@@ -2765,12 +2766,12 @@ void Player::setCharacterLevel(two_fronts::rpg::Level level)
 
 two_fronts::rpg::Level Player::getMaxCharacterLevel() const
 {
-	return GetMaximumCharacterLevel();
+	return HelysRpgMode() ? two_fronts::rpg::TechnicalLevelCap : GetMaximumCharacterLevel();
 }
 
 uint64_t Player::getNextExperienceThreshold() const
 {
-	return GetNextExperienceThresholdForLevel(this->getCharacterLevel());
+	return HelysRpgMode() ? two_fronts::rpg::ExperienceForLevel(std::min(getMaxCharacterLevel(), getCharacterLevel() + 1)) : GetNextExperienceThresholdForLevel(this->getCharacterLevel());
 }
 
 two_fronts::rpg::Stat Player::calculateBaseLife() const
@@ -3257,38 +3258,42 @@ two_fronts::rpg::Stat CalcStatDiff(Player &player)
 	return diff;
 }
 
-void NextPlrLevel(Player &player)
+static void AdvancePlrLevel(Player &player, two_fronts::rpg::Level target)
 {
-	player.setCharacterLevel(player.getCharacterLevel() + 1);
+	const auto oldLevel = player.getCharacterLevel();
+	player.setCharacterLevel(target);
+	const auto gained = player.getCharacterLevel() - oldLevel;
 
 	CalcPlrInv(player, true);
 
-	if (player.IsTwoFrontsMarine()) {
+	if (player.IsTwoFrontsMarine() && (!HelysRpgMode() || player.getCharacterLevel() <= 50)) {
 		const int level = player.getCharacterLevel();
 		ModifyPlrStr(player, two_fronts::MarineAttributeGain(level, player._pBaseStr));
 		ModifyPlrMag(player, two_fronts::MarineAttributeGain(level, player._pBaseMag));
 		ModifyPlrDex(player, two_fronts::MarineAttributeGain(level, player._pBaseDex));
 		ModifyPlrVit(player, two_fronts::MarineAttributeGain(level, player._pBaseVit));
+	} else if (HelysRpgMode()) {
+		player._pStatPts = std::min(CalcStatDiff(player), two_fronts::rpg::Add(player._pStatPts, two_fronts::rpg::Multiply(gained, player.IsTwoFrontsMarine() ? 10 : 5)));
 	} else if (CalcStatDiff(player) < 5) {
 		player._pStatPts = CalcStatDiff(player);
 	} else {
 		player._pStatPts = two_fronts::rpg::SignedAdd(player._pStatPts, 5);
 	}
-	const int hp = player.getClassAttributes().lvlLife;
+	const auto hp = two_fronts::rpg::Multiply(player.getClassAttributes().lvlLife, gained);
 
-	player._pMaxHP += hp;
+	player._pMaxHP = two_fronts::rpg::SignedAdd(player._pMaxHP, hp);
 	player._pHitPoints = player._pMaxHP;
-	player._pMaxHPBase += hp;
+	player._pMaxHPBase = two_fronts::rpg::SignedAdd(player._pMaxHPBase, hp);
 	player._pHPBase = player._pMaxHPBase;
 
 	if (&player == MyPlayer) {
 		RedrawComponent(PanelDrawComponent::Health);
 	}
 
-	const int mana = player.getClassAttributes().lvlMana;
+	const auto mana = two_fronts::rpg::Multiply(player.getClassAttributes().lvlMana, gained);
 
-	player._pMaxMana += mana;
-	player._pMaxManaBase += mana;
+	player._pMaxMana = two_fronts::rpg::SignedAdd(player._pMaxMana, mana);
+	player._pMaxManaBase = two_fronts::rpg::SignedAdd(player._pMaxManaBase, mana);
 
 	if (HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
 		player._pMana = player._pMaxMana;
@@ -3307,6 +3312,11 @@ void NextPlrLevel(Player &player)
 	PlaySFX(SfxID::ItemSign);
 }
 
+void NextPlrLevel(Player &player)
+{
+    if (!player.isMaxCharacterLevel()) AdvancePlrLevel(player, player.getCharacterLevel() + 1);
+}
+
 void Player::_addExperience(uint64_t experience, int levelDelta)
 {
 	if (this != MyPlayer || hasNoLife())
@@ -3317,7 +3327,7 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 	}
 
 	// Adjust xp based on difference between the players current level and the target level (usually a monster level)
-	uint64_t clampedExp = two_fronts::rpg::ScaleExperience(experience, levelDelta);
+	uint64_t clampedExp = HelysRpgMode() ? experience : two_fronts::rpg::ScaleExperience(experience, levelDelta);
 
 	// Prevent power leveling
 	if (gbIsMultiplayer) {
@@ -3328,7 +3338,7 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 
 	lua::OnPlayerGainExperience(this, clampedExp);
 
-	const uint64_t maxExperience = gbIsMultiplayer ? std::min<uint64_t>(GetNextExperienceThresholdForLevel(getMaxCharacterLevel()), UINT32_MAX) : GetNextExperienceThresholdForLevel(getMaxCharacterLevel());
+	const uint64_t maxExperience = HelysRpgMode() ? two_fronts::rpg::ExperienceForLevel(getMaxCharacterLevel()) : gbIsMultiplayer ? std::min<uint64_t>(GetNextExperienceThresholdForLevel(getMaxCharacterLevel()), UINT32_MAX) : GetNextExperienceThresholdForLevel(getMaxCharacterLevel());
 
 	// ensure we only add enough experience to reach the max experience cap so we don't overflow
 	_pExperience = two_fronts::rpg::GainExperience(_pExperience, clampedExp, maxExperience);
@@ -3337,6 +3347,14 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 		RedrawEverything();
 	}
 
+	// Bulk progression avoids a frame-long loop even for a saturated reward.
+    if (HelysRpgMode()) {
+        const auto target = two_fronts::rpg::LevelForExperience(_pExperience);
+        while (IsTwoFrontsMarine() && getCharacterLevel() < 50 && getCharacterLevel() < target)
+            NextPlrLevel(*this);
+        if (target > getCharacterLevel()) AdvancePlrLevel(*this, target);
+        return;
+    }
 	// Increase player level if applicable
 	while (!isMaxCharacterLevel() && _pExperience >= getNextExperienceThreshold()) {
 		// NextPlrLevel increments character level which changes the next experience threshold
@@ -3728,15 +3746,22 @@ void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat
         using namespace two_fronts;
         using namespace two_fronts::rpg;
         const auto rings = player.HelysResonanceCount();
+        const Stat incoming = totalDamage;
+        const bool physical = damageType == DamageType::Physical;
+        if (physical) totalDamage = ArmorMitigate(totalDamage, player.GetArmor());
+        bool godlike = false;
+        int reduction = 0, ignore = 0;
+        Stat absorb = 0;
         for (const auto &item : player.InvBody) {
-            const auto profile = DefenseStats(EquippedDefenseKind(item));
-            if (profile.ignore > 0 && GenerateRnd(10000) < ResonanceChance(profile.ignore,rings)) {
-                totalDamage = 0;
-                break;
-            }
-            totalDamage = SignedScale(totalDamage,100-std::min<Stat>(100,ScaledAffix(profile.reduction,rings)),100);
-            totalDamage = Positive(SignedSub(totalDamage,SignedScale(ScaledAffix(profile.absorb,rings),64)));
+            const auto kind = EquippedDefenseKind(item);
+            godlike |= IsGodlikeDefense(kind);
+            reduction = std::min(90, reduction + PassiveReduction(kind,rings));
+            ignore = std::min(5000, ignore + PassiveIgnoreChance(kind,rings));
+            absorb = Add(absorb, SignedScale(ScaledAffix(DefenseStats(kind).absorb,rings),64));
         }
+        const bool ignored = ignore > 0 && GenerateRnd(10000) < ignore;
+        totalDamage = ignored ? 0 : Positive(SignedSub(Percent(totalDamage,100-reduction),absorb));
+        if (physical) totalDamage = GodlikePhysicalFloor(totalDamage,incoming,godlike,ignored);
     }
 	if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));

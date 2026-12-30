@@ -2682,7 +2682,7 @@ std::expected<void, std::string> LoadGame(bool firstflag)
 
 	LoadPlayer(file, myPlayer);
 
-	if (sgGameInitInfo.nDifficulty < DIFF_NORMAL || sgGameInitInfo.nDifficulty > DIFF_HELL)
+	if (sgGameInitInfo.nDifficulty < DIFF_NORMAL || sgGameInitInfo.nDifficulty > (HelysRpgMode() ? DIFF_HELYS : DIFF_HELL))
 		sgGameInitInfo.nDifficulty = DIFF_NORMAL;
 
 	for (int i = 0; i < giNumberQuests; i++)
