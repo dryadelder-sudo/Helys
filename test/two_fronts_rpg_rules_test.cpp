@@ -6,6 +6,15 @@ using namespace devilution::two_fronts::rpg;
 
 int main()
 {
+    static_assert(MonsterExperience(100, 1, false) == 100);
+    static_assert(MonsterExperience(100, 2, false) == 2200);
+    static_assert(MonsterExperience(100, 4, true) == 8800);
+    static_assert(MonsterExperience(5000000000ULL, 1, false) == 5000000000ULL);
+    static_assert(MonsterExperience(5000000000ULL, 4, true) == 40000008000ULL);
+    static_assert(MonsterExperience(MaxExperience, 1, false) == MaxExperience);
+    static_assert(MonsterExperience(MaxExperience / 2 + 1, 1, true) == MaxExperience);
+    static_assert(MonsterExperience(MaxExperience - 999, 4, true) == MaxExperience);
+    static_assert(MonsterExperience(5000000000ULL, 4, true) / 4 == 10000002000ULL);
     static_assert(Percent(400, 150) == 600);
     static_assert(Steal(400, 0, 150) == 600);
     static_assert(Steal(600, 200, 150) == 600);

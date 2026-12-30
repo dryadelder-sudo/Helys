@@ -1053,7 +1053,7 @@ two_fronts::rpg::Stat CalcStatDiff(Player &player);
 #ifdef _DEBUG
 void NextPlrLevel(Player &player);
 #endif
-void AddPlrMonstExper(int lvl, unsigned int exp, char pmask);
+void AddPlrMonstExper(int lvl, uint64_t exp, char pmask);
 void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP = 0, two_fronts::rpg::Stat frac = 0, DeathReason deathReason = DeathReason::MonsterOrTrap, Monster *source = nullptr, MissileID sourceMissile = MissileID::Arrow);
 void InitPlayer(Player &player, bool FirstTime);
 void InitMultiView();

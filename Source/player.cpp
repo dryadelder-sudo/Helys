@@ -3249,7 +3249,7 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 	if (gbIsMultiplayer) {
 		// for low level characters experience gain is capped to 1/20 of current levels xp
 		// for high level characters experience gain is capped to 200 * current level - this is a smaller value than 1/20 of the exp needed for the next level after level 5.
-		clampedExp = std::min<uint64_t>({ clampedExp, /* level 1-5: */ getNextExperienceThreshold() / 20U, /* level 6-50: */ 200U * getCharacterLevel() });
+		clampedExp = std::min<uint64_t>({ clampedExp, /* level 1-5: */ getNextExperienceThreshold() / 20U, /* level 6-50: */ 200ULL * getCharacterLevel() });
 	}
 
 	lua::OnPlayerGainExperience(this, clampedExp);
@@ -3272,7 +3272,7 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 	NetSendCmdParam1(false, CMD_PLRLEVEL, getCharacterLevel());
 }
 
-void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
+void AddPlrMonstExper(int lvl, uint64_t exp, char pmask)
 {
 	unsigned totplrs = 0;
 	for (size_t i = 0; i < Players.size(); i++) {
@@ -3282,7 +3282,7 @@ void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
 	}
 
 	if (totplrs != 0) {
-		const unsigned e = exp / totplrs;
+		const uint64_t e = exp / totplrs;
 		if ((pmask & (1 << MyPlayerId)) != 0)
 			MyPlayer->addExperience(e, lvl);
 	}

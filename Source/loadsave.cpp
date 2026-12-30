@@ -1727,7 +1727,7 @@ void SaveMonster(SaveHelper *file, Monster &monster, MonsterConversionData *mons
 	if (monsterConversionData != nullptr)
 		file->WriteLE<uint16_t>(monsterConversionData->experience);
 	else
-		file->WriteLE<uint16_t>(static_cast<uint16_t>(std::min<unsigned>(std::numeric_limits<uint16_t>::max(), monster.exp(sgGameInitInfo.nDifficulty))));
+		file->WriteLE<uint16_t>(static_cast<uint16_t>(std::min<uint64_t>(std::numeric_limits<uint16_t>::max(), monster.exp(sgGameInitInfo.nDifficulty))));
 
 	if (monsterConversionData != nullptr)
 		file->WriteLE<uint8_t>(monsterConversionData->toHit);

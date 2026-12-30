@@ -28,6 +28,7 @@
 #include "tables/monstdat.h"
 #include "tables/spelldat.h"
 #include "tables/textdat.h"
+#include "two_fronts/rpg_rules.hpp"
 #include "utils/language.h"
 
 namespace devilution {
@@ -356,21 +357,10 @@ struct Monster { // note: missing field _mAFNum
 	 * @param difficulty - difficulty on which calculation is performed
 	 * @return Monster's experience points, including bonuses from difficulty and monster being unique
 	 */
-	unsigned int exp(_difficulty difficulty) const
+	uint64_t exp(_difficulty difficulty) const
 	{
-		unsigned int monsterExp = data().exp;
-
-		if (difficulty == DIFF_NIGHTMARE) {
-			monsterExp = 2 * (monsterExp + 1000);
-		} else if (difficulty == DIFF_HELL) {
-			monsterExp = 4 * (monsterExp + 1000);
-		}
-
-		if (isUnique()) {
-			monsterExp *= 2;
-		}
-
-		return monsterExp;
+		const unsigned multiplier = difficulty == DIFF_HELL ? 4 : difficulty == DIFF_NIGHTMARE ? 2 : 1;
+		return two_fronts::rpg::MonsterExperience(data().exp, multiplier, isUnique());
 	}
 
 	/**

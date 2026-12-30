@@ -142,7 +142,7 @@ struct MonsterData {
 	SelectionRegion selectionRegion = SelectionRegion::None;
 	/** Using monster_treasure */
 	uint16_t treasure = 0;
-	uint16_t exp = 0;
+	uint64_t exp = 0;
 	int64_t helysElementPenetration = 0;
 
 	[[nodiscard]] const char *spritePath() const;

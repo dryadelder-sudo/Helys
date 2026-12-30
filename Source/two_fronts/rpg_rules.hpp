@@ -27,6 +27,18 @@ constexpr Experience GainExperience(Experience current, Experience amount, Exper
     current = std::min(current, cap);
     return current + std::min(amount, cap - current);
 }
+// Monster rewards are unsigned through table loading, difficulty bonuses,
+// unique bonuses and party distribution. Never wrap to a smaller reward.
+constexpr Experience MultiplyExperience(Experience value, Experience factor)
+{
+    return factor != 0 && value > MaxExperience / factor ? MaxExperience : value * factor;
+}
+constexpr Experience MonsterExperience(Experience base, unsigned difficultyMultiplier, bool unique)
+{
+    if (difficultyMultiplier > 1)
+        base = MultiplyExperience(GainExperience(base, 1000, MaxExperience), difficultyMultiplier);
+    return unique ? MultiplyExperience(base, 2) : base;
+}
 constexpr std::uint32_t PercentScale = 100000;
 
 constexpr Stat MinStat = std::numeric_limits<Stat>::min();
