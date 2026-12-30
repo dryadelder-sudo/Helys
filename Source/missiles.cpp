@@ -107,19 +107,19 @@ void Missile::setAnimation(MissileGraphicID animtype)
 
 namespace {
 
-int AddClassHealingBonus(int hp, HeroClass heroClass, SpellID spellId)
+int64_t AddClassHealingBonus(int64_t hp, HeroClass heroClass, SpellID spellId)
 {
 	const ClassAttributes &classAttributes = GetClassAttributes(heroClass);
 	if (spellId == SpellID::HealOther) {
-		return hp * classAttributes.healOtherRestoreLife >> 6;
+		return two_fronts::rpg::SignedScale(hp, classAttributes.healOtherRestoreLife,64);
 	}
-	return hp * classAttributes.splRestoreLife >> 6;
+	return two_fronts::rpg::SignedScale(hp, classAttributes.splRestoreLife,64);
 }
 
-int ScaleSpellEffect(int base, int spellLevel)
+int64_t ScaleSpellEffect(int64_t base, int spellLevel)
 {
 	for (int i = 0; i < spellLevel; i++) {
-		base += base / 8;
+		base = two_fronts::rpg::SignedAdd(base, base / 8);
 	}
 
 	return base;
@@ -319,13 +319,13 @@ bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat m
 	if (!shift)
 		dam = two_fronts::rpg::SignedScale(dam,64);
 	if (resist)
-		dam >>= 2;
+		dam = two_fronts::rpg::SignedScale(dam,25 + std::min<int64_t>(75, player.HelysPenetration(true)),100);
 
 	if (&player == MyPlayer) {
 		const auto before = monster.hitPoints;
 		ApplyMonsterDamage(damageType, monster, dam);
-		if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && missileData.isArrow() && damageType == DamageType::Physical)
-			MyPlayer->HelysLeech(before, monster.hitPoints, player._pIFlags);
+		if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn)
+			MyPlayer->HelysLeech(before, monster.hitPoints, player._pIFlags, nullptr, !missileData.isArrow());
 	}
 
 	if (monster.hasNoLife()) {
@@ -725,7 +725,7 @@ bool GuardianTryFireAt(Missile &missile, Point target)
 		return false;
 
 	const Player &player = Players[missile._misource];
-	int dmg = GenerateRnd(10) + (player.getCharacterLevel() / 2) + 1;
+	int64_t dmg = GenerateRnd(10) + (player.getCharacterLevel() / 2) + 1;
 	dmg = ScaleSpellEffect(dmg, missile._mispllvl);
 
 	const Direction dir = GetDirection(position, target);
@@ -882,7 +882,7 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 
 	switch (spell) {
 	case SpellID::Firebolt: {
-		const int min = (myPlayer._pMagic / 8) + spellLevel + 1;
+		const auto min = two_fronts::rpg::SignedAdd(myPlayer._pMagic / 8, spellLevel + 1);
 		return { min, min + 9 };
 	}
 	case SpellID::Healing:
@@ -896,9 +896,9 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 	case SpellID::Lightning:
 		return { 2, 2 + static_cast<int>(myPlayer.getCharacterLevel()) };
 	case SpellID::Flash: {
-		int min = ScaleSpellEffect(static_cast<int>(myPlayer.getCharacterLevel()), spellLevel);
-		min += min / 2;
-		return { min, min * 2 };
+		auto min = ScaleSpellEffect(myPlayer.getCharacterLevel(), spellLevel);
+		min = two_fronts::rpg::SignedAdd(min,min / 2);
+		return { min, two_fronts::rpg::SignedScale(min,2) };
 	};
 	case SpellID::Identify:
 	case SpellID::TownPortal:
@@ -956,8 +956,8 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 	case SpellID::RuneOfImmolation:
 	case SpellID::RuneOfNova:
 		return {
-			ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 5) / 2, spellLevel) * 5,
-			ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 30) / 2, spellLevel) * 5
+			two_fronts::rpg::SignedScale(ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 5) / 2, spellLevel),5),
+			two_fronts::rpg::SignedScale(ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 30) / 2, spellLevel),5)
 		};
 	case SpellID::Inferno: {
 		int max = static_cast<int>(myPlayer.getCharacterLevel()) + 4;
@@ -975,11 +975,11 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 			ScaleSpellEffect((2 * static_cast<int>(myPlayer.getCharacterLevel())) + 40, spellLevel)
 		};
 	case SpellID::ChargedBolt:
-		return { 1, static_cast<int>(std::clamp<two_fronts::rpg::Stat>(1 + myPlayer._pMagic / 4,0,INT32_MAX)) };
+		return { 1, 1 + myPlayer._pMagic / 4 };
 	case SpellID::HolyBolt:
 		return { static_cast<int>(myPlayer.getCharacterLevel()) + 9, static_cast<int>(myPlayer.getCharacterLevel()) + 18 };
 	case SpellID::BloodStar: {
-		const int min = (myPlayer._pMagic / 2) + (3 * spellLevel) - (myPlayer._pMagic / 8);
+		const auto min = two_fronts::rpg::SignedAdd(myPlayer._pMagic / 2 - myPlayer._pMagic / 8, 3 * spellLevel);
 		return { min, min };
 	}
 	default:
@@ -1109,7 +1109,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 	hper = std::max<two_fronts::rpg::Stat>(hper,minhit);
 
 	int blk = 100;
-	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK) && player._pBlockFlag) {
+	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK || (player.HelysPhaseActive() && player.isWalking())) && player._pBlockFlag) {
 		blk = GenerateRnd(100);
 	}
 
@@ -1183,7 +1183,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
         const auto &right = player.InvBody[INVLOC_HAND_RIGHT];
         const bool shield = (left._itype == ItemType::Shield && player.CanUseItem(left)) || (right._itype == ItemType::Shield && player.CanUseItem(right));
         if (monster != nullptr && !monster->hasNoLife() && !monster->isImmune(mtype, damageType)) {
-            auto reflected = two_fronts::rpg::Reflection(dam, resper, 0, shield);
+            auto reflected = two_fronts::rpg::Reflection(dam, resper, monster->data().helysElementPenetration, shield);
             if (monster->isResistant(mtype, damageType)) reflected /= 4;
             const auto actual = std::min(reflected, two_fronts::rpg::Positive(monster->hitPoints));
             if (actual > 0) {
@@ -1201,7 +1201,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 	}
 
 	if (resper > 0) {
-        dam = two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance);
+        dam = two_fronts::rpg::ElementDamage(dam, resper, monster != nullptr && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer ? monster->data().helysElementPenetration : 0, MaxResistance);
 		if (&player == MyPlayer) {
 			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
 		}
@@ -1625,7 +1625,7 @@ void AddLightningWall(Missile &missile, AddMissileParameter &parameter)
 void AddBigExplosion(Missile &missile, AddMissileParameter & /*parameter*/)
 {
 	if (missile.sourceType() == MissileSource::Player) {
-		int dmg = (2 * (missile.sourcePlayer()->getCharacterLevel() + GenerateRndSum(10, 2))) + 4;
+		int64_t dmg = (2 * (missile.sourcePlayer()->getCharacterLevel() + GenerateRndSum(10, 2))) + 4;
 		dmg = ScaleSpellEffect(dmg, missile._mispllvl);
 
 		missile._midam = dmg;
@@ -1977,7 +1977,7 @@ void AddFireWall(Missile &missile, AddMissileParameter &parameter)
 {
 	missile._midam = GenerateRndSum(10, 2) + 2;
 	missile._midam += missile._misource >= 0 ? Players[missile._misource].getCharacterLevel() : currlevel; // BUGFIX: missing parenthesis around ternary (fixed)
-	missile._midam <<= 3;
+	missile._midam = two_fronts::rpg::SignedScale(missile._midam,8);
 	UpdateMissileVelocity(missile, parameter.dst, 16);
 	const int i = missile._mispllvl;
 	missile.duration = 10;
@@ -2144,7 +2144,7 @@ void AddFlashBottom(Missile &missile, AddMissileParameter & /*parameter*/)
 		const Player &player = *missile.sourcePlayer();
 		const int dmg = GenerateRndSum(20, player.getCharacterLevel() + 1) + player.getCharacterLevel() + 1;
 		missile._midam = ScaleSpellEffect(dmg, missile._mispllvl);
-		missile._midam += missile._midam / 2;
+		missile._midam = two_fronts::rpg::SignedAdd(missile._midam, missile._midam / 2);
 	} break;
 	case MissileSource::Monster:
 		missile._midam = missile.sourceMonster()->level(sgGameInitInfo.nDifficulty) * 2;
@@ -2164,7 +2164,7 @@ void AddFlashTop(Missile &missile, AddMissileParameter & /*parameter*/)
 			int dmg = Players[missile._misource].getCharacterLevel() + 1;
 			dmg += GenerateRndSum(20, dmg);
 			missile._midam = ScaleSpellEffect(dmg, missile._mispllvl);
-			missile._midam += missile._midam / 2;
+			missile._midam = two_fronts::rpg::SignedAdd(missile._midam, missile._midam / 2);
 		} else {
 			missile._midam = currlevel / 2;
 		}
@@ -2484,7 +2484,7 @@ void AddHealing(Missile &missile, AddMissileParameter & /*parameter*/)
 	hp <<= 6;
 
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
-	hp = hp * classAttributes.splRestoreLife >> 6;
+	hp = two_fronts::rpg::SignedScale(hp, classAttributes.splRestoreLife,64);
 	player._pHitPoints = std::min(player._pHitPoints + hp, player._pMaxHP);
 	player._pHPBase = std::min(player._pHPBase + hp, player._pMaxHPBase);
 
@@ -2569,7 +2569,7 @@ void AddWallControl(Missile &missile, AddMissileParameter &parameter)
 
 void AddInfravision(Missile &missile, AddMissileParameter & /*parameter*/)
 {
-	missile.duration = ScaleSpellEffect(1584, missile._mispllvl);
+	missile.duration = static_cast<int>(std::min<int64_t>(INT32_MAX, ScaleSpellEffect(1584, missile._mispllvl)));
 }
 
 void AddFlameWaveControl(Missile &missile, AddMissileParameter &parameter)
@@ -2714,7 +2714,7 @@ void AddChargedBolt(Missile &missile, AddMissileParameter &parameter)
 {
 	WorldTilePosition dst = parameter.dst;
 	missile._mirnd = GenerateRnd(15) + 1;
-	missile._midam = (missile._micaster == TARGET_MONSTERS) ? (GenerateRnd(Players[missile._misource]._pMagic / 4) + 1) : 15;
+	missile._midam = (missile._micaster == TARGET_MONSTERS) ? (RandomStatBetween(1, std::max<int64_t>(1, Players[missile._misource]._pMagic / 4))) : 15;
 
 	if (missile.position.start == dst) {
 		dst += parameter.midir;

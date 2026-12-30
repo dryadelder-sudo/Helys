@@ -508,13 +508,13 @@ struct ItemData {
 	std::string iSName;
 	uint8_t iMinMLvl;
 	uint8_t iDurability;
-	uint8_t iMinDam;
-	uint8_t iMaxDam;
-	uint8_t iMinAC;
-	uint8_t iMaxAC;
-	uint8_t iMinStr;
-	uint8_t iMinMag;
-	uint8_t iMinDex;
+	int64_t iMinDam;
+	int64_t iMaxDam;
+	int64_t iMinAC;
+	int64_t iMaxAC;
+	int64_t iMinStr;
+	int64_t iMinMag;
+	int64_t iMinDex;
 	ItemSpecialEffect iFlags; // ItemSpecialEffect as bit flags
 	enum item_misc_id iMiscId;
 	SpellID iSpell;
@@ -608,6 +608,9 @@ enum item_effect_type : int8_t {
 	IPL_HELYS_MANA_REGEN,
 	IPL_HELYS_LIFE_STEAL,
 	IPL_HELYS_MANA_STEAL,
+	IPL_HELYS_ARMOR_PEN,
+	IPL_HELYS_ELEMENT_PEN,
+	IPL_HELYS_FIREARM_UNIQUE,
 	IPL_INVALID = -1,
 };
 

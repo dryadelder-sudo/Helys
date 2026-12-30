@@ -1195,7 +1195,7 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t 
 	const int minhit = GetMinHit();
 	hit = std::max<int64_t>(hit, minhit);
 	int blkper = 100;
-	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK) && player._pBlockFlag) {
+	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK || (player.HelysPhaseActive() && player.isWalking())) && player._pBlockFlag) {
 		blkper = GenerateRnd(100);
 	}
 	auto blk = two_fronts::rpg::SignedSub(player.GetBlockChance(), monster.level(sgGameInitInfo.nDifficulty) * 2);
@@ -1205,13 +1205,13 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t 
 		return;
 	if (blkper < blk) {
 		const Direction dir = GetDirection(player.position.tile, monster.position.tile);
-		StartPlrBlock(player, dir);
-		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && rawBlock > 100))) {
+		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && rawBlock >= 100))) {
 			auto dam = RandomStatBetween(two_fronts::rpg::SignedScale(minDam,64), two_fronts::rpg::SignedScale(maxDam,64));
 			dam = std::max<int64_t>(two_fronts::rpg::SignedAdd(dam,two_fronts::rpg::SignedScale(player._pIGetHit,64)),64);
 			player.HelysBlockRecovery(dam, rawBlock, false);
 			if (player.wReflections > 0) CheckReflect(monster, player, dam);
 		}
+		StartPlrBlock(player, dir);
 		return;
 	}
 
@@ -3328,7 +3328,7 @@ std::expected<void, std::string> InitTRNForUniqueMonster(Monster &monster)
 std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMonsterType monsterType, size_t minionType, int bosspacksize, const UniqueMonsterData &uniqueMonsterData)
 {
 	monster.uniqueType = monsterType;
-	monster.maxHitPoints = uniqueMonsterData.mtwo_fronts::rpg::SignedScale(maxhp,64);
+	monster.maxHitPoints = two_fronts::rpg::SignedScale(uniqueMonsterData.mmaxhp,64);
 
 	if (!gbIsMultiplayer)
 		monster.maxHitPoints = std::max<int64_t>(monster.maxHitPoints / 2, 64);

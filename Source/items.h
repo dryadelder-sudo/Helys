@@ -237,6 +237,8 @@ struct Item {
 	int64_t helysManaSteal = 0;
 	int64_t helysHpRegen = 0;
 	int64_t helysManaRegen = 0;
+	int64_t helysArmorPenetration = 0;
+	int64_t helysElementPenetration = 0;
 	int64_t _iPLDamMod = 0;
 	int64_t _iPLGetHit = 0;
 	int16_t _iPLLight = 0;

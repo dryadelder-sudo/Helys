@@ -68,6 +68,7 @@
 #include "panels/ui_panels.hpp"
 #include "player.h"
 #include "two_fronts/native_binding_plan.hpp"
+#include "two_fronts/helys_unique.hpp"
 #include "two_fronts/native_art.hpp"
 #include "qol/stash.h"
 #include "quests.h"
@@ -945,7 +946,36 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
 			item.helysManaSteal = two_fronts::rpg::Add(item.helysManaSteal, r);
 		break;
-	case IPL_TARGAC:
+	case IPL_HELYS_FIREARM_UNIQUE: {
+        if (gbVanilla || gbIsSpawn || gbIsMultiplayer) break;
+        using namespace two_fronts;
+        using namespace two_fronts::rpg;
+        const auto profile = UniqueProfile(power.param1 == 1 ? UniqueSeries::Standard : UniqueSeries::SuperRare);
+        item._iPLDam = SignedAdd(item._iPLDam, profile.damage);
+        item._iPLDamMod = SignedAdd(item._iPLDamMod, profile.flat);
+        item._iPLToHit = SignedAdd(item._iPLToHit, profile.hit);
+        item.helysArmorPenetration = Add(item.helysArmorPenetration,100);
+        item.helysLifeSteal = Add(item.helysLifeSteal,profile.steal);
+        item.helysManaSteal = Add(item.helysManaSteal,profile.steal);
+        item.helysHpRegen = Add(item.helysHpRegen,profile.regenPercent-100);
+        item.helysManaRegen = Add(item.helysManaRegen,profile.regenPercent-100);
+        item._iPLStr = SignedAdd(item._iPLStr,100);
+        item._iPLMag = SignedAdd(item._iPLMag,100);
+        item._iPLDex = SignedAdd(item._iPLDex,100);
+        item._iPLVit = SignedAdd(item._iPLVit,100);
+        item._iMaxDur = DUR_INDESTRUCTIBLE;
+        item._iDurability = DUR_INDESTRUCTIBLE;
+        break;
+    }
+    case IPL_HELYS_ARMOR_PEN:
+        if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+            item.helysArmorPenetration = two_fronts::rpg::Add(item.helysArmorPenetration, r);
+        break;
+    case IPL_HELYS_ELEMENT_PEN:
+        if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+            item.helysElementPenetration = two_fronts::rpg::Add(item.helysElementPenetration, r);
+        break;
+    case IPL_TARGAC:
 		if (gbIsHellfire)
 			item._iPLEnAc = power.param1;
 		else
@@ -1463,6 +1493,17 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 
 _unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
 {
+    if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer && item._itype == ItemType::Firearm &&
+        static_cast<size_t>(item.IDidx) < AllItemsList.size()) {
+        using namespace two_fronts;
+        const auto mapping = AllItemsList[item.IDidx].iMappingId;
+        if (IsFirearmMapping(mapping)) {
+            const auto series = UniqueDropSeries(HelysUniqueRandomBelow(HelysUniqueDropDenominator, [] { return GenerateRandomNumber(); }));
+            if (series == UniqueSeries::None) return UITEM_INVALID;
+            const auto it = UniqueItemMappingIdsToIndices.find(HelysUniqueMapping(static_cast<StarterItem>(mapping-OriginalItemMappingBase),series));
+            return it == UniqueItemMappingIdsToIndices.end() ? UITEM_INVALID : static_cast<_unique_items>(it->second);
+        }
+    }
 	if (GenerateRnd(100) > uper)
 		return UITEM_INVALID;
 
@@ -3253,7 +3294,10 @@ void GetItemAttrs(Item &item, _item_indexes itemData, int lvl)
 	item._iClass = baseItemData.iClass;
 	item._iMinDam = baseItemData.iMinDam;
 	item._iMaxDam = baseItemData.iMaxDam;
-	item._iAC = baseItemData.iMinAC + GenerateRnd(baseItemData.iMaxAC - baseItemData.iMinAC + 1);
+	if (baseItemData.iMinAC >= 0 && baseItemData.iMaxAC >= baseItemData.iMinAC && baseItemData.iMaxAC <= INT32_MAX - 1)
+        item._iAC = baseItemData.iMinAC + GenerateRnd(static_cast<int>(baseItemData.iMaxAC - baseItemData.iMinAC + 1));
+    else
+        item._iAC = RandomStatBetween(baseItemData.iMinAC,baseItemData.iMaxAC);
 	item._iFlags = baseItemData.iFlags;
 	item._iMiscId = baseItemData.iMiscId;
 	item._iSpell = baseItemData.iSpell;
@@ -3430,7 +3474,11 @@ void TryRandomUniqueItem(Item &item, _item_indexes idx, int8_t mLevel, int uper,
 {
 	// If the item is a non-quest unique, find a random valid uid and force generate items to get an item with that uid.
 	if ((item._iCreateInfo & CF_UNIQUE) == 0 || item._iMiscId == IMISC_UNIQUE)
-		return;
+        return;
+    // Helys rolls select their series deterministically from the item seed.
+    // Do not reroll into another rarity or index legacy 128-element flags.
+    if (item._itype == ItemType::Firearm && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer)
+        return;
 
 	SetRndSeed(item._iSeed);
 
@@ -4146,8 +4194,14 @@ bool DoOil(Player &player, int cii)
 		return FormatRuntime(_("Life siphon to Bottle: {:+d}%"), item.helysLifeSteal);
 	case IPL_HELYS_MANA_STEAL:
 		return FormatRuntime(_("Mana siphon to Bottle: {:+d}%"), item.helysManaSteal);
-	case IPL_TARGAC:
-		return _("penetrates target's armor");
+	case IPL_HELYS_FIREARM_UNIQUE:
+        return FormatRuntime(_("Helys: {:+d}% damage, {:+d} flat, {:+d}% hit, full armor penetration, {:+d}% life/mana siphon, {:+d}% regeneration, +100 all stats, indestructible"), item._iPLDam, item._iPLDamMod, item._iPLToHit, item.helysLifeSteal, item.helysHpRegen);
+    case IPL_HELYS_ARMOR_PEN:
+        return FormatRuntime(_("Armor penetration: {:+d}%"), item.helysArmorPenetration);
+    case IPL_HELYS_ELEMENT_PEN:
+        return FormatRuntime(_("Elemental penetration: {:+d} points"), item.helysElementPenetration);
+    case IPL_TARGAC:
+        return _("penetrates target's armor");
 	case IPL_FASTATTACK:
 		if (HasAnyOf(item._iFlags, ItemSpecialEffect::QuickAttack))
 			return _("quick attack");

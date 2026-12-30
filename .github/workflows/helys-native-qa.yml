@@ -39,4 +39,4 @@ jobs:
           -DDEVILUTIONX_SYSTEM_LUA=OFF -DDEVILUTIONX_STATIC_LUA=ON
           -DDEVILUTIONX_DISABLE_EXCEPTIONS=ON -DDEVILUTIONX_DISABLE_RTTI=ON
       - name: Compile native CPU target
-        run: cmake --build build --parallel 2
+        run: cmake --build build --parallel 2 -- -k 0

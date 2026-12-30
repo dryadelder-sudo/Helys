@@ -144,6 +144,29 @@ constexpr bool HasResourceRecord(const SaveRecord &in) { return IsResourceSave(i
 using ItemStatValues = std::array<Stat,20>;
 using ItemStatRecord = std::array<uint8_t,168>;
 constexpr uint32_t ItemStatMarker = 0x32524948;
+constexpr uint32_t ItemPenMarker = 0x33524948;
+using ItemPenRecord = std::array<uint8_t,24>;
+using ItemPenValues = std::array<Stat,2>;
+constexpr ItemPenRecord EncodeItemPenetration(const ItemPenValues &v)
+{
+    ItemPenRecord out{'H','I','P',3,2,0,0,0};
+    for (unsigned i=0;i<2;++i) for(unsigned j=0;j<8;++j)
+        out[8+8*i+j]=static_cast<uint8_t>(static_cast<uint64_t>(Positive(v[i]))>>(8*j));
+    return out;
+}
+constexpr bool DecodeItemPenetration(const ItemPenRecord &in, ItemPenValues &out)
+{
+    if(in[0]!='H'||in[1]!='I'||in[2]!='P'||in[3]!=3||in[4]!=2||in[5]!=0||in[6]!=0||in[7]!=0) return false;
+    ItemPenValues staged{};
+    for(unsigned i=0;i<2;++i) {
+        uint64_t value=0;
+        for(unsigned j=0;j<8;++j) value|=static_cast<uint64_t>(in[8+8*i+j])<<(8*j);
+        if(value>static_cast<uint64_t>(MaxStat)) return false;
+        staged[i]=static_cast<Stat>(value);
+    }
+    out=staged;
+    return true;
+}
 constexpr ItemStatRecord EncodeItemStats(const ItemStatValues &v)
 {
     ItemStatRecord out{'H','I','S',2,20,0,0,0};

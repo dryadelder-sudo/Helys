@@ -314,9 +314,14 @@ struct Player {
 	bool HasInfiniteBottle() const;
 	bool DepositInfiniteBottle(two_fronts::rpg::Stat energy);
 	void UseInfiniteBottle();
-	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand = nullptr);
+	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand = nullptr, bool spell = false);
+    two_fronts::rpg::Stat HelysPenetration(bool elemental, const Item *firingHand = nullptr) const;
 	void HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental);
 	void TickHelysRegen();
+	bool HelysPhaseActive() const;
+	bool HelysPhaseCanEnter(Point tile) const;
+	two_fronts::rpg::PhaseTracker helysPhase {};
+	uint64_t helysSimulationTick = 0;
 	two_fronts::rpg::RegenCarry helysRegenCarry {};
 	unsigned helysCombatTicks = 0;
 	two_fronts::rpg::Stat RollPartialLife() const;
@@ -746,7 +751,7 @@ public:
 	 * @param monsterArmor - monster armor before applying % armor pierce
 	 * @param isMelee - indicates if it's melee or ranged combat
 	 */
-	two_fronts::rpg::Stat CalculateArmorPierce(two_fronts::rpg::Stat monsterArmor, bool isMelee) const
+	two_fronts::rpg::Stat CalculateArmorPierce(two_fronts::rpg::Stat monsterArmor, bool isMelee, const Item *firingHand = nullptr) const
 	{
 		auto tmac = monsterArmor;
 		if (_pIEnAc > 0) {
@@ -764,7 +769,7 @@ public:
 		if (tmac < 0)
 			tmac = 0;
 
-		return tmac;
+		return two_fronts::rpg::SignedScale(tmac, 100 - std::min<two_fronts::rpg::Stat>(100,HelysPenetration(false,firingHand)),100);
 	}
 
 	/**

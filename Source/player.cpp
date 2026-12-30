@@ -201,6 +201,7 @@ void ClearStateVariables(Player &player)
 
 void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
@@ -235,7 +236,7 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 // sprite/door occlusion picker, not the retired Engine camera or world ray.
 bool HelysFirearmContext(const Player &player)
 {
-	return &player == MyPlayer && player.HasFirearm() && !gbIsMultiplayer && !gbVanilla &&
+	return &player == MyPlayer && !player.HelysPhaseActive() && player.HasFirearm() && !gbIsMultiplayer && !gbVanilla &&
 	    leveltype != DTYPE_TOWN && PauseMode == 0 && !player.hasNoLife() &&
 	    !player._pLvlChanging && !player._pInvincible && !AutomapActive &&
 	    !InGameMenu() && !IsPlayerInStore() && !IsLeftPanelOpen() && !IsRightPanelOpen() &&
@@ -354,6 +355,16 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		auto apply = [&](Monster &monster,two_fronts::rpg::Stat amount) {
             const auto before = monster.hitPoints;
 			ApplyMonsterDamage(DamageType::Physical,monster,two_fronts::rpg::SignedScale(amount,64));
+            if (unique && profile.element > 0) {
+                // Three distinct elements; immunity is evaluated individually.
+                for (auto element : {DamageType::Fire, DamageType::Lightning, DamageType::Magic}) {
+                    if (monster.hasNoLife() || monster.isImmune(MissileID::Arrow, element)) continue;
+                    auto elemental = two_fronts::rpg::SignedScale(profile.element,64);
+                    if (monster.isResistant(MissileID::Arrow,element))
+                        elemental = two_fronts::rpg::SignedScale(elemental,25+std::min<int64_t>(75,player.HelysPenetration(true,&item)),100);
+                    if (elemental > 0) ApplyMonsterDamage(element,monster,elemental);
+                }
+            }
 			if (monster.hasNoLife()) M_StartKill(monster,player);
 			else M_StartHit(monster,player,two_fronts::rpg::SignedScale(amount,64));
 			if (monster.activeForTicks == 0) { monster.activeForTicks = UINT8_MAX; monster.position.last = player.position.tile; }
@@ -362,7 +373,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		Monster *victim = aim.monster;
 		bool direct = false;
 		if (victim && eligible(*victim) && !victim->tryLiftGargoyle()) {
-			const int chance = unique ? static_cast<int>(std::clamp<two_fronts::rpg::Stat>(toHit,5,95)) : std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedSub(toHit,player.CalculateArmorPierce(victim->armorClass,false)),5,95);
+			const int chance = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedSub(toHit,player.CalculateArmorPierce(victim->armorClass,false,&item)),5,95);
 			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
 			if (direct) {
 				const auto directDamage = unique ? two_fronts::rpg::SignedScale(damage, UniqueDamageMultiplier(GenerateRnd(100)<5)) : damage;
@@ -469,6 +480,7 @@ void ProcessHelysFirearms(Player &player)
 
 void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy, bool includesFirstFrame)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
@@ -523,6 +535,7 @@ player_graphic GetPlayerGraphicForSpell(SpellID spellId)
 
 void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
@@ -1379,6 +1392,11 @@ void TryDisarm(const Player &player, Object &object)
 
 void CheckNewPath(Player &player, bool pmWillBeCalled)
 {
+    if (player.HelysPhaseActive() && IsAnyOf(player.destAction, ACTION_ATTACK, ACTION_ATTACKMON, ACTION_ATTACKPLR,
+            ACTION_RATTACK, ACTION_RATTACKMON, ACTION_RATTACKPLR, ACTION_SPELL, ACTION_SPELLMON, ACTION_SPELLPLR, ACTION_SPELLWALL)) {
+        player.destAction = ACTION_NONE;
+        ClrPlrPath(player);
+    }
 	int x = 0;
 	int y = 0;
 
@@ -2208,7 +2226,7 @@ struct BottleEquipment {
     unsigned resonance = 0;
 };
 
-BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand = nullptr)
+BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand = nullptr, bool spell = false)
 {
     using namespace two_fronts;
     using namespace two_fronts::rpg;
@@ -2229,13 +2247,13 @@ BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand 
             ++result.resonance;
         // A gun gets its own weapon siphon plus non-weapon equipment;
         // the other firearm cannot credit this hit.
-        if (firingHand && &item != firingHand && item._itype == ItemType::Firearm)
+        if ((item._itype == ItemType::Firearm && &item != firingHand) || (spell && item._iClass == ICLASS_WEAPON && item._itype != ItemType::Staff))
             continue;
         const Stat life = std::max<Stat>(item.helysLifeSteal, profile.steal);
         const Stat mana = std::max<Stat>(item.helysManaSteal, profile.steal);
         result.lifeSteal = Add(result.lifeSteal, life);
         result.manaSteal = Add(result.manaSteal, mana);
-        auto flags = item._iFlags;
+        auto flags = spell ? ItemSpecialEffect::None : item._iFlags;
         if (life > 0) flags &= ~(ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5);
         if (mana > 0) flags &= ~(ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5);
         result.legacy |= flags;
@@ -2249,11 +2267,11 @@ BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand 
 }
 }
 
-void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand)
+void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand, bool spell)
 {
     using namespace two_fronts::rpg;
     if (!HasInfiniteBottle()) return;
-    const auto effects = GetBottleEquipment(*this, firingHand);
+    const auto effects = GetBottleEquipment(*this, firingHand, spell);
     Stat energy = Add(Steal(before, after, effects.lifeSteal), Steal(before, after, effects.manaSteal));
     if (HasAnyOf(effects.legacy & flags, ItemSpecialEffect::RandomStealLife)) {
         const auto actual = Positive(before) - std::min(Positive(before), Positive(after));
@@ -2262,19 +2280,68 @@ void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat afte
     DepositInfiniteBottle(std::min(energy, MaxStat - infiniteBottleEnergy));
 }
 
+two_fronts::rpg::Stat Player::HelysPenetration(bool elemental, const Item *firingHand) const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) return 0;
+    Stat result = 0;
+    unsigned resonance = 0;
+    for (const auto &item : InvBody) {
+        if (item.isEmpty() || !item._iStatFlag || (item._iMagical != ITEM_QUALITY_NORMAL && !item._iIdentified)) continue;
+        if (item._iMagical == ITEM_QUALITY_UNIQUE && static_cast<size_t>(item._iUid) < UniqueItems.size() && UniqueItems[item._iUid].mappingId == 21036) ++resonance;
+        if (item._itype == ItemType::Firearm && &item != firingHand) continue;
+        const auto rarity = HelysEquipItem(item).rarity;
+        const auto pen = elemental ? item.helysElementPenetration : std::max<Stat>(item.helysArmorPenetration, rarity != EquipRarity::Ordinary ? 100 : 0);
+        result = Add(result, pen);
+    }
+    return Percent(result, ResonanceFactor(resonance));
+}
+
+bool Player::HelysPhaseActive() const
+{
+    return this == MyPlayer && !gbIsSpawn && !gbIsMultiplayer && !gbVanilla &&
+        leveltype != DTYPE_TOWN && !_pLvlChanging && !hasNoLife() && helysPhase.Active(helysSimulationTick);
+}
+
+bool Player::HelysPhaseCanEnter(Point tile) const
+{
+    if (!HelysPhaseActive() || !InDungeonBounds(tile)) return false;
+    const auto id = std::abs(static_cast<int>(dMonster[tile.x][tile.y]));
+    if (id == 0 || id > MaxMonsters) return false;
+    const Monster &monster = Monsters[id - 1];
+    return !monster.hasNoLife() && !(monster.flags & MFLAG_GOLEM) && !CanTalkToMonst(monster);
+}
+
 void Player::HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental)
 {
     using namespace two_fronts::rpg;
-    if (gbIsSpawn || gbIsMultiplayer || gbVanilla || rawBlock <= 100 || _pHitPoints <= 0) return;
+    if (this != MyPlayer || gbIsSpawn || gbIsMultiplayer || gbVanilla || _pHitPoints <= 0) return;
     const auto &left = InvBody[INVLOC_HAND_LEFT];
     const auto &right = InvBody[INVLOC_HAND_RIGHT];
-    if (!((left._itype == ItemType::Shield && CanUseItem(left)) || (right._itype == ItemType::Shield && CanUseItem(right)))) return;
+    if (!((left._itype == ItemType::Shield && CanUseItem(left)) || (right._itype == ItemType::Shield && CanUseItem(right)))) {
+        helysPhase.Interrupt();
+        return;
+    }
+    const auto tickRate = sgGameInitInfo.nTickRate;
+    // Provisional balance input: consecutive successful blocks within 250ms,
+    // a one-second escape window, both measured in simulation ticks.
+    if (leveltype != DTYPE_TOWN && helysPhase.OnBlock(helysSimulationTick,
+        {static_cast<Level>(std::max(GetSpellLevel(SpellID::TownPortal), GetInnateSpellLevel(SpellID::TownPortal))),
+         _pDexterity, _pMagic, HasAnyOf(_pIFlags, ItemSpecialEffect::FastestHitRecovery),
+         GetHelysBlockSpeed(*this) == BlockSpeed::Fastest ? 1 : 2, BlockChance(rawBlock)},
+        std::max<unsigned>(1, (tickRate + 3) / 4), tickRate)) {
+        destAction = ACTION_NONE;
+        firearmInput.Clear();
+        firearmAnimation = false;
+        if (!isWalking()) StartStand(*this, _pdir);
+    }
     const auto energy = BlockEnergy(damage, rawBlock, true);
     const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
     Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
     const auto oldHp = r.hp.value;
     const auto oldMana = r.mana.value;
-    RouteBlock(r, energy, elemental ? DamageKind::Elemental : DamageKind::Physical, false);
+    RouteBlock(r, energy, elemental ? DamageKind::Elemental : DamageKind::Physical, HelysPhaseActive());
     _pHitPoints = r.hp.value;
     _pMana = r.mana.value;
     _pHPBase = std::min(SignedAdd(_pHPBase, SignedSub(r.hp.value, oldHp)), _pMaxHPBase);
@@ -3163,6 +3230,8 @@ void InitPlayer(Player &player, bool firstTime)
 {
 	player.firearmInput.Clear();
 	player.firearmAnimation = false;
+	player.helysPhase = {};
+	player.helysSimulationTick = 0;
 	if (firstTime) {
 		player._pRSplType = SpellType::Invalid;
 		player._pRSpell = SpellID::Invalid;
@@ -3295,6 +3364,8 @@ void StartPlrBlock(Player &player, Direction dir)
 	}
 
 	PlaySfxLoc(SfxID::ItemSword, player.position.tile);
+	// During Phase Through a successful block cannot re-lock movement.
+	if (player.HelysPhaseActive()) return;
 
 	int8_t skippedAnimationFrames = 0;
 	if (GetHelysBlockSpeed(player) != BlockSpeed::Normal) {
@@ -3510,7 +3581,10 @@ void StripTopGold(Player &player)
 void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP /*= 0*/, two_fronts::rpg::Stat frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/)
 {
 	two_fronts::rpg::Stat totalDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(dam,64),frac);
-	if (totalDamage > 0 && &player == MyPlayer) player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
+	if (totalDamage > 0 && &player == MyPlayer) {
+		player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
+		player.helysPhase.Interrupt();
+	}
 	if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}
@@ -3537,7 +3611,7 @@ void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat
 		}
 	}
 
-	if (totalDamage == 0)
+	if (totalDamage <= 0)
 		return;
 
 	RedrawComponent(PanelDrawComponent::Health);
@@ -3743,6 +3817,7 @@ void ProcessPlayers()
 			}
 
 			if (&player == MyPlayer) {
+				if (player.helysSimulationTick != UINT64_MAX) ++player.helysSimulationTick;
 				ProcessHelysFirearms(player);
 				player.TickHelysRegen();
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
@@ -3819,7 +3894,7 @@ bool PosOkPlayer(const Player &player, Point position)
 	if (otherPlayer != nullptr && otherPlayer != &player && !otherPlayer->hasNoLife())
 		return false;
 
-	if (dMonster[position.x][position.y] != 0) {
+	if (dMonster[position.x][position.y] != 0 && !player.HelysPhaseCanEnter(position)) {
 		if (leveltype == DTYPE_TOWN) {
 			return false;
 		}

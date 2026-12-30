@@ -88,4 +88,10 @@ int main()
     static_assert(SignedScale(MaxStat, MaxStat, 100) == MaxStat);
     static_assert(SignedScale(-5000000000LL, 50, 100) == -2500000000LL);
     static_assert(DamageWithBonuses(2000000000LL, 500, 300, 0) == 12000000300LL);
+    const ItemPenValues pen{MaxStat, 5000000000LL};
+    ItemPenValues restoredPen{};
+    assert(DecodeItemPenetration(EncodeItemPenetration(pen), restoredPen) && restoredPen == pen);
+    auto invalidPen = EncodeItemPenetration(pen);
+    invalidPen[15] = 0x80;
+    assert(!DecodeItemPenetration(invalidPen, restoredPen) && restoredPen == pen);
 }

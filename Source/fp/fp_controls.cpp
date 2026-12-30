@@ -172,7 +172,7 @@ bool CanEnterTile(Point from, Point to)
 		return true;
 	if (IsBlockedForCamera(to))
 		return false;
-	if (dMonster[to.x][to.y] != 0)
+	if (dMonster[to.x][to.y] != 0 && (MyPlayer == nullptr || !MyPlayer->HelysPhaseCanEnter(to)))
 		return false;
 	if (dPlayer[to.x][to.y] != 0 && PlayerAtPosition(to) != MyPlayer)
 		return false;

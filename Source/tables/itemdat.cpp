@@ -7,6 +7,7 @@
 #include "tables/itemdat.h"
 #include "two_fronts/class_menu.hpp"
 #include "two_fronts/native_binding_plan.hpp"
+#include "two_fronts/helys_unique.hpp"
 
 #include <format>
 #include <string_view>
@@ -555,6 +556,9 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
 	if (value == "HELYS_MANA_REGEN") return IPL_HELYS_MANA_REGEN;
 	if (value == "HELYS_LIFE_STEAL") return IPL_HELYS_LIFE_STEAL;
 	if (value == "HELYS_MANA_STEAL") return IPL_HELYS_MANA_STEAL;
+	if (value == "HELYS_ARMOR_PEN") return IPL_HELYS_ARMOR_PEN;
+	if (value == "HELYS_ELEMENT_PEN") return IPL_HELYS_ELEMENT_PEN;
+	if (value == "HELYS_FIREARM_UNIQUE") return IPL_HELYS_FIREARM_UNIQUE;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -702,8 +706,29 @@ void LoadUniqueItemDat()
 	UniqueItems.clear();
 	UniqueItemMappingIdsToIndices.clear();
 	LoadUniqueItemDatFromFile(dataFile, filename, 0);
+    if (two_fronts::MarineNativeReadiness.Playable()) {
+        using namespace two_fronts;
+        for (const auto series : {UniqueSeries::SuperRare, UniqueSeries::Standard}) {
+            for (unsigned i=0;i<WeaponCount;++i) {
+                const auto base = ItemMappingIdsToIndices.find(OriginalItemMappingBase + i);
+                if (base == ItemMappingIdsToIndices.end()) app_fatal("HELYS: missing firearm base for unique");
+                UniqueItem item {};
+                item.UIName = series == UniqueSeries::SuperRare ? HelysUniqueNames[i] : HelysStandardNames[i];
+                item.UICurs = ICURS_DEFAULT;
+                item.UIItemId = AllItemsList[base->second].iItemId;
+                item.UIMinLvl = 1;
+                item.UIValue = 50000;
+                item.UINumPL = 1;
+                item.powers[0] = {IPL_HELYS_FIREARM_UNIQUE, series == UniqueSeries::Standard ? 1 : 0, series == UniqueSeries::Standard ? 1 : 0};
+                item.mappingId = HelysUniqueMapping(static_cast<StarterItem>(i),series);
+                const auto [it, inserted] = UniqueItemMappingIdsToIndices.emplace(item.mappingId, static_cast<int32_t>(UniqueItems.size()));
+                if (!inserted) app_fatal("HELYS: duplicate firearm unique mapping");
+                UniqueItems.push_back(std::move(item));
+            }
+        }
+    }
 
-	lua::UniqueItemDataLoaded();
+    lua::UniqueItemDataLoaded();
 }
 
 void LoadItemAffixesDat(std::string_view filename, std::vector<PLStruct> &out)

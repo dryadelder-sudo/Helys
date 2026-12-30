@@ -239,8 +239,8 @@ extern std::list<Missile> Missiles;
 extern bool MissilePreFlag;
 
 struct DamageRange {
-	int min;
-	int max;
+	int64_t min;
+	int64_t max;
 };
 DamageRange GetDamageAmt(SpellID spell, int spellLevel);
 

@@ -143,6 +143,7 @@ struct MonsterData {
 	/** Using monster_treasure */
 	uint16_t treasure = 0;
 	uint16_t exp = 0;
+	int64_t helysElementPenetration = 0;
 
 	[[nodiscard]] const char *spritePath() const;
 

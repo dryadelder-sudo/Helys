@@ -41,6 +41,16 @@ public:
 		failOnError(field.parseInt(out), name, field);
 	}
 
+    // Optional appended field, backward compatible with existing TSV rows.
+    template <typename T>
+    void readOptionalTrailingInt(std::string_view name, T &out)
+    {
+        if (needsIncrement_) ++it_;
+        needsIncrement_ = false;
+        if (it_ == end_) return;
+        readOptionalInt(name, out);
+    }
+
 	template <typename T, size_t N>
 	void readIntArray(std::string_view name, T (&out)[N])
 	{
