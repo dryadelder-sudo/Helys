@@ -103,3 +103,5 @@ Maintainer approved [HELYS control contract](docs/CONTROLS.md): Windows manual l
 
 ### R13 native CPU QA dispatched — 2026-12-30
 - [CPU QA #12](https://github.com/dryadelder-sudo/Helys/actions/runs/52781744756) started on maintainer request, exact source `c6901c76733dd72489195177f2237a10de3a452c`; verified exact-commit run lookup, initial status in_progress. One dispatch only. The approved control design remains documentation only and is not included in this test. Inspect result when requested; no automatic retry or Vulkan/Android build.
+
+- Android controls clarification: reuse an unused motor-control slot for the Zoom button when the equipped weapon supports zoom; no extra duplicate button. See docs/CONTROLS.md. Design only, no code/build changes.

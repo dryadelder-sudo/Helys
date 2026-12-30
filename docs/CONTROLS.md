@@ -21,7 +21,7 @@ Contextual zoom versus motor must follow equipped weapon and allowed pair, not o
 
 ## Android touch
 
-- One primary Fire button; existing secondary/zoom action changes to Gatling motor control when appropriate. Single Gatling shows one manual ON/OFF slider/switch; dual Gatling exposes two independent compact ON/OFF sliders/switches (left/right) and one common Fire button. Fire routes to selected motors; preserve existing normal firing and secondary interaction when no motor toggle applies. Sniper exposes zoom, not Gatling motor controls. Existing movement/camera, UI selection and spell input remain intact; never change input ownership while a touch is held. Actual layout is to be reviewed using real Android UI screenshots, not mockups.
+- One primary Fire button; existing secondary/zoom action changes to Gatling motor control when appropriate. Single Gatling shows one manual ON/OFF slider/switch; dual Gatling exposes two independent compact ON/OFF sliders/switches (left/right) and one common Fire button. Fire routes to selected motors; preserve existing normal firing and secondary interaction when no motor toggle applies. Reuse the same contextual button position for Zoom when that slot has no Gatling motor and the equipped weapon supports zoom (e.g. Sniper). A single Gatling uses one motor control; dual Gatling uses both; no motor/zoom capability means no redundant button. Zoom and motor states must never be conflated. Existing movement/camera, UI selection and spell input remain intact; never change input ownership while a touch is held. Actual layout is to be reviewed using real Android UI screenshots, not mockups.
 
 ## Physical gamepad (Xbox naming)
 
