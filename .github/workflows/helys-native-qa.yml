@@ -53,3 +53,31 @@ jobs:
             -ex 'run' \
             -ex 'python if gdb.selected_inferior().threads(): gdb.execute("thread apply all bt")' \
             --args ./build/helys_rpg_native_test "$save_dir"
+      - name: Package isolated CPU renderer for local QA (no game data)
+        run: |
+          set -eu
+          staging="$(mktemp -d)"
+          cp build/devilutionx "$staging/devilutionx"
+          strip --strip-debug "$staging/devilutionx"
+          test -d build/assets
+          cp -a build/assets "$staging/assets"
+          if test -d build/mods; then cp -a build/mods "$staging/mods"; fi
+          cp LICENSE.md "$staging/LICENSE.md"
+          mkdir -p "$staging/fp-tools/selftest"
+          cp fp-tools/selftest/headless.sh "$staging/fp-tools/selftest/"
+          # Only compiled program and repository-supplied assets; no user archives or saves.
+          if find "$staging" -type f \( -iname 'diabdat.mpq' -o -iname 'hellfire.mpq' -o -iname 'hfmonk.mpq' -o -iname 'hfvoice.mpq' -o -iname 'hfmusic.mpq' -o -iname '*.sv' \) | grep -q .; then
+            echo "Unexpected game data or save in QA package"; exit 1
+          fi
+          git rev-parse HEAD > "$staging/SOURCE_SHA"
+          ldd "$staging/devilutionx" > "$staging/RUNTIME_LIBRARIES"
+          tar -C "$staging" -czf helys-cpu-qa.tar.gz .
+          sha256sum helys-cpu-qa.tar.gz > helys-cpu-qa.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: helys-cpu-qa-${{ github.sha }}
+          path: |
+            helys-cpu-qa.tar.gz
+            helys-cpu-qa.tar.gz.sha256
+          retention-days: 7
+          if-no-files-found: error

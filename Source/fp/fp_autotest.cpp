@@ -10,6 +10,9 @@
  *   lua:CODE          run a Lua console line (CODE may contain ':' but not ';')
  *   shot:PATH         render the first-person view into a PPM file
  *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
+ *   frame:PATH        save the full previous framebuffer, including the HUD
+ * FP_TEST_MENU_SCRIPT optionally overrides Return presses with comma-separated enter, esc, up,
+ * down, left, right, text:NAME and wait:MS commands (for isolated new heroes).
  *   bench:N           log the average frame time over the next N frames
  *   quit              leave the game
  */
@@ -19,6 +22,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,13 +52,13 @@ int BenchFrames = 0;
 int BenchTotal = 0;
 Uint32 BenchStart = 0;
 
-void PushReturn()
+void PushMenuKey(SDL_Keycode key)
 {
 	for (const SDL_EventType type : { SDL_KEYDOWN, SDL_KEYUP }) {
 		SDL_Event event {};
 		event.type = type;
-		event.key.keysym.sym = SDLK_RETURN;
-		event.key.keysym.scancode = SDL_SCANCODE_RETURN;
+		event.key.keysym.sym = key;
+		event.key.keysym.scancode = SDL_GetScancodeFromKey(key);
 		event.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
 		SDL_PushEvent(&event);
 		std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -65,9 +69,40 @@ void MenuKeyThread(int presses)
 {
 	std::this_thread::sleep_for(std::chrono::seconds(4));
 	for (int i = 0; i < presses; i++) {
-		PushReturn();
+		PushMenuKey(SDLK_RETURN);
 		std::this_thread::sleep_for(std::chrono::milliseconds(2500));
 	}
+}
+
+// Optional, explicit input sequence for a new scratch player. Default menu automation is unchanged.
+void MenuScriptThread(std::string script)
+{
+    std::this_thread::sleep_for(std::chrono::seconds(4));
+    size_t pos = 0;
+    while (pos < script.size()) {
+        const size_t end = script.find(',', pos);
+        const auto token = script.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+        if (token.rfind("wait:", 0) == 0) {
+            const int ms = std::atoi(token.c_str() + 5);
+            if (ms > 0 && ms <= 60000) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        } else if (token.rfind("text:", 0) == 0) {
+            SDL_Event event {};
+            event.type = SDL_TEXTINPUT;
+            const auto value = token.substr(5);
+            if (value.size() < sizeof(event.text.text)) {
+                std::memcpy(event.text.text, value.c_str(), value.size() + 1);
+                SDL_PushEvent(&event);
+            }
+        } else {
+            const auto key = token == "enter" ? SDLK_RETURN : token == "esc" ? SDLK_ESCAPE :
+                token == "up" ? SDLK_UP : token == "down" ? SDLK_DOWN :
+                token == "left" ? SDLK_LEFT : token == "right" ? SDLK_RIGHT : SDLK_UNKNOWN;
+            if (key != SDLK_UNKNOWN) PushMenuKey(key);
+            else LogInfo("autotest unknown menu command: {}", token);
+        }
+        if (end == std::string::npos) break;
+        pos = end + 1;
+    }
 }
 
 void WriteShot(const std::string &path)
@@ -88,10 +123,10 @@ void WriteShot(const std::string &path)
 }
 
 /** @brief Writes the screen buffer of the previous frame (the original view when first person is off), without the panel. */
-void WriteIsoShot(const std::string &path)
+void WriteIsoShot(const std::string &path, bool full = false)
 {
 	const Surface screen = GlobalBackBuffer();
-	const int height = gnViewportHeight;
+	const int height = full ? screen.h() : gnViewportHeight;
 	if (FILE *f = std::fopen(path.c_str(), "wb")) {
 		std::fprintf(f, "P6\n%d %d\n255\n", screen.w(), height);
 		for (int y = 0; y < height; y++) {
@@ -121,7 +156,11 @@ struct Starter {
 			pos = end + 1;
 		}
 		const char *keys = std::getenv("FP_TEST_MENU_KEYS");
-		std::thread(MenuKeyThread, keys != nullptr ? std::atoi(keys) : 3).detach();
+		const char *menuScript = std::getenv("FP_TEST_MENU_SCRIPT");
+		if (menuScript != nullptr && *menuScript != '\0')
+			std::thread(MenuScriptThread, std::string(menuScript)).detach();
+		else
+			std::thread(MenuKeyThread, keys != nullptr ? std::atoi(keys) : 3).detach();
 	}
 };
 const Starter StarterInstance;
@@ -157,6 +196,8 @@ void AutotestTick()
 		BenchStart = SDL_GetTicks();
 	} else if (step.rfind("iso:", 0) == 0) {
 		WriteIsoShot(step.substr(4));
+	} else if (step.rfind("frame:", 0) == 0) {
+		WriteIsoShot(step.substr(6), true);
 	} else if (step.rfind("shot:", 0) == 0) {
 		WriteShot(step.substr(5));
 	} else if (step == "quit") {
