@@ -54,4 +54,4 @@ One centralized readiness gate controls class selection and hero/full-save loadi
 
 
 ### M4a — actual firearm/dual execution source
-See [FPS_COMBAT_PORT.md](FPS_COMBAT_PORT.md#native-firearm-execution-and-dual-input-2026-12-29). Native KAYO shot selection, tile trace, native damage and hand clocks/input, class/pair rules, audio and shared sniper projection are wired. **WIP, readiness stays closed**: native QA, full advanced affix/piercing/Bottle/beam and wide-save dependencies remain. No release build.
+See [FPS_COMBAT_PORT.md](FPS_COMBAT_PORT.md#native-firearm-execution-and-dual-input-2026-12-29). Native KAYO shot selection, tile trace, native damage and hand clocks/input, class/pair rules, audio and shared sniper projection are wired. **WIP, readiness stays closed**: [Linux native CPU compile and contract tests VERIFIED](https://github.com/dryadelder-sudo/Helys/actions/runs/52617275762) on 2026-12-30; actual game/headless QA, full advanced affix/piercing/Bottle/beam and wide-save dependencies remain. No release build.

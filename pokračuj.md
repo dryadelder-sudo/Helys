@@ -27,7 +27,7 @@
 Android hlavní, Windows sekundární v jediném repozitáři. Jeden schválený Android job Build + LGPL Relink + Sign, tentýž permanentní klíč, po dispatch odkaz a nepollovat. Dokumentuj ověřené výsledky, jasné statusy a další krok; nehádej. Neupravuj historické archivy ani neprováděj zbytečné licenční audity. Upgrade, not overload.
 
 
-**Marine M3a WIP:** [HELYS_CONTENT_PORT.md – native wiring](HELYS_CONTENT_PORT.md#m3a--native-marine-wiring-2026-12-29). Native source hooks exist but remain gated; next: CPU Linux QA compile, complete Bottle/combat and versioned wide saves, then verify actual scene and enable together. Do not redo catalog or legacy renderer audit. No release build.
+**Marine M3a WIP:** [HELYS_CONTENT_PORT.md – native wiring](HELYS_CONTENT_PORT.md#m3a--native-marine-wiring-2026-12-29). Native source hooks exist but remain gated; Linux native CPU compile VERIFIED; next: complete Bottle/combat and versioned wide saves, then verify actual scene and enable together. Do not redo catalog or legacy renderer audit. No release build.
 
 
-**M4a combat WIP:** [native firearm execution](FPS_COMBAT_PORT.md#native-firearm-execution-and-dual-input-2026-12-29). Do not reimplement recovered clocks, control routing, KAYO aim or pairing. Next: manual Linux CPU QA, fix real compile errors, then native equipment/save/Bottle/beam and advanced unique effect integration, actual scene/device tests. No release build or accepted checkpoint.
+**M4a combat WIP:** [native firearm execution](FPS_COMBAT_PORT.md#native-firearm-execution-and-dual-input-2026-12-29). Do not reimplement recovered clocks, control routing, KAYO aim or pairing. Linux CPU QA [GREEN](https://github.com/dryadelder-sudo/Helys/actions/runs/52617275762) for 1bce173 (native contracts and entire CPU compilation). Next: native equipment/save/Bottle/beam and advanced unique effect integration, actual scene/device tests. No release build or accepted checkpoint.
