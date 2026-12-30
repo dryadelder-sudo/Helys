@@ -1,3 +1,4 @@
+#include "two_fronts/native_gear.hpp"
 /**
  * @file player.cpp
  *
@@ -330,9 +331,10 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
 	const bool otherGun = other._iStatFlag && other._itype == ItemType::Firearm &&
 	    (other._iMagical == ITEM_QUALITY_NORMAL || other._iIdentified);
-	const auto percent = two_fronts::rpg::SignedSub(player._pIBonusDam, otherGun ? other._iPLDam : 0);
-	const auto flat = two_fronts::rpg::SignedSub(player._pIBonusDamMod, otherGun ? other._iPLDamMod : 0);
-	const auto toHit = two_fronts::rpg::SignedSub(player.GetRangedPiercingToHit(), otherGun ? other._iPLToHit : 0);
+	const auto rings = player.HelysResonanceCount();
+	const auto percent = two_fronts::rpg::SignedSub(player._pIBonusDam, otherGun ? ScaledAffix(other._iPLDam,rings) : 0);
+	const auto flat = two_fronts::rpg::SignedSub(player._pIBonusDamMod, otherGun ? ScaledAffix(other._iPLDamMod,rings) : 0);
+	const auto toHit = two_fronts::rpg::SignedSub(player.GetRangedPiercingToHit(), otherGun ? ScaledAffix(other._iPLToHit,rings) : 0);
 	const auto flags = player._pIFlags;
 	const auto rarity = player.HelysEquipItem(item).rarity;
 	const auto series = rarity==EquipRarity::Godlike ? UniqueSeries::SuperRare : rarity==EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None;
@@ -359,7 +361,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
                 // Three distinct elements; immunity is evaluated individually.
                 for (auto element : {DamageType::Fire, DamageType::Lightning, DamageType::Magic}) {
                     if (monster.hasNoLife() || monster.isImmune(MissileID::Arrow, element)) continue;
-                    auto elemental = two_fronts::rpg::SignedScale(profile.element,64);
+                    auto elemental = two_fronts::rpg::SignedScale(ScaledAffix(profile.element,rings),64);
                     if (monster.isResistant(MissileID::Arrow,element))
                         elemental = two_fronts::rpg::SignedScale(elemental,25+std::min<int64_t>(75,player.HelysPenetration(true,&item)),100);
                     if (elemental > 0) ApplyMonsterDamage(element,monster,elemental);
@@ -376,7 +378,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 			const int chance = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedSub(toHit,player.CalculateArmorPierce(victim->armorClass,false,&item)),5,95);
 			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
 			if (direct) {
-				const auto directDamage = unique ? two_fronts::rpg::SignedScale(damage, UniqueDamageMultiplier(GenerateRnd(100)<5)) : damage;
+				const auto directDamage = unique ? two_fronts::rpg::SignedScale(damage, ResonanceMultiplier(UniqueDamageMultiplier(GenerateRnd(10000)<ResonanceChance(5,rings)),rings)) : damage;
 				apply(*victim,directDamage);
 				if (!victim->hasNoLife() && victim->mode != MonsterMode::Petrified && HasAnyOf(flags,ItemSpecialEffect::Knockback))
 					M_GetKnockback(*victim,player.position.tile);
@@ -415,13 +417,13 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		// New R0 siphon credits the shared Bottle, not direct HP/MP. Do not
 		// reinstate the retired Engine overkill leech before Bottle integration.
 		return true;
-	},speed,unique,static_cast<unsigned>(profile.cooldown));
+	},speed,unique,static_cast<unsigned>(ResonanceCooldown(profile.cooldown,rings)),rings);
 	if (!fired) return false;
 	auto &trace = player.firearmTraces[index];
 	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
 	player._pManaBase = two_fronts::rpg::SignedAdd(player._pMana, two_fronts::rpg::SignedSub(player._pMaxManaBase, player._pMaxMana));
 	RedrawComponent(PanelDrawComponent::Mana);
-	if (item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
+	if (rings == 0 && item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
 		if (--item._iDurability == 0) { RemoveEquipment(player,hand,true); CalcPlrInv(player,true); }
 	}
 	return true;
@@ -746,7 +748,7 @@ bool WeaponDecay(Player &player, int ii)
 
 bool DamageWeapon(Player &player, unsigned damageFrequency)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return false;
 	}
 
@@ -1220,7 +1222,7 @@ bool DoRangeAttack(Player &player)
 
 void DamageParryItem(Player &player)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return;
 	}
 
@@ -1264,7 +1266,7 @@ bool DoBlock(Player &player)
 
 void DamageArmor(Player &player)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return;
 	}
 
@@ -1880,8 +1882,14 @@ two_fronts::EquipItem Player::HelysEquipItem(const Item &item) const
 	}
 	if (item._itype == ItemType::Firearm)
 		return { FirearmKind(FirearmFromMapping(mapping)), rarity };
-	if (item._itype == ItemType::Shield)
-		return { EquipKind::NativeShield };
+    if (item._itype == ItemType::Shield) {
+        if (ItemFamily(mapping) == NativeFamily::Horizon) {
+            const int uid = IdentifiedUniqueMapping(item);
+            return { EquipKind::Horizon, uid >= 21030 && uid < 21033 ? EquipRarity::Godlike :
+                uid >= 21033 && uid < 21036 ? EquipRarity::Tamed : EquipRarity::Ordinary };
+        }
+        return { EquipKind::NativeShield };
+    }
 	return { EquipKind::NativeOther };
 }
 
@@ -1921,9 +1929,9 @@ bool Player::CanHelysOneHand(const Item &item) const
 
 bool Player::CanUseItem(const Item &item) const
 {
-	if (item._itype == ItemType::Firearm) {
+	if (item._itype == ItemType::Firearm || HelysEquipItem(item).kind == two_fronts::EquipKind::Horizon) {
 		const auto equip = HelysEquipItem(item);
-		if (gbIsMultiplayer || gbVanilla || !two_fronts::IsFirearm(equip.kind) ||
+		if (gbIsMultiplayer || gbVanilla || gbIsSpawn || (item._itype == ItemType::Firearm && !two_fronts::IsFirearm(equip.kind)) ||
 		    !two_fronts::HelysClassAllows(HelysEquipClass(), equip))
 			return false;
 	}
@@ -2219,6 +2227,34 @@ void Player::UseInfiniteBottle()
     }
 }
 
+unsigned Player::HelysResonanceCount() const
+{
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return 0;
+    unsigned count = 0;
+    for (const auto &item : InvBody)
+        if (item._iStatFlag && two_fronts::IdentifiedUniqueMapping(item) == 21036) ++count;
+    return std::min(count,2u);
+}
+
+bool Player::HelysAbsoluteBlock() const
+{
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return false;
+    for (const auto &item : InvBody)
+        if (two_fronts::HorizonProfile(two_fronts::EquippedHorizonVariant(item)).absoluteBlock) return true;
+    return false;
+}
+
+two_fronts::rpg::Stat Player::HelysBlockBonus() const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return 0;
+    Stat result = 0;
+    for (const auto &item : InvBody)
+        result = Add(result, HorizonProfile(EquippedHorizonVariant(item)).blockBonusPercent);
+    return ScaledAffix(result, HelysResonanceCount());
+}
+
 namespace {
 struct BottleEquipment {
     two_fronts::rpg::Stat lifeSteal = 0, manaSteal = 0, hpRegen = 0, manaRegen = 0;
@@ -2235,7 +2271,7 @@ BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand 
         if (item.isEmpty() || !item._iStatFlag || (item._iMagical != ITEM_QUALITY_NORMAL && !item._iIdentified))
             continue;
         const auto rarity = player.HelysEquipItem(item).rarity;
-        const auto profile = UniqueProfile(rarity == EquipRarity::Godlike ? UniqueSeries::SuperRare :
+        const auto profile = UniqueProfile(item._itype != ItemType::Firearm ? UniqueSeries::None : rarity == EquipRarity::Godlike ? UniqueSeries::SuperRare :
             rarity == EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None);
         // Explicit and mapped unique values are alternate representations of
         // the same bonus; never count a unique twice.
@@ -2292,7 +2328,7 @@ two_fronts::rpg::Stat Player::HelysPenetration(bool elemental, const Item *firin
         if (item._iMagical == ITEM_QUALITY_UNIQUE && static_cast<size_t>(item._iUid) < UniqueItems.size() && UniqueItems[item._iUid].mappingId == 21036) ++resonance;
         if (item._itype == ItemType::Firearm && &item != firingHand) continue;
         const auto rarity = HelysEquipItem(item).rarity;
-        const auto pen = elemental ? item.helysElementPenetration : std::max<Stat>(item.helysArmorPenetration, rarity != EquipRarity::Ordinary ? 100 : 0);
+        const auto pen = elemental ? item.helysElementPenetration : std::max<Stat>(item.helysArmorPenetration, item._itype == ItemType::Firearm && rarity != EquipRarity::Ordinary ? 100 : 0);
         result = Add(result, pen);
     }
     return Percent(result, ResonanceFactor(resonance));
@@ -2336,7 +2372,11 @@ void Player::HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::S
         firearmAnimation = false;
         if (!isWalking()) StartStand(*this, _pdir);
     }
-    const auto energy = BlockEnergy(damage, rawBlock, true);
+    auto energy = BlockEnergy(damage, rawBlock, true);
+    for (const auto &item : InvBody) {
+        const auto profile = two_fronts::HorizonProfile(two_fronts::EquippedHorizonVariant(item));
+        energy = Add(energy, Percent(damage, two_fronts::ScaledAffix(profile.energyConversionPercent, HelysResonanceCount())));
+    }
     const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
     Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
     const auto oldHp = r.hp.value;
@@ -3585,6 +3625,20 @@ void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat
 		player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
 		player.helysPhase.Interrupt();
 	}
+    if (totalDamage > 0 && &player == MyPlayer && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && minHP == 0) {
+        using namespace two_fronts;
+        using namespace two_fronts::rpg;
+        const auto rings = player.HelysResonanceCount();
+        for (const auto &item : player.InvBody) {
+            const auto profile = DefenseStats(EquippedDefenseKind(item));
+            if (profile.ignore > 0 && GenerateRnd(10000) < ResonanceChance(profile.ignore,rings)) {
+                totalDamage = 0;
+                break;
+            }
+            totalDamage = SignedScale(totalDamage,100-std::min<Stat>(100,ScaledAffix(profile.reduction,rings)),100);
+            totalDamage = Positive(SignedSub(totalDamage,SignedScale(ScaledAffix(profile.absorb,rings),64)));
+        }
+    }
 	if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}

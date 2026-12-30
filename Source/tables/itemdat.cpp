@@ -8,6 +8,8 @@
 #include "two_fronts/class_menu.hpp"
 #include "two_fronts/native_binding_plan.hpp"
 #include "two_fronts/helys_unique.hpp"
+#include "two_fronts/defense.hpp"
+#include "two_fronts/horizon.hpp"
 
 #include <format>
 #include <string_view>
@@ -645,6 +647,9 @@ void LoadItemDat()
 		const std::string_view firearmFilename = "txtdata\\items\\helys_firearms.tsv";
 		DataFile firearmData = DataFile::loadOrDie(firearmFilename);
 		LoadItemDatFromFile(firearmData, firearmFilename, two_fronts::OriginalItemMappingBase);
+        const std::string_view defenseFilename = "txtdata\\items\\helys_defense.tsv";
+        DataFile defenseData = DataFile::loadOrDie(defenseFilename);
+        LoadItemDatFromFile(defenseData, defenseFilename, two_fronts::OriginalItemMappingBase + 15);
 		const std::string_view bottleFilename = "txtdata\\items\\helys_bottle.tsv";
 		DataFile bottleData = DataFile::loadOrDie(bottleFilename);
 		LoadItemDatFromFile(bottleData, bottleFilename, two_fronts::InfiniteBottleMapping);
@@ -726,6 +731,30 @@ void LoadUniqueItemDat()
                 UniqueItems.push_back(std::move(item));
             }
         }
+        auto registerGear = [](int baseMapping, int uniqueMapping, std::string_view name, item_effect_type effect, int param) {
+            const auto base = ItemMappingIdsToIndices.find(baseMapping);
+            if (base == ItemMappingIdsToIndices.end()) app_fatal("HELYS: missing defensive base");
+            UniqueItem item {};
+            item.UIName = name;
+            item.UICurs = ICURS_DEFAULT;
+            item.UIItemId = AllItemsList[base->second].iItemId;
+            item.UIMinLvl = 1;
+            item.UIValue = 50000;
+            item.UINumPL = 1;
+            item.powers[0] = {effect, param, param};
+            item.mappingId = uniqueMapping;
+            const auto [it, inserted] = UniqueItemMappingIdsToIndices.emplace(uniqueMapping, static_cast<int32_t>(UniqueItems.size()));
+            if (!inserted) app_fatal("HELYS: duplicate defensive unique mapping");
+            UniqueItems.push_back(std::move(item));
+        };
+        for (int i = 0; i < 3; ++i) {
+            registerGear(20015+i, 21030+i, HorizonProfile(HorizonVariant::Event).name, IPL_HELYS_HORIZON_UNIQUE, 0);
+            registerGear(20015+i, 21033+i, HorizonProfile(HorizonVariant::Guardian).name, IPL_HELYS_HORIZON_UNIQUE, 1);
+        }
+        registerGear(20018, 21036, "Helys Resonance", IPL_HELYS_RESONANCE_UNIQUE, 0);
+        constexpr std::string_view names[] = {"Helys Ion Bastion", "Helys Gravity Bastion", "Helys Eternal Bastion", "Helys Guardian Aegis", "Helys Absolute Aegis"};
+        for (int i = 0; i < 5; ++i)
+            registerGear(20019+i, 21037+i, names[i], IPL_HELYS_DEFENSE_UNIQUE, i);
     }
 
     lua::UniqueItemDataLoaded();

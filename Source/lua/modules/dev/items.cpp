@@ -172,7 +172,7 @@ std::string DebugSpawnUniqueItem(std::string itemName)
 		SetRndSeed(dist(BetterRng));
 		for (auto &flag : UniqueItemFlags)
 			flag = true;
-		UniqueItemFlags[uniqueIndex] = false;
+		if (static_cast<size_t>(uniqueIndex) < std::size(UniqueItemFlags)) UniqueItemFlags[uniqueIndex] = false;
 		SetupAllItems(*MyPlayer, testItem, uniqueBaseIndex, testItem._iMiscId == IMISC_UNIQUE ? uniqueIndex : AdvanceRndSeed(), uniqueItem.UIMinLvl, 1, false, false);
 		TryRandomUniqueItem(testItem, uniqueBaseIndex, uniqueItem.UIMinLvl, 1, false, false);
 		SetupItem(testItem);

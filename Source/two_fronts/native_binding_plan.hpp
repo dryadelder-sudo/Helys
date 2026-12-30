@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include "two_fronts/sono_laser.hpp"
+#include "two_fronts/helys_unique.hpp"
 #include <cstdint>
 namespace devilution::two_fronts {
 enum class NativeFamily : uint8_t { Firearm, Horizon, Resonance, Defense, Invalid };
@@ -48,7 +49,7 @@ constexpr bool IsFirearmMapping(int mapping)
 }
 constexpr bool IsHelysPackedMapping(int mapping)
 {
-    return IsFirearmMapping(mapping) || mapping == InfiniteBottleMapping;
+    return mapping >= OriginalItemMappingBase && mapping <= InfiniteBottleMapping;
 }
 inline constexpr int FirearmCursorBase = 229;
 constexpr int FirearmArtIndex(int cursor)
@@ -70,6 +71,18 @@ constexpr NativeFamily UniqueFamily(int mapping)
     if(mapping==21036)return NativeFamily::Resonance;
     if(mapping>=21037&&mapping<21042)return NativeFamily::Defense;
     return NativeFamily::Invalid;
+}
+// Shared seed-driven selection for all original Helys base items.
+constexpr int SelectNativeUniqueMapping(int mapping, UniqueSeries series)
+{
+    if (series == UniqueSeries::None) return -1;
+    switch (ItemFamily(mapping)) {
+    case NativeFamily::Firearm: return HelysUniqueMapping(static_cast<StarterItem>(mapping-OriginalItemMappingBase),series);
+    case NativeFamily::Horizon: return 21030 + mapping - 20015 + (series == UniqueSeries::Standard ? 3 : 0);
+    case NativeFamily::Resonance: return series == UniqueSeries::Standard ? 21036 : -1;
+    case NativeFamily::Defense: return series == (mapping == 20021 || mapping == 20023 ? UniqueSeries::SuperRare : UniqueSeries::Standard) ? 21037 + mapping - 20019 : -1;
+    default: return -1;
+    }
 }
 // Index is derived from the verified native table length, never persisted
 // across table versions. High stable mapping IDs are the save identity.

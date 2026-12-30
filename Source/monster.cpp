@@ -1199,13 +1199,14 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t 
 		blkper = GenerateRnd(100);
 	}
 	auto blk = two_fronts::rpg::SignedSub(player.GetBlockChance(), monster.level(sgGameInitInfo.nDifficulty) * 2);
+	if (player.HelysAbsoluteBlock()) blk = std::max<int64_t>(100,blk);
 	const auto rawBlock = blk;
 	blk = std::clamp<int64_t>(blk, 0, 100);
 	if (hper >= hit)
 		return;
 	if (blkper < blk) {
 		const Direction dir = GetDirection(player.position.tile, monster.position.tile);
-		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && rawBlock >= 100))) {
+		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn))) {
 			auto dam = RandomStatBetween(two_fronts::rpg::SignedScale(minDam,64), two_fronts::rpg::SignedScale(maxDam,64));
 			dam = std::max<int64_t>(two_fronts::rpg::SignedAdd(dam,two_fronts::rpg::SignedScale(player._pIGetHit,64)),64);
 			player.HelysBlockRecovery(dam, rawBlock, false);

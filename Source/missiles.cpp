@@ -1121,6 +1121,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 	auto blkper = player.GetBlockChance(false);
 	if (monster != nullptr)
 		blkper -= (static_cast<int64_t>(monster->level(sgGameInitInfo.nDifficulty)) - player.getCharacterLevel()) * 2;
+	if (player.HelysAbsoluteBlock()) blkper = std::max<int64_t>(100,blkper);
 	const auto rawBlock = blkper;
 	blkper = std::clamp<two_fronts::rpg::Stat>(blkper, 0, 100);
 
@@ -1671,7 +1672,7 @@ void AddLightningBow(Missile &missile, AddMissileParameter &parameter)
 		missile.var1 = Players[missile._misource].position.tile.x;
 		missile.var2 = Players[missile._misource].position.tile.y;
 	}
-	missile._midam = two_fronts::rpg::SignedScale(dam,64);
+	missile._midam = two_fronts::rpg::SignedScale(missile._midam,64);
 }
 
 void AddMana(Missile &missile, AddMissileParameter & /*parameter*/)

@@ -315,6 +315,9 @@ struct Player {
 	bool DepositInfiniteBottle(two_fronts::rpg::Stat energy);
 	void UseInfiniteBottle();
 	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand = nullptr, bool spell = false);
+    unsigned HelysResonanceCount() const;
+    bool HelysAbsoluteBlock() const;
+    two_fronts::rpg::Stat HelysBlockBonus() const;
     two_fronts::rpg::Stat HelysPenetration(bool elemental, const Item *firingHand = nullptr) const;
 	void HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental);
 	void TickHelysRegen();
@@ -705,7 +708,7 @@ public:
 	 */
 	two_fronts::rpg::Stat GetBlockChance(bool useLevel = true) const
 	{
-		auto blkper = two_fronts::rpg::SignedAdd(_pDexterity, getBaseToBlock());
+		auto blkper = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity, getBaseToBlock()), HelysBlockBonus());
 		if (useLevel)
 			blkper = two_fronts::rpg::SignedAdd(blkper, static_cast<int64_t>(getCharacterLevel()) * 2);
 		return blkper;
