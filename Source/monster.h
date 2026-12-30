@@ -216,8 +216,10 @@ struct Monster { // note: missing field _mAFNum
 	 * @brief Contains information for current animation
 	 */
 	AnimationInfo animInfo;
-	int maxHitPoints;
-	int hitPoints;
+	int64_t maxHitPoints;
+	int64_t hitPoints;
+	int64_t helysRangedDamage = 0;
+	int64_t helysHealAmount = 0;
 	uint32_t flags;
 	/** Seed used to determine item drops on death */
 	uint32_t rndItemSeed;
@@ -274,11 +276,11 @@ struct Monster { // note: missing field _mAFNum
 	uint8_t uniqTrans;
 	int8_t corpseId;
 	int8_t whoHit;
-	uint8_t minDamage;
-	uint8_t maxDamage;
-	uint8_t minDamageSpecial;
-	uint8_t maxDamageSpecial;
-	uint8_t armorClass;
+	int64_t minDamage;
+	int64_t maxDamage;
+	int64_t minDamageSpecial;
+	int64_t maxDamageSpecial;
+	int64_t armorClass;
 	uint8_t reducePlayerStrength;
 	uint8_t reducePlayerMagic;
 	uint8_t reducePlayerDexterity;
@@ -528,14 +530,14 @@ void LoadDeltaSpawnedMonster(size_t typeIndex, size_t monsterId, uint32_t seed, 
  */
 void InitializeSpawnedMonster(Point position, Direction dir, size_t typeIndex, size_t monsterId, uint32_t seed, uint8_t golemOwnerPlayerId, int16_t golemSpellLevel);
 void AddDoppelganger(Monster &monster);
-void ApplyMonsterDamage(DamageType damageType, Monster &monster, int damage);
+void ApplyMonsterDamage(DamageType damageType, Monster &monster, int64_t damage);
 void MonsterReducePlayerAttribute(Monster &monster, Player &player);
 bool M_Talker(const Monster &monster);
 void M_StartStand(Monster &monster, Direction md);
 void M_ClearSquares(const Monster &monster);
 void M_GetKnockback(Monster &monster, WorldTilePosition attackerStartPos);
-void M_StartHit(Monster &monster, int dam);
-void M_StartHit(Monster &monster, const Player &player, int dam);
+void M_StartHit(Monster &monster, int64_t dam);
+void M_StartHit(Monster &monster, const Player &player, int64_t dam);
 void StartMonsterDeath(Monster &monster, const Player &player, bool sendmsg);
 void MonsterDeath(Monster &monster, Direction md, bool sendmsg);
 void KillGolem(Monster &golem);

@@ -509,26 +509,26 @@ void SpawnNote()
 
 void CalcSelfItems(Player &player)
 {
-	int sa = 0;
-	int ma = 0;
-	int da = 0;
+	two_fronts::rpg::Stat sa = 0;
+	two_fronts::rpg::Stat ma = 0;
+	two_fronts::rpg::Stat da = 0;
 
 	// first iteration is used for collecting stat bonuses from items
 	for (Item &equipment : EquippedPlayerItemsRange(player)) {
 		equipment._iStatFlag = true;
 		if (equipment._iIdentified) {
-			sa += equipment._iPLStr;
-			ma += equipment._iPLMag;
-			da += equipment._iPLDex;
+			sa = two_fronts::rpg::SignedAdd(sa, equipment._iPLStr);
+			ma = two_fronts::rpg::SignedAdd(ma, equipment._iPLMag);
+			da = two_fronts::rpg::SignedAdd(da, equipment._iPLDex);
 		}
 	}
 
 	bool changeflag;
 	do {
 		// cap stats to 0
-		const int currstr = std::max(0, sa + player._pBaseStr);
-		const int currmag = std::max(0, ma + player._pBaseMag);
-		const int currdex = std::max(0, da + player._pBaseDex);
+		const auto currstr = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(sa, player._pBaseStr));
+		const auto currmag = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(ma, player._pBaseMag));
+		const auto currdex = two_fronts::rpg::Positive(two_fronts::rpg::SignedAdd(da, player._pBaseDex));
 
 		changeflag = false;
 		// Iterate over equipped items and remove stat bonuses if they are not valid
@@ -549,9 +549,9 @@ void CalcSelfItems(Player &player)
 			changeflag = true;
 			equipment._iStatFlag = false;
 			if (equipment._iIdentified) {
-				sa -= equipment._iPLStr;
-				ma -= equipment._iPLMag;
-				da -= equipment._iPLDex;
+				sa = two_fronts::rpg::SignedSub(sa, equipment._iPLStr);
+				ma = two_fronts::rpg::SignedSub(ma, equipment._iPLMag);
+				da = two_fronts::rpg::SignedSub(da, equipment._iPLDex);
 			}
 		}
 	} while (changeflag);
@@ -714,40 +714,40 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 
 	switch (power.type) {
 	case IPL_TOHIT:
-		item._iPLToHit += static_cast<int16_t>(r);
+		item._iPLToHit = two_fronts::rpg::SignedAdd(item._iPLToHit, r);
 		break;
 	case IPL_TOHIT_CURSE:
-		item._iPLToHit -= static_cast<int16_t>(r);
+		item._iPLToHit = two_fronts::rpg::SignedSub(item._iPLToHit, r);
 		break;
 	case IPL_DAMP:
-		item._iPLDam += static_cast<int16_t>(r);
+		item._iPLDam = two_fronts::rpg::SignedAdd(item._iPLDam, r);
 		break;
 	case IPL_DAMP_CURSE:
-		item._iPLDam -= static_cast<int16_t>(r);
+		item._iPLDam = two_fronts::rpg::SignedSub(item._iPLDam, r);
 		break;
 	case IPL_DOPPELGANGER:
 		item._iDamAcFlags |= ItemSpecialEffectHf::Doppelganger;
 		[[fallthrough]];
 	case IPL_TOHIT_DAMP:
 		r = RndPL(power.param1, power.param2);
-		item._iPLDam += static_cast<int16_t>(r);
-		item._iPLToHit += CalculateToHitBonus(power.param1);
+		item._iPLDam = two_fronts::rpg::SignedAdd(item._iPLDam, r);
+		item._iPLToHit = two_fronts::rpg::SignedAdd(item._iPLToHit, CalculateToHitBonus(power.param1));
 		break;
 	case IPL_TOHIT_DAMP_CURSE:
-		item._iPLDam -= static_cast<int16_t>(r);
-		item._iPLToHit += CalculateToHitBonus(-power.param1);
+		item._iPLDam = two_fronts::rpg::SignedSub(item._iPLDam, r);
+		item._iPLToHit = two_fronts::rpg::SignedAdd(item._iPLToHit, CalculateToHitBonus(-power.param1));
 		break;
 	case IPL_ACP:
-		item._iPLAC += r;
+		item._iPLAC = two_fronts::rpg::SignedAdd(item._iPLAC, r);
 		break;
 	case IPL_ACP_CURSE:
-		item._iPLAC -= r;
+		item._iPLAC = two_fronts::rpg::SignedSub(item._iPLAC, r);
 		break;
 	case IPL_SETAC:
 		item._iAC = r;
 		break;
 	case IPL_AC_CURSE:
-		item._iAC -= r;
+		item._iAC = two_fronts::rpg::SignedSub(item._iAC, r);
 		break;
 	case IPL_FIRERES:
 		item._iPLFR = two_fronts::rpg::SignedAdd(item._iPLFR, r);
@@ -792,46 +792,46 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iFMaxDam = 0;
 		break;
 	case IPL_STR:
-		item._iPLStr += r;
+		item._iPLStr = two_fronts::rpg::SignedAdd(item._iPLStr, r);
 		break;
 	case IPL_STR_CURSE:
-		item._iPLStr -= r;
+		item._iPLStr = two_fronts::rpg::SignedSub(item._iPLStr, r);
 		break;
 	case IPL_MAG:
-		item._iPLMag += r;
+		item._iPLMag = two_fronts::rpg::SignedAdd(item._iPLMag, r);
 		break;
 	case IPL_MAG_CURSE:
-		item._iPLMag -= r;
+		item._iPLMag = two_fronts::rpg::SignedSub(item._iPLMag, r);
 		break;
 	case IPL_DEX:
-		item._iPLDex += r;
+		item._iPLDex = two_fronts::rpg::SignedAdd(item._iPLDex, r);
 		break;
 	case IPL_DEX_CURSE:
-		item._iPLDex -= r;
+		item._iPLDex = two_fronts::rpg::SignedSub(item._iPLDex, r);
 		break;
 	case IPL_VIT:
-		item._iPLVit += r;
+		item._iPLVit = two_fronts::rpg::SignedAdd(item._iPLVit, r);
 		break;
 	case IPL_VIT_CURSE:
-		item._iPLVit -= r;
+		item._iPLVit = two_fronts::rpg::SignedSub(item._iPLVit, r);
 		break;
 	case IPL_ATTRIBS:
-		item._iPLStr += r;
-		item._iPLMag += r;
-		item._iPLDex += r;
-		item._iPLVit += r;
+		item._iPLStr = two_fronts::rpg::SignedAdd(item._iPLStr, r);
+		item._iPLMag = two_fronts::rpg::SignedAdd(item._iPLMag, r);
+		item._iPLDex = two_fronts::rpg::SignedAdd(item._iPLDex, r);
+		item._iPLVit = two_fronts::rpg::SignedAdd(item._iPLVit, r);
 		break;
 	case IPL_ATTRIBS_CURSE:
-		item._iPLStr -= r;
-		item._iPLMag -= r;
-		item._iPLDex -= r;
-		item._iPLVit -= r;
+		item._iPLStr = two_fronts::rpg::SignedSub(item._iPLStr, r);
+		item._iPLMag = two_fronts::rpg::SignedSub(item._iPLMag, r);
+		item._iPLDex = two_fronts::rpg::SignedSub(item._iPLDex, r);
+		item._iPLVit = two_fronts::rpg::SignedSub(item._iPLVit, r);
 		break;
 	case IPL_GETHIT_CURSE:
-		item._iPLGetHit += r;
+		item._iPLGetHit = two_fronts::rpg::SignedAdd(item._iPLGetHit, r);
 		break;
 	case IPL_GETHIT:
-		item._iPLGetHit -= r;
+		item._iPLGetHit = two_fronts::rpg::SignedSub(item._iPLGetHit, r);
 		break;
 	case IPL_LIFE:
 		item._iPLHP = two_fronts::rpg::SignedAdd(item._iPLHP, static_cast<int64_t>(r) * 64);
@@ -853,7 +853,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		item._iDurability += bonus;
 	} break;
 	case IPL_CRYSTALLINE:
-		item._iPLDam += 140 + r * 2;
+		item._iPLDam = two_fronts::rpg::SignedAdd(item._iPLDam, 140 + r * 2);
 		[[fallthrough]];
 	case IPL_DUR_CURSE:
 		item._iMaxDur -= r * item._iMaxDur / 100;
@@ -949,7 +949,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		if (gbIsHellfire)
 			item._iPLEnAc = power.param1;
 		else
-			item._iPLEnAc += r;
+			item._iPLEnAc = two_fronts::rpg::SignedAdd(item._iPLEnAc, r);
 		break;
 	case IPL_FASTATTACK:
 		if (power.param1 == 1)
@@ -978,7 +978,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 			item._iFlags |= ItemSpecialEffect::FastBlock;
 		break;
 	case IPL_DAMMOD:
-		item._iPLDamMod += r;
+		item._iPLDamMod = two_fronts::rpg::SignedAdd(item._iPLDamMod, r);
 		break;
 	case IPL_RNDARROWVEL:
 		item._iFlags |= ItemSpecialEffect::RandomArrowVelocity;
@@ -1031,7 +1031,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		break;
 	case IPL_DECAY:
 		item._iDamAcFlags |= ItemSpecialEffectHf::Decay;
-		item._iPLDam += r;
+		item._iPLDam = two_fronts::rpg::SignedAdd(item._iPLDam, r);
 		break;
 	case IPL_PERIL:
 		item._iDamAcFlags |= ItemSpecialEffectHf::Peril;
@@ -1890,9 +1890,9 @@ void PrintItemMisc(const Item &item)
 void PrintItemInfo(const Item &item)
 {
 	PrintItemMisc(item);
-	uint8_t str = item._iMinStr;
-	uint8_t dex = item._iMinDex;
-	uint8_t mag = item._iMinMag;
+	auto str = item._iMinStr;
+	auto dex = item._iMinDex;
+	auto mag = item._iMinMag;
 	if (str != 0 || mag != 0 || dex != 0) {
 		std::string text = std::string(_("Required:"));
 		if (str != 0)
@@ -1975,12 +1975,12 @@ _item_indexes RndPremiumItem(const Player &player, int minlvl, int maxlvl)
 
 void SpawnOnePremium(Item &premiumItem, int plvl, const Player &player)
 {
-	int strength = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Strength), player._pStrength);
-	int dexterity = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Dexterity), player._pDexterity);
-	int magic = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Magic), player._pMagic);
-	strength += strength / 5;
-	dexterity += dexterity / 5;
-	magic += magic / 5;
+	auto strength = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Strength), player._pStrength);
+	auto dexterity = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Dexterity), player._pDexterity);
+	auto magic = std::max(player.GetMaximumAttributeValue(CharacterAttribute::Magic), player._pMagic);
+	strength = two_fronts::rpg::SignedAdd(strength, strength / 5);
+	dexterity = two_fronts::rpg::SignedAdd(dexterity, dexterity / 5);
+	magic = two_fronts::rpg::SignedAdd(magic, magic / 5);
 
 	plvl = std::clamp(plvl, 1, 30);
 
@@ -2528,12 +2528,10 @@ void InitItems()
 	initItemGetRecords();
 }
 
-int GetBonusAC(const Item &item)
+two_fronts::rpg::Stat GetBonusAC(const Item &item)
 {
 	if (item._iPLAC != 0) {
-		int tempAc = item._iAC;
-		tempAc *= item._iPLAC;
-		tempAc /= 100;
+		auto tempAc = two_fronts::rpg::SignedScale(item._iAC, item._iPLAC, 100);
 		if (tempAc == 0)
 			tempAc = math::Sign(item._iPLAC);
 		return tempAc;
@@ -2542,9 +2540,9 @@ int GetBonusAC(const Item &item)
 	return 0;
 }
 
-void CalcPlrDamage(Player &player, int minDamage, int maxDamage)
+void CalcPlrDamage(Player &player, two_fronts::rpg::Stat minDamage, two_fronts::rpg::Stat maxDamage)
 {
-	const uint8_t playerLevel = player.getCharacterLevel();
+	const two_fronts::rpg::Stat playerLevel = player.getCharacterLevel();
 
 	if (minDamage == 0 && maxDamage == 0) {
 		minDamage = 1;
@@ -2556,7 +2554,7 @@ void CalcPlrDamage(Player &player, int minDamage, int maxDamage)
 
 		if (player._pClass == HeroClass::Monk) {
 			minDamage = std::max(minDamage, playerLevel / 2);
-			maxDamage = std::max<int>(maxDamage, playerLevel);
+			maxDamage = std::max(maxDamage, playerLevel);
 		}
 	}
 
@@ -2564,25 +2562,25 @@ void CalcPlrDamage(Player &player, int minDamage, int maxDamage)
 	player._pIMaxDam = maxDamage;
 }
 
-void CalcPlrPrimaryStats(Player &player, int strength, int &magic, int dexterity, int &vitality)
+void CalcPlrPrimaryStats(Player &player, two_fronts::rpg::Stat strength, two_fronts::rpg::Stat &magic, two_fronts::rpg::Stat dexterity, two_fronts::rpg::Stat &vitality)
 {
-	const uint8_t playerLevel = player.getCharacterLevel();
+	const two_fronts::rpg::Stat playerLevel = player.getCharacterLevel();
 
 	if (HasAnyOf(player._pSpellFlags, SpellFlag::RageActive)) {
-		strength += 2 * playerLevel;
-		dexterity += playerLevel + playerLevel / 2;
-		vitality += 2 * playerLevel;
+		strength = two_fronts::rpg::SignedAdd(strength, 2 * playerLevel);
+		dexterity = two_fronts::rpg::SignedAdd(dexterity, playerLevel + playerLevel / 2);
+		vitality = two_fronts::rpg::SignedAdd(vitality, 2 * playerLevel);
 	}
 	if (HasAnyOf(player._pSpellFlags, SpellFlag::RageCooldown)) {
-		strength -= 2 * playerLevel;
-		dexterity -= playerLevel + playerLevel / 2;
-		vitality -= 2 * playerLevel;
+		strength = two_fronts::rpg::SignedSub(strength, 2 * playerLevel);
+		dexterity = two_fronts::rpg::SignedSub(dexterity, playerLevel + playerLevel / 2);
+		vitality = two_fronts::rpg::SignedSub(vitality, 2 * playerLevel);
 	}
 
-	player._pStrength = std::clamp(strength + player._pBaseStr, 0, 750);
-	player._pMagic = std::clamp(magic + player._pBaseMag, 0, 750);
-	player._pDexterity = std::clamp(dexterity + player._pBaseDex, 0, 750);
-	player._pVitality = std::clamp(vitality + player._pBaseVit, 0, 750);
+	player._pStrength = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(strength, player._pBaseStr), 0, 750);
+	player._pMagic = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(magic, player._pBaseMag), 0, 750);
+	player._pDexterity = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(dexterity, player._pBaseDex), 0, 750);
+	player._pVitality = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(vitality, player._pBaseVit), 0, 750);
 }
 
 void CalcPlrLightRadius(Player &player, int lrad)
@@ -2600,11 +2598,11 @@ void CalcPlrLightRadius(Player &player, int lrad)
 
 void CalcPlrDamageMod(Player &player)
 {
-	const uint8_t playerLevel = player.getCharacterLevel();
+	const two_fronts::rpg::Stat playerLevel = player.getCharacterLevel();
 	const Item &leftHandItem = player.InvBody[INVLOC_HAND_LEFT];
 	const Item &rightHandItem = player.InvBody[INVLOC_HAND_RIGHT];
-	const int strMod = playerLevel * player._pStrength;
-	const int strDexMod = playerLevel * (player._pStrength + player._pDexterity);
+	const auto strMod = two_fronts::rpg::SignedScale(playerLevel, player._pStrength);
+	const auto strDexMod = two_fronts::rpg::SignedScale(playerLevel, two_fronts::rpg::SignedAdd(player._pStrength, player._pDexterity));
 
 	switch (player._pClass) {
 	case HeroClass::Rogue:
@@ -2640,7 +2638,7 @@ void CalcPlrDamageMod(Player &player)
 			else if (rightHandItem._itype == ItemType::Shield)
 				player._pIAC -= rightHandItem._iAC / 2;
 		} else if (!player.isHoldingItem(ItemType::Staff) && !player.isHoldingItem(ItemType::Bow)) {
-			player._pDamageMod += playerLevel * player._pVitality / 100;
+			player._pDamageMod = two_fronts::rpg::SignedAdd(player._pDamageMod, two_fronts::rpg::SignedScale(playerLevel, player._pVitality, 100));
 		}
 		break;
 	default:
@@ -2656,7 +2654,7 @@ void CalcPlrDamageMod(Player &player)
 
 void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, two_fronts::rpg::Stat fire, two_fronts::rpg::Stat lightning, two_fronts::rpg::Stat magic)
 {
-	const uint8_t playerLevel = player.getCharacterLevel();
+	const two_fronts::rpg::Stat playerLevel = player.getCharacterLevel();
 
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
 
@@ -2686,14 +2684,14 @@ void CalcPlrResistances(Player &player, ItemSpecialEffect iflgs, two_fronts::rpg
 	player._pLghtResist = std::clamp<two_fronts::rpg::Stat>(lightning, 0, cap);
 }
 
-void CalcPlrLifeMana(Player &player, int vitality, int magic, two_fronts::rpg::Stat life, two_fronts::rpg::Stat mana)
+void CalcPlrLifeMana(Player &player, two_fronts::rpg::Stat vitality, two_fronts::rpg::Stat magic, two_fronts::rpg::Stat life, two_fronts::rpg::Stat mana)
 {
 	const ClassAttributes &playerClassAttributes = player.getClassAttributes();
-	vitality = (vitality * playerClassAttributes.itmLife) >> 6;
-	life = two_fronts::rpg::SignedAdd(life, static_cast<int64_t>(vitality) * 64);
+	vitality = two_fronts::rpg::SignedScale(vitality, playerClassAttributes.itmLife, 64);
+	life = two_fronts::rpg::SignedAdd(life, two_fronts::rpg::SignedScale(vitality, 64));
 
-	magic = (magic * playerClassAttributes.itmMana) >> 6;
-	mana = two_fronts::rpg::SignedAdd(mana, static_cast<int64_t>(magic) * 64);
+	magic = two_fronts::rpg::SignedScale(magic, playerClassAttributes.itmMana, 64);
+	mana = two_fronts::rpg::SignedAdd(mana, two_fronts::rpg::SignedScale(magic, 64));
 
 	player._pMaxHP = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(life, player._pMaxHPBase), 1 << 6, 2000 << 6);
 	player._pHitPoints = std::min(two_fronts::rpg::SignedAdd(life, player._pHPBase), player._pMaxHP);
@@ -2762,7 +2760,7 @@ PlayerArmorGraphic GetPlrAnimArmorId(Player &player)
 {
 	const Item &chestItem = player.InvBody[INVLOC_CHEST];
 	const bool chestUsable = player.CanUseItem(chestItem);
-	const uint8_t playerLevel = player.getCharacterLevel();
+	const two_fronts::rpg::Stat playerLevel = player.getCharacterLevel();
 
 	if (chestUsable) {
 		switch (chestItem._itype) {
@@ -2873,21 +2871,21 @@ void CalcPlrAuricBonus(Player &player)
 
 void CalcPlrItemVals(Player &player, bool loadgfx)
 {
-	int minDamage = 0;
-	int maxDamage = 0;
-	int ac = 0;
+	two_fronts::rpg::Stat minDamage = 0;
+	two_fronts::rpg::Stat maxDamage = 0;
+	two_fronts::rpg::Stat ac = 0;
 
-	int dam = 0;
-	int toHit = 0;
-	int bonusAc = 0;
+	two_fronts::rpg::Stat dam = 0;
+	two_fronts::rpg::Stat toHit = 0;
+	two_fronts::rpg::Stat bonusAc = 0;
 
 	ItemSpecialEffect flags = ItemSpecialEffect::None;
 	ItemSpecialEffectHf damAcFlags = ItemSpecialEffectHf::None;
 
-	int strength = 0;
-	int magic = 0;
-	int dexterity = 0;
-	int vitality = 0;
+	two_fronts::rpg::Stat strength = 0;
+	two_fronts::rpg::Stat magic = 0;
+	two_fronts::rpg::Stat dexterity = 0;
+	two_fronts::rpg::Stat vitality = 0;
 
 	uint64_t spells = 0;
 
@@ -2895,8 +2893,8 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 	two_fronts::rpg::Stat lightRes = 0;
 	two_fronts::rpg::Stat magicRes = 0;
 
-	int damMod = 0;
-	int getHit = 0;
+	two_fronts::rpg::Stat damMod = 0;
+	two_fronts::rpg::Stat getHit = 0;
 
 	int lightRadius = 10;
 
@@ -2904,48 +2902,48 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 	two_fronts::rpg::Stat mana = 0;
 
 	int8_t splLvlAdd = 0;
-	int targetAc = 0;
+	two_fronts::rpg::Stat targetAc = 0;
 
-	int minFireDam = 0;
-	int maxFireDam = 0;
-	int minLightDam = 0;
-	int maxLightDam = 0;
+	two_fronts::rpg::Stat minFireDam = 0;
+	two_fronts::rpg::Stat maxFireDam = 0;
+	two_fronts::rpg::Stat minLightDam = 0;
+	two_fronts::rpg::Stat maxLightDam = 0;
 
 	for (const Item &item : player.InvBody) {
 		if (!item.isEmpty() && item._iStatFlag) {
 
-			minDamage += item._iMinDam;
-			maxDamage += item._iMaxDam;
-			ac += item._iAC;
+			minDamage = two_fronts::rpg::SignedAdd(minDamage, item._iMinDam);
+			maxDamage = two_fronts::rpg::SignedAdd(maxDamage, item._iMaxDam);
+			ac = two_fronts::rpg::SignedAdd(ac, item._iAC);
 
 			if (IsValidSpell(item._iSpell) && item._iCharges != 0) {
 				spells |= GetSpellBitmask(item._iSpell);
 			}
 
 			if (item._iMagical == ITEM_QUALITY_NORMAL || item._iIdentified) {
-				dam += item._iPLDam;
-				toHit += item._iPLToHit;
-				bonusAc += GetBonusAC(item);
+				dam = two_fronts::rpg::SignedAdd(dam, item._iPLDam);
+				toHit = two_fronts::rpg::SignedAdd(toHit, item._iPLToHit);
+				bonusAc = two_fronts::rpg::SignedAdd(bonusAc, GetBonusAC(item));
 				flags |= item._iFlags;
 				damAcFlags |= item._iDamAcFlags;
-				strength += item._iPLStr;
-				magic += item._iPLMag;
-				dexterity += item._iPLDex;
-				vitality += item._iPLVit;
+				strength = two_fronts::rpg::SignedAdd(strength, item._iPLStr);
+				magic = two_fronts::rpg::SignedAdd(magic, item._iPLMag);
+				dexterity = two_fronts::rpg::SignedAdd(dexterity, item._iPLDex);
+				vitality = two_fronts::rpg::SignedAdd(vitality, item._iPLVit);
 				fireRes = two_fronts::rpg::SignedAdd(fireRes, item._iPLFR);
 				lightRes = two_fronts::rpg::SignedAdd(lightRes, item._iPLLR);
 				magicRes = two_fronts::rpg::SignedAdd(magicRes, item._iPLMR);
-				damMod += item._iPLDamMod;
-				getHit += item._iPLGetHit;
+				damMod = two_fronts::rpg::SignedAdd(damMod, item._iPLDamMod);
+				getHit = two_fronts::rpg::SignedAdd(getHit, item._iPLGetHit);
 				lightRadius += item._iPLLight;
 				life = two_fronts::rpg::SignedAdd(life, item._iPLHP);
 				mana = two_fronts::rpg::SignedAdd(mana, item._iPLMana);
 				splLvlAdd += item._iSplLvlAdd;
-				targetAc += item._iPLEnAc;
-				minFireDam += item._iFMinDam;
-				maxFireDam += item._iFMaxDam;
-				minLightDam += item._iLMinDam;
-				maxLightDam += item._iLMaxDam;
+				targetAc = two_fronts::rpg::SignedAdd(targetAc, item._iPLEnAc);
+				minFireDam = two_fronts::rpg::SignedAdd(minFireDam, item._iFMinDam);
+				maxFireDam = two_fronts::rpg::SignedAdd(maxFireDam, item._iFMaxDam);
+				minLightDam = two_fronts::rpg::SignedAdd(minLightDam, item._iLMinDam);
+				maxLightDam = two_fronts::rpg::SignedAdd(maxLightDam, item._iLMaxDam);
 			}
 		}
 	}
@@ -4667,12 +4665,12 @@ void SpawnBoy(int lvl)
 	const Player &myPlayer = *MyPlayer;
 
 	const HeroClass pc = myPlayer._pClass;
-	int strength = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Strength), myPlayer._pStrength);
-	int dexterity = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Dexterity), myPlayer._pDexterity);
-	int magic = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Magic), myPlayer._pMagic);
-	strength += strength / 5;
-	dexterity += dexterity / 5;
-	magic += magic / 5;
+	auto strength = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Strength), myPlayer._pStrength);
+	auto dexterity = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Dexterity), myPlayer._pDexterity);
+	auto magic = std::max(myPlayer.GetMaximumAttributeValue(CharacterAttribute::Magic), myPlayer._pMagic);
+	strength = two_fronts::rpg::SignedAdd(strength, strength / 5);
+	dexterity = two_fronts::rpg::SignedAdd(dexterity, dexterity / 5);
+	magic = two_fronts::rpg::SignedAdd(magic, magic / 5);
 
 	if (BoyItemLevel >= (lvl / 2) && !BoyItem.isEmpty())
 		return;
@@ -5100,12 +5098,12 @@ bool ApplyOilToItem(Item &item, Player &player)
 	switch (player._pOilType) {
 	case IMISC_OILACC:
 		if (item._iPLToHit < 50) {
-			item._iPLToHit += RandomIntBetween(1, 2);
+			item._iPLToHit = two_fronts::rpg::SignedAdd(item._iPLToHit, RandomIntBetween(1, 2));
 		}
 		break;
 	case IMISC_OILMAST:
 		if (item._iPLToHit < 100) {
-			item._iPLToHit += RandomIntBetween(3, 5);
+			item._iPLToHit = two_fronts::rpg::SignedAdd(item._iPLToHit, RandomIntBetween(3, 5));
 		}
 		break;
 	case IMISC_OILSHARP:
@@ -5121,9 +5119,9 @@ bool ApplyOilToItem(Item &item, Player &player)
 		break;
 	case IMISC_OILSKILL:
 		r = RandomIntBetween(5, 10);
-		item._iMinStr = std::max(0, item._iMinStr - r);
-		item._iMinMag = std::max(0, item._iMinMag - r);
-		item._iMinDex = std::max(0, item._iMinDex - r);
+		item._iMinStr = two_fronts::rpg::Positive(two_fronts::rpg::SignedSub(item._iMinStr, r));
+		item._iMinMag = two_fronts::rpg::Positive(two_fronts::rpg::SignedSub(item._iMinMag, r));
+		item._iMinDex = two_fronts::rpg::Positive(two_fronts::rpg::SignedSub(item._iMinDex, r));
 		break;
 	case IMISC_OILBSMTH:
 		if (item._iMaxDur == DUR_INDESTRUCTIBLE)
@@ -5152,12 +5150,12 @@ bool ApplyOilToItem(Item &item, Player &player)
 		break;
 	case IMISC_OILHARD:
 		if (item._iAC < 60) {
-			item._iAC += RandomIntBetween(1, 2);
+			item._iAC = two_fronts::rpg::SignedAdd(item._iAC, RandomIntBetween(1, 2));
 		}
 		break;
 	case IMISC_OILIMP:
 		if (item._iAC < 120) {
-			item._iAC += RandomIntBetween(3, 5);
+			item._iAC = two_fronts::rpg::SignedAdd(item._iAC, RandomIntBetween(3, 5));
 		}
 		break;
 	default:

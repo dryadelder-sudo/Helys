@@ -112,6 +112,56 @@ constexpr bool DecodeItemResources(const ItemResourceRecord &in, ItemResourceVal
     out = staged;
     return true;
 }
+using PlayerStatRecord = std::array<std::uint8_t, 220>;
+struct PlayerStatValues { Level level; std::array<Stat, 26> stats; };
+constexpr PlayerStatRecord EncodePlayerStats(const PlayerStatValues &v)
+{
+    PlayerStatRecord out { 'H','P','S',3,26,0,0,0 };
+    for (unsigned j = 0; j < 4; ++j) out[8+j] = static_cast<uint8_t>(v.level >> (8*j));
+    for (unsigned i = 0; i < v.stats.size(); ++i)
+        for (unsigned j = 0; j < 8; ++j) out[12+8*i+j] = static_cast<uint8_t>(static_cast<uint64_t>(v.stats[i]) >> (8*j));
+    return out;
+}
+constexpr bool DecodePlayerStats(const PlayerStatRecord &in, PlayerStatValues &out)
+{
+    if (in[0]!='H'||in[1]!='P'||in[2]!='S'||in[3]!=3||in[4]!=26||in[5]!=0||in[6]!=0||in[7]!=0) return false;
+    PlayerStatValues staged {};
+    for (unsigned j=0;j<4;++j) staged.level |= static_cast<Level>(in[8+j]) << (8*j);
+    if (staged.level == 0) return false;
+    for (unsigned i=0;i<staged.stats.size();++i) {
+        uint64_t u=0;
+        for (unsigned j=0;j<8;++j) u |= static_cast<uint64_t>(in[12+8*i+j]) << (8*j);
+        staged.stats[i] = u <= static_cast<uint64_t>(MaxStat) ? static_cast<Stat>(u) : -1-static_cast<Stat>(~u);
+    }
+    for (unsigned i=0;i<9;++i) if(staged.stats[i]<0) return false;
+    out=staged;
+    return true;
+}
+constexpr bool IsWidePlayerSave(const SaveRecord &in) { return HasSaveSignature(in) && in[3]==3; }
+constexpr SaveRecord EncodeWidePlayerSave(SaveValues v) { auto out=EncodeSave(v); out[3]=3; return out; }
+constexpr bool DecodeWidePlayerSave(SaveRecord in, SaveValues &out) { if(!IsWidePlayerSave(in)) return false; in[3]=1; return DecodeSave(in,out); }
+constexpr bool HasResourceRecord(const SaveRecord &in) { return IsResourceSave(in)||IsWidePlayerSave(in); }
+using ItemStatValues = std::array<Stat,20>;
+using ItemStatRecord = std::array<uint8_t,168>;
+constexpr uint32_t ItemStatMarker = 0x32524948;
+constexpr ItemStatRecord EncodeItemStats(const ItemStatValues &v)
+{
+    ItemStatRecord out{'H','I','S',2,20,0,0,0};
+    for(unsigned i=0;i<v.size();++i) for(unsigned j=0;j<8;++j) out[8+8*i+j]=static_cast<uint8_t>(static_cast<uint64_t>(v[i])>>(8*j));
+    return out;
+}
+constexpr bool DecodeItemStats(const ItemStatRecord &in, ItemStatValues &out)
+{
+    if(in[0]!='H'||in[1]!='I'||in[2]!='S'||in[3]!=2||in[4]!=20||in[5]!=0||in[6]!=0||in[7]!=0) return false;
+    ItemStatValues staged {};
+    for(unsigned i=0;i<staged.size();++i) {
+        uint64_t u=0;
+        for(unsigned j=0;j<8;++j) u|=static_cast<uint64_t>(in[8+8*i+j])<<(8*j);
+        staged[i]=u<=static_cast<uint64_t>(MaxStat)?static_cast<Stat>(u):-1-static_cast<Stat>(~u);
+    }
+    out=staged;
+    return true;
+}
 constexpr std::int32_t LegacyStat(Stat v)
 {
     return static_cast<std::int32_t>(std::clamp<Stat>(v, INT32_MIN, INT32_MAX));

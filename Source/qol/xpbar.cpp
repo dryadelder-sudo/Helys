@@ -96,7 +96,7 @@ void DrawXPBar(const Surface &out)
 		return;
 	}
 
-	const uint8_t charLevel = player.getCharacterLevel();
+	const auto charLevel = player.getCharacterLevel();
 
 	const uint64_t prevXp = GetNextExperienceThresholdForLevel(charLevel - 1);
 	if (player._pExperience < prevXp)
@@ -131,7 +131,7 @@ bool CheckXPBarInfo()
 
 	const Player &player = *MyPlayer;
 
-	const uint8_t charLevel = player.getCharacterLevel();
+	const auto charLevel = player.getCharacterLevel();
 
 	AddInfoBoxString(FormatRuntime(_("Level {:d}"), charLevel));
 

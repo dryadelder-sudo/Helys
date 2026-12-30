@@ -80,11 +80,13 @@ struct PlayerPack {
 	uint32_t pDifficulty;
 	uint32_t pDamAcFlags;  // `ItemSpecialEffectHf` is 1 byte but this is 4 bytes.
 	uint8_t reserved3[20]; // Helys HRP record
-	two_fronts::rpg::ResourceRecord helysResources; // appended only for HRP v2 saves
+	two_fronts::rpg::ResourceRecord helysResources; // appended for HRP v2+ saves
+	two_fronts::rpg::PlayerStatRecord helysStats; // HRP v3
 };
 
 constexpr size_t LegacyPlayerPackSize = offsetof(PlayerPack, helysResources);
-static_assert(sizeof(PlayerPack) == LegacyPlayerPackSize + sizeof(two_fronts::rpg::ResourceRecord));
+constexpr size_t ResourcePlayerPackSize = offsetof(PlayerPack, helysStats);
+static_assert(sizeof(PlayerPack) == ResourcePlayerPackSize + sizeof(two_fronts::rpg::PlayerStatRecord));
 
 union ItemNetPack {
 	TItemDef def;

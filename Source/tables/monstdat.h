@@ -110,8 +110,8 @@ struct MonsterData {
 	int8_t minDunLvl = 0;
 	int8_t maxDunLvl = 0;
 	int8_t level = 0;
-	uint16_t hitPointsMinimum = 0;
-	uint16_t hitPointsMaximum = 0;
+	int64_t hitPointsMinimum = 0;
+	int64_t hitPointsMaximum = 0;
 	MonsterAIID ai = MonsterAIID::Invalid;
 	/**
 	 * @brief Denotes monster's abilities defined in @p monster_flag as bitflags
@@ -121,19 +121,19 @@ struct MonsterData {
 	uint8_t intelligence = 0;
 	uint8_t toHit = 0;
 	int8_t animFrameNum = 0;
-	uint8_t minDamage = 0;
-	uint8_t maxDamage = 0;
+	int64_t minDamage = 0;
+	int64_t maxDamage = 0;
 	uint8_t toHitSpecial = 0;
 	int8_t animFrameNumSpecial = 0;
-	uint8_t minDamageSpecial = 0;
-	uint8_t maxDamageSpecial = 0;
+	int64_t minDamageSpecial = 0;
+	int64_t maxDamageSpecial = 0;
 	uint8_t reducePlayerStrength = 0;
 	uint8_t reducePlayerMagic = 0;
 	uint8_t reducePlayerDexterity = 0;
 	uint8_t reducePlayerVitality = 0;
 	uint8_t reducePlayerMaxHP = 0;
 	uint8_t reducePlayerMaxMana = 0;
-	uint8_t armorClass = 0;
+	int64_t armorClass = 0;
 	MonsterClass monsterClass {};
 	/** Using monster_resistance as bitflags */
 	uint8_t resistance = 0;
@@ -324,11 +324,11 @@ struct UniqueMonsterData {
 	std::string mName;
 	std::string mTrnName;
 	uint8_t mlevel;
-	uint16_t mmaxhp;
+	int64_t mmaxhp;
 	MonsterAIID mAi;
 	uint8_t mint;
-	uint8_t mMinDamage;
-	uint8_t mMaxDamage;
+	int64_t mMinDamage;
+	int64_t mMaxDamage;
 	/** Using monster_resistance as bitflags */
 	uint16_t mMagicRes;
 	/**
@@ -343,7 +343,7 @@ struct UniqueMonsterData {
 	uint8_t reducePlayerMaxMana;
 	UniqueMonsterPack monsterPack;
 	uint8_t customToHit;
-	uint8_t customArmorClass;
+	int64_t customArmorClass;
 	_speech_id mtalkmsg;
 };
 

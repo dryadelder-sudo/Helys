@@ -76,7 +76,7 @@ void StoreOpened(std::string_view name)
 	CallLuaEvent("StoreOpened", name);
 }
 
-void OnMonsterTakeDamage(const Monster *monster, int damage, int damageType)
+void OnMonsterTakeDamage(const Monster *monster, int64_t damage, int damageType)
 {
 	CallLuaEvent("OnMonsterTakeDamage", monster, damage, damageType);
 }

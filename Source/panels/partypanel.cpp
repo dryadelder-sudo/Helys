@@ -287,7 +287,7 @@ void DrawPartyMemberInfoPanel(const Surface &out)
 			RenderClxSprite(gameScreen, (*PartyMemberFrame)[0], pos);
 
 			// Get the monsters remaining life
-			const int lifeTicks = ((summoned->hitPoints * PortraitFrameSize.width) + (summoned->maxHitPoints / 2)) / summoned->maxHitPoints;
+			const int lifeTicks = two_fronts::rpg::Gauge(summoned->hitPoints, summoned->maxHitPoints, PortraitFrameSize.width, true);
 			// Now draw the characters remaining life
 			DrawBar(gameScreen, { pos, { lifeTicks, HealthBarHeight } }, PAL8_RED + 4);
 

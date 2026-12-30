@@ -171,12 +171,12 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	}
 	CopyUtf8(packed.pName, player._pName, sizeof(packed.pName));
 	packed.pClass = static_cast<uint8_t>(player._pClass);
-	packed.pBaseStr = player._pBaseStr;
-	packed.pBaseMag = player._pBaseMag;
-	packed.pBaseDex = player._pBaseDex;
-	packed.pBaseVit = player._pBaseVit;
-	packed.pLevel = player.getCharacterLevel();
-	packed.pStatPts = player._pStatPts;
+	packed.pBaseStr = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseStr, 0, UINT8_MAX));
+	packed.pBaseMag = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseMag, 0, UINT8_MAX));
+	packed.pBaseDex = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseDex, 0, UINT8_MAX));
+	packed.pBaseVit = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseVit, 0, UINT8_MAX));
+	packed.pLevel = static_cast<decltype(packed.pLevel)>(std::min<uint32_t>(player.getCharacterLevel(), std::numeric_limits<decltype(packed.pLevel)>::max()));
+	packed.pStatPts = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pStatPts, 0, UINT8_MAX));
 	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
 	packed.pGold = Swap32LE(player._pGold);
 	packed.pHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pHPBase));
@@ -208,8 +208,9 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pDiabloKillLevel = Swap32LE(player.pDiabloKillLevel);
 	packed.bIsHellfire = gbIsHellfire ? 1 : 0;
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeResourceSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeWidePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
         packed.helysResources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
+        packed.helysStats = two_fronts::rpg::EncodePlayerStats(player.GetPlayerStatValues());
 		static_assert(sizeof(packed.reserved3) == record.size());
 		std::copy(record.begin(), record.end(), packed.reserved3);
 	}
@@ -233,7 +234,7 @@ void PackNetItem(const Item &item, ItemNetPack &packedItem)
 void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 {
     const auto values = player.GetResourceValues();
-    if (!std::all_of(values.begin(), values.end(), two_fronts::rpg::FitsLegacyStat) || player.infiniteBottleEnergy != 0 || player._pExperience > UINT32_MAX)
+    if (!std::all_of(values.begin(), values.end(), two_fronts::rpg::FitsLegacyStat) || player.infiniteBottleEnergy != 0 || player._pExperience > UINT32_MAX || player.getCharacterLevel() > INT8_MAX || player._pBaseStr > UINT8_MAX || player._pBaseMag > UINT8_MAX || player._pBaseDex > UINT8_MAX || player._pBaseVit > UINT8_MAX || player._pStatPts > UINT8_MAX)
         app_fatal(_("Helys wide stats are not supported over the legacy network protocol"));
 
 	packed.plrlevel = player.plrlevel;
@@ -242,12 +243,12 @@ void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 	packed.pdir = static_cast<uint8_t>(player._pdir);
 	CopyUtf8(packed.pName, player._pName, sizeof(packed.pName));
 	packed.pClass = static_cast<uint8_t>(player._pClass);
-	packed.pBaseStr = player._pBaseStr;
-	packed.pBaseMag = player._pBaseMag;
-	packed.pBaseDex = player._pBaseDex;
-	packed.pBaseVit = player._pBaseVit;
-	packed.pLevel = player.getCharacterLevel();
-	packed.pStatPts = player._pStatPts;
+	packed.pBaseStr = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseStr, 0, UINT8_MAX));
+	packed.pBaseMag = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseMag, 0, UINT8_MAX));
+	packed.pBaseDex = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseDex, 0, UINT8_MAX));
+	packed.pBaseVit = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseVit, 0, UINT8_MAX));
+	packed.pLevel = static_cast<decltype(packed.pLevel)>(std::min<uint32_t>(player.getCharacterLevel(), std::numeric_limits<decltype(packed.pLevel)>::max()));
+	packed.pStatPts = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pStatPts, 0, UINT8_MAX));
 	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
 	packed.pHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pHPBase));
 	packed.pMaxHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxHPBase));
@@ -395,13 +396,13 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 
 	InitPlayer(player, true);
 
-	player._pBaseStr = std::min<uint8_t>(packed.pBaseStr, player.GetMaximumAttributeValue(CharacterAttribute::Strength));
+	player._pBaseStr = std::min<two_fronts::rpg::Stat>(packed.pBaseStr, player.GetMaximumAttributeValue(CharacterAttribute::Strength));
 	player._pStrength = player._pBaseStr;
-	player._pBaseMag = std::min<uint8_t>(packed.pBaseMag, player.GetMaximumAttributeValue(CharacterAttribute::Magic));
+	player._pBaseMag = std::min<two_fronts::rpg::Stat>(packed.pBaseMag, player.GetMaximumAttributeValue(CharacterAttribute::Magic));
 	player._pMagic = player._pBaseMag;
-	player._pBaseDex = std::min<uint8_t>(packed.pBaseDex, player.GetMaximumAttributeValue(CharacterAttribute::Dexterity));
+	player._pBaseDex = std::min<two_fronts::rpg::Stat>(packed.pBaseDex, player.GetMaximumAttributeValue(CharacterAttribute::Dexterity));
 	player._pDexterity = player._pBaseDex;
-	player._pBaseVit = std::min<uint8_t>(packed.pBaseVit, player.GetMaximumAttributeValue(CharacterAttribute::Vitality));
+	player._pBaseVit = std::min<two_fronts::rpg::Stat>(packed.pBaseVit, player.GetMaximumAttributeValue(CharacterAttribute::Vitality));
 	player._pVitality = player._pBaseVit;
 	player._pStatPts = packed.pStatPts;
 
@@ -410,7 +411,7 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 		two_fronts::rpg::SaveRecord record {};
 		std::copy_n(packed.reserved3, record.size(), record.begin());
 		two_fronts::rpg::SaveValues values {};
-		if (two_fronts::rpg::DecodeSave(record, values) || two_fronts::rpg::DecodeResourceSave(record, values)) {
+		if (two_fronts::rpg::DecodeSave(record, values) || two_fronts::rpg::DecodeResourceSave(record, values) || two_fronts::rpg::DecodeWidePlayerSave(record, values)) {
 			player._pExperience = values.xp;
 			player.infiniteBottleEnergy = values.bottle;
 		} else if (two_fronts::rpg::HasSaveSignature(record)) {
@@ -427,11 +428,16 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
     if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
         two_fronts::rpg::SaveRecord marker {};
         std::copy_n(packed.reserved3, marker.size(), marker.begin());
-        if (two_fronts::rpg::IsResourceSave(marker)) {
+        if (two_fronts::rpg::HasResourceRecord(marker)) {
             two_fronts::rpg::ResourceValues resources {};
             if (!two_fronts::rpg::DecodeResources(packed.helysResources, resources))
                 app_fatal(_("Invalid Helys resource record"));
             player.SetResourceValues(resources);
+            if (two_fronts::rpg::IsWidePlayerSave(marker)) {
+                two_fronts::rpg::PlayerStatValues stats {};
+                if (!two_fronts::rpg::DecodePlayerStats(packed.helysStats, stats) || stats.level > player.getMaxCharacterLevel()) app_fatal(_("Invalid Helys player stats"));
+                player.SetPlayerStatValues(stats);
+            }
         }
     }
 	player._pMemSpells = Swap64LE(packed.pMemSpells);

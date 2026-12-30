@@ -271,7 +271,7 @@ struct LevelConversionData {
 
 constexpr bool IsWideItemMarker(uint32_t marker)
 {
-    return marker == two_fronts::rpg::ItemResourceMarker;
+    return marker == two_fronts::rpg::ItemResourceMarker || marker == two_fronts::rpg::ItemStatMarker;
 }
 
 bool UseWideItemRecords()
@@ -292,7 +292,8 @@ bool UseWideItemRecords()
 	item.helysManaSteal = 0;
 	item.helysHpRegen = 0;
 	item.helysManaRegen = 0;
-	const bool wide = IsWideItemMarker(file.NextLE<uint32_t>()); // formerly pointer _iAnimData
+	const auto itemMarker = file.NextLE<uint32_t>();
+    const bool wide = IsWideItemMarker(itemMarker); // formerly pointer _iAnimData
 	item.AnimInfo = {};
 	item.AnimInfo.numberOfFrames = file.NextLENarrow<int32_t, int8_t>();
 	item.AnimInfo.currentFrame = file.NextLENarrow<int32_t, int8_t>(-1);
@@ -393,12 +394,13 @@ bool UseWideItemRecords()
 		item._iDamAcFlags = static_cast<ItemSpecialEffectHf>(file.NextLE<uint32_t>());
 	else
 		item._iDamAcFlags = ItemSpecialEffectHf::None;
+    bool wideValid = true;
     if (wide) {
         two_fronts::rpg::ItemResourceRecord record {};
         two_fronts::rpg::ItemResourceValues values {};
         if (!file.IsValid(record.size())) return false;
         file.NextBytes(record.data(), record.size());
-        if (!UseWideItemRecords() || !two_fronts::rpg::DecodeItemResources(record, values)) return false;
+        wideValid = UseWideItemRecords() && two_fronts::rpg::DecodeItemResources(record, values);
         item._iPLFR = values[0];
         item._iPLLR = values[1];
         item._iPLMR = values[2];
@@ -409,7 +411,34 @@ bool UseWideItemRecords()
         item.helysHpRegen = values[7];
         item.helysManaRegen = values[8];
     }
-    if (!validMapping) return false;
+    if (itemMarker == two_fronts::rpg::ItemStatMarker) {
+        two_fronts::rpg::ItemStatRecord record {};
+        two_fronts::rpg::ItemStatValues values {};
+        if (!file.IsValid(record.size())) return false;
+        file.NextBytes(record.data(), record.size());
+        if (!UseWideItemRecords() || !two_fronts::rpg::DecodeItemStats(record, values)) return false;
+        item._iMinDam = values[0];
+        item._iMaxDam = values[1];
+        item._iAC = values[2];
+        item._iPLDam = values[3];
+        item._iPLToHit = values[4];
+        item._iPLAC = values[5];
+        item._iPLStr = values[6];
+        item._iPLMag = values[7];
+        item._iPLDex = values[8];
+        item._iPLVit = values[9];
+        item._iPLDamMod = values[10];
+        item._iPLGetHit = values[11];
+        item._iPLEnAc = values[12];
+        item._iFMinDam = values[13];
+        item._iFMaxDam = values[14];
+        item._iLMinDam = values[15];
+        item._iLMaxDam = values[16];
+        item._iMinStr = values[17];
+        item._iMinMag = values[18];
+        item._iMinDex = values[19];
+    }
+    if (!validMapping || !wideValid) return false;
 	UpdateHellfireFlag(item, item._iIName);
 
 	return true;
@@ -679,14 +708,14 @@ void LoadPlayer(LoadHelper &file, Player &player)
 	two_fronts::rpg::SaveValues values {};
 	player.infiniteBottleEnergy = 0;
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		if (two_fronts::rpg::DecodeSave(rpgRecord, values) || two_fronts::rpg::DecodeResourceSave(rpgRecord, values)) {
+		if (two_fronts::rpg::DecodeSave(rpgRecord, values) || two_fronts::rpg::DecodeResourceSave(rpgRecord, values) || two_fronts::rpg::DecodeWidePlayerSave(rpgRecord, values)) {
 			player._pExperience = values.xp;
 			player.infiniteBottleEnergy = values.bottle;
 		} else if (two_fronts::rpg::HasSaveSignature(rpgRecord)) {
 			app_fatal(_("Unsupported Helys RPG save record"));
 		}
 	}
-    if (two_fronts::rpg::IsResourceSave(rpgRecord)) {
+    if (two_fronts::rpg::HasResourceRecord(rpgRecord)) {
         two_fronts::rpg::ResourceRecord resources {};
         two_fronts::rpg::ResourceValues values {};
         if (gbIsMultiplayer || gbVanilla || gbIsSpawn || !file.IsValid(resources.size()))
@@ -694,6 +723,14 @@ void LoadPlayer(LoadHelper &file, Player &player)
         file.NextBytes(resources.data(), resources.size());
         if (!two_fronts::rpg::DecodeResources(resources, values)) app_fatal(_("Invalid Helys resource record"));
         player.SetResourceValues(values);
+        if (two_fronts::rpg::IsWidePlayerSave(rpgRecord)) {
+            two_fronts::rpg::PlayerStatRecord stats {};
+            two_fronts::rpg::PlayerStatValues decoded {};
+            if (!file.IsValid(stats.size())) app_fatal(_("Missing Helys player stats"));
+            file.NextBytes(stats.data(), stats.size());
+            if (!two_fronts::rpg::DecodePlayerStats(stats, decoded) || decoded.level > player.getMaxCharacterLevel()) app_fatal(_("Invalid Helys player stats"));
+            player.SetPlayerStatValues(decoded);
+        }
     }
 	CalcPlrInv(player, false);
 
@@ -744,7 +781,7 @@ bool gbSkipSync = false;
 	monster.enemyPosition.y = file->NextLE<uint8_t>();
 	file->Skip(2); // Unused
 
-	file->Skip(4); // Skip pointer _mAnimData
+	const bool wideMonster = file->NextLE<uint32_t>() == 0x314D5248U;
 	monster.animInfo = {};
 	monster.animInfo.ticksPerFrame = file->NextLENarrow<int32_t, int8_t>();
 	// Ensure that we can increase the tickCounterOfCurrentFrame at least once without overflow (needed for backwards compatibility for sitting gargoyles)
@@ -823,6 +860,20 @@ bool gbSkipSync = false;
 		monster.lightId = NO_LIGHT; // Correct incorrect values in old saves
 
 	// Omit pointer name;
+	monster.helysRangedDamage = monster.mode == MonsterMode::SpecialRangedAttack ? monster.var3 : monster.var2;
+	monster.helysHealAmount = monster.var1;
+	if (wideMonster) {
+		monster.maxHitPoints = file->NextLE<int64_t>();
+		monster.hitPoints = file->NextLE<int64_t>();
+		monster.minDamage = file->NextLE<int64_t>();
+		monster.maxDamage = file->NextLE<int64_t>();
+		monster.minDamageSpecial = file->NextLE<int64_t>();
+		monster.maxDamageSpecial = file->NextLE<int64_t>();
+		monster.armorClass = file->NextLE<int64_t>();
+		monster.helysRangedDamage = file->NextLE<int64_t>();
+		monster.helysHealAmount = file->NextLE<int64_t>();
+	}
+
 
 	if (monster.mode == MonsterMode::Petrified)
 		monster.animInfo.isPetrified = true;
@@ -915,7 +966,7 @@ void LoadMissile(LoadHelper *file)
 	missile._miAnimType = static_cast<MissileGraphicID>(file->NextLE<uint8_t>());
 	file->Skip(3); // Alignment
 	missile._miAnimFlags = static_cast<MissileGraphicsFlags>(file->NextLE<int32_t>());
-	file->Skip(4); // Skip pointer _miAnimData
+	const bool wideMissile = file->NextLE<uint32_t>() == 0x31505248U;
 	missile._miAnimDelay = file->NextLE<int32_t>();
 	missile._miAnimLen = file->NextLE<int32_t>();
 	missile._miAnimWidth = file->NextLE<int32_t>();
@@ -943,6 +994,7 @@ void LoadMissile(LoadHelper *file)
 	missile.var6 = file->NextLE<int32_t>();
 	missile.var7 = file->NextLE<int32_t>();
 	missile.limitReached = file->NextBool32();
+	if (wideMissile) missile._midam = file->NextLE<int64_t>();
 	missile.lastCollisionTargetHash = 0;
 	if (Missiles.size() < Missiles.max_size()) {
 		Missiles.push_back(missile);
@@ -1234,7 +1286,7 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item.position.x);
 	file.WriteLE<int32_t>(item.position.y);
 	file.WriteLE<uint32_t>(item._iAnimFlag ? 1 : 0);
-	file.WriteLE<uint32_t>(UseWideItemRecords() ? two_fronts::rpg::ItemResourceMarker : 0); // formerly pointer _iAnimData
+	file.WriteLE<uint32_t>(UseWideItemRecords() ? two_fronts::rpg::ItemStatMarker : 0); // formerly pointer _iAnimData
 	file.WriteLE<int32_t>(item.AnimInfo.numberOfFrames);
 	file.WriteLE<int32_t>(item.AnimInfo.currentFrame + 1);
 	// write _iAnimWidth for vanilla compatibility
@@ -1255,9 +1307,9 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item._iCurs);
 	file.WriteLE<int32_t>(item._ivalue);
 	file.WriteLE<int32_t>(item._iIvalue);
-	file.WriteLE<int32_t>(item._iMinDam);
-	file.WriteLE<int32_t>(item._iMaxDam);
-	file.WriteLE<int32_t>(item._iAC);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iMaxDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iAC));
 	file.WriteLE<uint32_t>(static_cast<uint32_t>(item._iFlags));
 	file.WriteLE<int32_t>(item._iMiscId);
 	file.WriteLE<int32_t>(static_cast<int8_t>(item._iSpell));
@@ -1265,30 +1317,30 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item._iMaxCharges);
 	file.WriteLE<int32_t>(item._iDurability);
 	file.WriteLE<int32_t>(item._iMaxDur);
-	file.WriteLE<int32_t>(item._iPLDam);
-	file.WriteLE<int32_t>(item._iPLToHit);
-	file.WriteLE<int32_t>(item._iPLAC);
-	file.WriteLE<int32_t>(item._iPLStr);
-	file.WriteLE<int32_t>(item._iPLMag);
-	file.WriteLE<int32_t>(item._iPLDex);
-	file.WriteLE<int32_t>(item._iPLVit);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLToHit));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLAC));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLStr));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLMag));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLDex));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLVit));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLFR));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLLR));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLMR));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLMana));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLHP));
-	file.WriteLE<int32_t>(item._iPLDamMod);
-	file.WriteLE<int32_t>(item._iPLGetHit);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLDamMod));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLGetHit));
 	file.WriteLE<int32_t>(item._iPLLight);
 	file.WriteLE<int8_t>(item._iSplLvlAdd);
 	file.WriteLE<int8_t>(item._iRequest ? 1 : 0);
 	file.Skip(2); // Alignment
 	file.WriteLE<int32_t>(static_cast<size_t>(item._iUid) < UniqueItems.size() ? UniqueItems[item._iUid].mappingId : 0);
-	file.WriteLE<int32_t>(item._iFMinDam);
-	file.WriteLE<int32_t>(item._iFMaxDam);
-	file.WriteLE<int32_t>(item._iLMinDam);
-	file.WriteLE<int32_t>(item._iLMaxDam);
-	file.WriteLE<int32_t>(item._iPLEnAc);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iFMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iFMaxDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iLMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iLMaxDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iPLEnAc));
 	file.WriteLE<int8_t>(item._iPrePower);
 	file.WriteLE<int8_t>(item._iSufPower);
 	file.Skip(2); // Alignment
@@ -1296,9 +1348,9 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item._iVMult1);
 	file.WriteLE<int32_t>(item._iVAdd2);
 	file.WriteLE<int32_t>(item._iVMult2);
-	file.WriteLE<int8_t>(item._iMinStr);
-	file.WriteLE<uint8_t>(item._iMinMag);
-	file.WriteLE<int8_t>(item._iMinDex);
+	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(item._iMinStr, INT8_MIN, INT8_MAX)));
+	file.WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(item._iMinMag, 0, UINT8_MAX)));
+	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(item._iMinDex, INT8_MIN, INT8_MAX)));
 	file.Skip(1); // Alignment
 	file.WriteLE<uint32_t>(item._iStatFlag ? 1 : 0);
 	file.WriteLE<int32_t>(idx);
@@ -1308,6 +1360,8 @@ void SaveItem(SaveHelper &file, const Item &item)
     if (UseWideItemRecords()) {
         const auto record = two_fronts::rpg::EncodeItemResources({ item._iPLFR, item._iPLLR, item._iPLMR, item._iPLMana, item._iPLHP, item.helysLifeSteal, item.helysManaSteal, item.helysHpRegen, item.helysManaRegen });
         file.WriteBytes(record.data(), record.size());
+        const auto stats = two_fronts::rpg::EncodeItemStats({ item._iMinDam, item._iMaxDam, item._iAC, item._iPLDam, item._iPLToHit, item._iPLAC, item._iPLStr, item._iPLMag, item._iPLDex, item._iPLVit, item._iPLDamMod, item._iPLGetHit, item._iPLEnAc, item._iFMinDam, item._iFMaxDam, item._iLMinDam, item._iLMaxDam, item._iMinStr, item._iMinMag, item._iMinDex });
+        file.WriteBytes(stats.data(), stats.size());
     }
 }
 
@@ -1408,16 +1462,16 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteBytes(player._pName, PlayerNameLength);
 	file.WriteLE<int8_t>(static_cast<int8_t>(player._pClass));
 	file.Skip(3); // Alignment
-	file.WriteLE<int32_t>(player._pStrength);
-	file.WriteLE<int32_t>(player._pBaseStr);
-	file.WriteLE<int32_t>(player._pMagic);
-	file.WriteLE<int32_t>(player._pBaseMag);
-	file.WriteLE<int32_t>(player._pDexterity);
-	file.WriteLE<int32_t>(player._pBaseDex);
-	file.WriteLE<int32_t>(player._pVitality);
-	file.WriteLE<int32_t>(player._pBaseVit);
-	file.WriteLE<int32_t>(player._pStatPts);
-	file.WriteLE<int32_t>(player._pDamageMod);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pStrength));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pBaseStr));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMagic));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pBaseMag));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pDexterity));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pBaseDex));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pVitality));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pBaseVit));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pStatPts));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pDamageMod));
 
 	file.WriteLE<int32_t>(player.getBaseToBlock()); // set _pBaseToBlk for backwards compatibility
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pHPBase));
@@ -1430,7 +1484,7 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMana));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMaxMana));
 	file.Skip<int32_t>(); // Skip _pManaPer
-	file.WriteLE<uint8_t>(player.getCharacterLevel());
+	file.WriteLE<uint8_t>(static_cast<uint8_t>(std::min<uint32_t>(player.getCharacterLevel(), UINT8_MAX)));
 	file.Skip<uint8_t>(); // skip _pMaxLevel, this value is uninitialised in most cases in Diablo/Hellfire so there's no point setting it.
 	file.Skip(2);         // Alignment
 	file.WriteLE<uint32_t>(two_fronts::rpg::LegacyXp(player._pExperience));
@@ -1509,28 +1563,28 @@ void SavePlayer(SaveHelper &file, const Player &player)
 
 	SaveItem(file, player.HoldItem);
 
-	file.WriteLE<int32_t>(player._pIMinDam);
-	file.WriteLE<int32_t>(player._pIMaxDam);
-	file.WriteLE<int32_t>(player._pIAC);
-	file.WriteLE<int32_t>(player._pIBonusDam);
-	file.WriteLE<int32_t>(player._pIBonusToHit);
-	file.WriteLE<int32_t>(player._pIBonusAC);
-	file.WriteLE<int32_t>(player._pIBonusDamMod);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIMaxDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIAC));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIBonusDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIBonusToHit));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIBonusAC));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIBonusDamMod));
 	file.Skip(4); // Alignment
 
 	file.WriteLE<uint64_t>(player._pISpells);
 	file.WriteLE<int32_t>(static_cast<int32_t>(player._pIFlags));
-	file.WriteLE<int32_t>(player._pIGetHit);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIGetHit));
 
 	file.WriteLE<int8_t>(player._pISplLvlAdd);
 	file.Skip<uint8_t>(); // Skip _pISplCost
 	file.Skip(2);         // Alignment
 	file.Skip<int32_t>(); // _pISplDur
-	file.WriteLE<int32_t>(player._pIEnAc);
-	file.WriteLE<int32_t>(player._pIFMinDam);
-	file.WriteLE<int32_t>(player._pIFMaxDam);
-	file.WriteLE<int32_t>(player._pILMinDam);
-	file.WriteLE<int32_t>(player._pILMaxDam);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIEnAc));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIFMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pIFMaxDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pILMinDam));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pILMaxDam));
 	file.WriteLE<int32_t>(player._pOilType);
 	file.WriteLE<uint8_t>(player.pTownWarps);
 	file.WriteLE<uint8_t>(player.pDungMsgs);
@@ -1549,10 +1603,12 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<uint32_t>(sgGameInitInfo.nDifficulty);
 	file.WriteLE<uint32_t>(static_cast<uint32_t>(player.pDamAcFlags));
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeResourceSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeWidePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
 		file.WriteBytes(record.data(), record.size());
         const auto resources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
         file.WriteBytes(resources.data(), resources.size());
+        const auto stats = two_fronts::rpg::EncodePlayerStats(player.GetPlayerStatValues());
+        file.WriteBytes(stats.data(), stats.size());
 	} else {
 		file.Skip(20);
 	}
@@ -1605,7 +1661,7 @@ void SaveMonster(SaveHelper *file, Monster &monster, MonsterConversionData *mons
 	file->WriteLE<uint8_t>(monster.enemyPosition.y);
 	file->Skip(2); // Unused
 
-	file->Skip(4); // Skip pointer _mAnimData
+	file->WriteLE<uint32_t>(UseWideItemRecords() ? 0x314D5248U : 0);
 	file->WriteLE<int32_t>(monster.animInfo.ticksPerFrame);
 	file->WriteLE<int32_t>(monster.animInfo.tickCounterOfCurrentFrame);
 	file->WriteLE<int32_t>(monster.animInfo.numberOfFrames);
@@ -1620,8 +1676,8 @@ void SaveMonster(SaveHelper *file, Monster &monster, MonsterConversionData *mons
 	file->WriteLE<int32_t>(offset2.deltaX);
 	file->WriteLE<int32_t>(offset2.deltaY);
 	file->Skip<int32_t>(); // Skip _mVar8
-	file->WriteLE<int32_t>(monster.maxHitPoints);
-	file->WriteLE<int32_t>(monster.hitPoints);
+	file->WriteLE<int32_t>(two_fronts::rpg::LegacyStat(monster.maxHitPoints));
+	file->WriteLE<int32_t>(two_fronts::rpg::LegacyStat(monster.hitPoints));
 
 	file->WriteLE<uint8_t>(static_cast<int8_t>(monster.ai));
 	file->WriteLE<uint8_t>(monster.intelligence);
@@ -1655,15 +1711,15 @@ void SaveMonster(SaveHelper *file, Monster &monster, MonsterConversionData *mons
 		file->WriteLE<uint8_t>(monsterConversionData->toHit);
 	else
 		file->WriteLE<uint8_t>(static_cast<uint8_t>(std::min<uint16_t>(monster.toHit(sgGameInitInfo.nDifficulty), std::numeric_limits<uint8_t>::max()))); // For backwards compatibility
-	file->WriteLE<uint8_t>(monster.minDamage);
-	file->WriteLE<uint8_t>(monster.maxDamage);
+	file->WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<int64_t>(monster.minDamage, 0, UINT8_MAX)));
+	file->WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<int64_t>(monster.maxDamage, 0, UINT8_MAX)));
 	if (monsterConversionData != nullptr)
 		file->WriteLE<uint8_t>(monsterConversionData->toHitSpecial);
 	else
 		file->WriteLE<uint8_t>(static_cast<uint8_t>(std::min<uint16_t>(monster.toHitSpecial(sgGameInitInfo.nDifficulty), std::numeric_limits<uint8_t>::max()))); // For backwards compatibility
-	file->WriteLE<uint8_t>(monster.minDamageSpecial);
-	file->WriteLE<uint8_t>(monster.maxDamageSpecial);
-	file->WriteLE<uint8_t>(monster.armorClass);
+	file->WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<int64_t>(monster.minDamageSpecial, 0, UINT8_MAX)));
+	file->WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<int64_t>(monster.maxDamageSpecial, 0, UINT8_MAX)));
+	file->WriteLE<uint8_t>(static_cast<uint8_t>(std::clamp<int64_t>(monster.armorClass, 0, UINT8_MAX)));
 	file->Skip(1); // Alignment
 	file->WriteLE<uint16_t>(monster.resistance);
 	file->Skip(2); // Alignment
@@ -1679,6 +1735,17 @@ void SaveMonster(SaveHelper *file, Monster &monster, MonsterConversionData *mons
 		file->WriteLE<int8_t>(monster.lightId);
 
 	// Omit pointer name;
+	if (UseWideItemRecords()) {
+		file->WriteLE<int64_t>(monster.maxHitPoints);
+		file->WriteLE<int64_t>(monster.hitPoints);
+		file->WriteLE<int64_t>(monster.minDamage);
+		file->WriteLE<int64_t>(monster.maxDamage);
+		file->WriteLE<int64_t>(monster.minDamageSpecial);
+		file->WriteLE<int64_t>(monster.maxDamageSpecial);
+		file->WriteLE<int64_t>(monster.armorClass);
+		file->WriteLE<int64_t>(monster.helysRangedDamage);
+		file->WriteLE<int64_t>(monster.helysHealAmount);
+	}
 }
 
 void SaveMissile(SaveHelper *file, const Missile &missile)
@@ -1700,7 +1767,7 @@ void SaveMissile(SaveHelper *file, const Missile &missile)
 	file->WriteLE<uint8_t>(static_cast<uint8_t>(missile._miAnimType));
 	file->Skip(3); // Alignment
 	file->WriteLE<int32_t>(static_cast<int32_t>(missile._miAnimFlags));
-	file->Skip(4); // Skip pointer _miAnimData
+	file->WriteLE<uint32_t>(UseWideItemRecords() ? 0x31505248U : 0);
 	file->WriteLE<int32_t>(missile._miAnimDelay);
 	file->WriteLE<int32_t>(missile._miAnimLen);
 	file->WriteLE<int32_t>(missile._miAnimWidth);
@@ -1715,7 +1782,7 @@ void SaveMissile(SaveHelper *file, const Missile &missile)
 	file->WriteLE<int32_t>(missile.duration);
 	file->WriteLE<int32_t>(missile._misource);
 	file->WriteLE<int32_t>(missile._micaster);
-	file->WriteLE<int32_t>(missile._midam);
+	file->WriteLE<int32_t>(two_fronts::rpg::LegacyStat(missile._midam));
 	file->WriteLE<uint32_t>(missile._miHitFlag ? 1 : 0);
 	file->WriteLE<int32_t>(missile._midist);
 	file->WriteLE<int32_t>(missile._mlid);
@@ -1728,6 +1795,7 @@ void SaveMissile(SaveHelper *file, const Missile &missile)
 	file->WriteLE<int32_t>(missile.var6);
 	file->WriteLE<int32_t>(missile.var7);
 	file->WriteLE<uint32_t>(missile.limitReached ? 1 : 0);
+	if (UseWideItemRecords()) file->WriteLE<int64_t>(missile._midam);
 }
 
 _object_id ConvertToHellfireObject(_object_id type)
@@ -1931,7 +1999,7 @@ constexpr uint32_t VersionAdditionalMissiles = 0;
 
 void SaveAdditionalMissiles(SaveWriter &saveWriter)
 {
-	constexpr size_t BytesWrittenBySaveMissile = 180;
+	constexpr size_t BytesWrittenBySaveMissile = 188;
 	const uint32_t missileCountAdditional = (Missiles.size() > MaxMissilesForSaveGame) ? static_cast<uint32_t>(Missiles.size() - MaxMissilesForSaveGame) : 0;
 	SaveHelper file(saveWriter, "additionalMissiles", sizeof(uint32_t) + sizeof(uint32_t) + (missileCountAdditional * BytesWrittenBySaveMissile));
 
@@ -2178,9 +2246,9 @@ std::expected<void, std::string> LoadLevel(LevelConversionData *levelConversionD
 const int DiabloItemSaveSize = 368;
 const int HellfireItemSaveSize = 372;
 
-bool IsStashSizeValid(size_t stashSize, uint32_t pages, uint32_t itemCount, bool wide)
+bool IsStashSizeValid(size_t stashSize, uint32_t pages, uint32_t itemCount, uint8_t version)
 {
-	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (wide ? two_fronts::rpg::ItemResourceRecord{}.size() : 0);
+	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (version >= 1 ? two_fronts::rpg::ItemResourceRecord{}.size() : 0) + (version >= 2 ? two_fronts::rpg::ItemStatRecord{}.size() : 0);
 
 	const size_t expectedSize = sizeof(uint8_t)
 	    + sizeof(uint32_t)
@@ -2476,7 +2544,7 @@ void LoadHeroItems(Player &player)
 	gbIsHellfireSaveGame = gbIsHellfire;
 }
 
-constexpr uint8_t StashVersion = 1;
+constexpr uint8_t StashVersion = 2;
 
 void LoadStash()
 {
@@ -2493,7 +2561,7 @@ void LoadStash()
 		return;
 
 	auto version = file.NextLE<uint8_t>();
-	if (version > StashVersion || (version == 1 && !UseWideItemRecords())) {
+	if (version > StashVersion || (version >= 1 && !UseWideItemRecords())) {
 		EventPlrMsg(_("Stash version invalid. If you attempt to access your stash, data will be overwritten!!"), UiFlags::ColorRed);
 		return;
 	}
@@ -2511,7 +2579,7 @@ void LoadStash()
 	}
 
 	auto itemCount = file.NextLE<uint32_t>();
-	if (!IsStashSizeValid(file.Size(), pages, itemCount, version == 1)) {
+	if (!IsStashSizeValid(file.Size(), pages, itemCount, version)) {
 		Stash = {};
 		EventPlrMsg(_("Stash size invalid. If you attempt to access your stash, data will be overwritten!!"), UiFlags::ColorRed);
 		return;
@@ -2760,7 +2828,7 @@ std::expected<void, std::string> LoadGame(bool firstflag)
 void SaveHeroItems(SaveWriter &saveWriter, Player &player)
 {
 	const size_t itemCount = static_cast<size_t>(NUM_INVLOC) + InventoryGridCells + MaxBeltItems;
-	SaveHelper file(saveWriter, "heroitems", (itemCount * ((gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() : 0))) + sizeof(uint8_t));
+	SaveHelper file(saveWriter, "heroitems", (itemCount * ((gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() + two_fronts::rpg::ItemStatRecord{}.size() : 0))) + sizeof(uint8_t));
 
 	file.WriteLE<uint8_t>(gbIsHellfire ? 1 : 0);
 
@@ -2780,7 +2848,7 @@ void SaveStash(SaveWriter &stashWriter)
 	else
 		filename = "mpstashitems";
 
-	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() : 0);
+	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (UseWideItemRecords() ? two_fronts::rpg::ItemResourceRecord{}.size() + two_fronts::rpg::ItemStatRecord{}.size() : 0);
 
 	SaveHelper file(
 	    stashWriter,

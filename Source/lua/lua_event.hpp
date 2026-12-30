@@ -17,7 +17,7 @@ void UniqueItemDataLoaded();
 
 void StoreOpened(std::string_view name);
 
-void OnMonsterTakeDamage(const Monster *monster, int damage, int damageType);
+void OnMonsterTakeDamage(const Monster *monster, int64_t damage, int damageType);
 
 void OnPlayerGainExperience(const Player *player, uint64_t exp);
 void OnPlayerTakeDamage(const Player *player, int64_t damage, int damageType);

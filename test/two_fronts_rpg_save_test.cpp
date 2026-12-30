@@ -68,4 +68,24 @@ int main()
     auto invalidEffects = item;
     invalidEffects[5] = -1;
     assert(!DecodeItemResources(EncodeItemResources(invalidEffects), decodedItem) && decodedItem == item);
+    PlayerStatValues player { 70000, {} };
+    player.stats.fill(MaxStat);
+    player.stats[9] = MinStat;
+    PlayerStatValues restoredPlayer {};
+    assert(DecodePlayerStats(EncodePlayerStats(player), restoredPlayer));
+    assert(restoredPlayer.level == 70000 && restoredPlayer.stats == player.stats);
+    auto invalidPlayer = EncodePlayerStats(player);
+    invalidPlayer[3] = 4;
+    assert(!DecodePlayerStats(invalidPlayer, restoredPlayer));
+    ItemStatValues wideItem {};
+    wideItem[0] = MaxStat;
+    wideItem[1] = MinStat;
+    wideItem[2] = 6000000000LL;
+    ItemStatValues decodedWideItem {};
+    assert(DecodeItemStats(EncodeItemStats(wideItem), decodedWideItem) && wideItem == decodedWideItem);
+    static_assert(SignedScale(MinStat, -1) == MaxStat);
+    static_assert(SignedScale(MinStat, 1) == MinStat);
+    static_assert(SignedScale(MaxStat, MaxStat, 100) == MaxStat);
+    static_assert(SignedScale(-5000000000LL, 50, 100) == -2500000000LL);
+    static_assert(DamageWithBonuses(2000000000LL, 500, 300, 0) == 12000000300LL);
 }

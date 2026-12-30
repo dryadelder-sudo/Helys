@@ -241,7 +241,7 @@ void LoadPlayerDataFiles();
 
 SfxID GetHeroSound(HeroClass clazz, HeroSpeech speech);
 uint64_t GetNextExperienceThresholdForLevel(unsigned level);
-uint8_t GetMaximumCharacterLevel();
+uint32_t GetMaximumCharacterLevel();
 size_t GetNumPlayerClasses();
 const PlayerData &GetPlayerDataForClass(HeroClass clazz);
 const PlayerCombatData &GetPlayerCombatDataForClass(HeroClass clazz);

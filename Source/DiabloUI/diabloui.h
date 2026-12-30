@@ -51,22 +51,22 @@ enum _selhero_selections : uint8_t {
 };
 
 struct _uidefaultstats {
-	uint16_t strength;
-	uint16_t magic;
-	uint16_t dexterity;
-	uint16_t vitality;
+	int64_t strength;
+	int64_t magic;
+	int64_t dexterity;
+	int64_t vitality;
 };
 
 struct _uiheroinfo {
 	uint32_t saveNumber;
 	char name[16];
-	uint8_t level;
+	uint32_t level;
 	HeroClass heroclass;
 	uint8_t herorank;
-	uint16_t strength;
-	uint16_t magic;
-	uint16_t dexterity;
-	uint16_t vitality;
+	int64_t strength;
+	int64_t magic;
+	int64_t dexterity;
+	int64_t vitality;
 	bool hassaved;
 	bool spawned;
 };

@@ -87,6 +87,24 @@ constexpr Scaled Scale(Stat a, Stat b, std::uint32_t divisor, std::uint32_t carr
     const Stat whole = Add(Add(Multiply(a / divisor, b), Multiply(static_cast<Stat>(r), b / divisor)), static_cast<Stat>(f / divisor));
     return {whole, whole == MaxStat ? 0U : static_cast<std::uint32_t>(f % divisor)};
 }
+// Signed exact multiply/divide, including negative affixes and INT64_MIN.
+constexpr Stat SignedScale(Stat a, Stat b, std::uint32_t divisor = 1)
+{
+    if (divisor == 0) return 0;
+    const bool negative = (a < 0) != (b < 0);
+    const auto magnitude = [](Stat v) -> std::uint64_t { return v < 0 ? std::uint64_t(0) - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v); };
+    const auto x = magnitude(a), y = magnitude(b);
+    const auto cap = static_cast<std::uint64_t>(MaxStat) + (negative ? 1 : 0);
+    const auto mul = [cap](std::uint64_t u, std::uint64_t v) { return u != 0 && v > cap / u ? cap : u * v; };
+    const auto add = [cap](std::uint64_t u, std::uint64_t v) { return v > cap - u ? cap : u + v; };
+    const auto result = add(add(mul(x / divisor, y), mul(x % divisor, y / divisor)), (x % divisor) * (y % divisor) / divisor);
+    if (!negative) return static_cast<Stat>(result);
+    return result == static_cast<std::uint64_t>(MaxStat) + 1 ? MinStat : -static_cast<Stat>(result);
+}
+constexpr Stat DamageWithBonuses(Stat base, Stat percent, Stat flat, Stat attribute)
+{
+    return Positive(SignedAdd(SignedAdd(SignedAdd(base, SignedScale(base, percent, 100)), flat), attribute));
+}
 constexpr Stat Percent(Stat value, Stat rating) { return Scale(value, rating, 100).value; }
 constexpr Stat Steal(Stat before, Stat after, Stat percent, bool eligible = true)
 {

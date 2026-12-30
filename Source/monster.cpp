@@ -205,11 +205,11 @@ void InitMonster(Monster &monster, Direction rd, size_t typeIndex, Point positio
 	monster.animInfo.tickCounterOfCurrentFrame = GenerateRnd(monster.animInfo.ticksPerFrame - 1);
 	monster.animInfo.currentFrame = GenerateRnd(monster.animInfo.numberOfFrames - 1);
 
-	const int maxhp = RandomIntBetween(monster.data().hitPointsMinimum, monster.data().hitPointsMaximum);
-	monster.maxHitPoints = maxhp << 6;
+	const auto maxhp = RandomStatBetween(monster.data().hitPointsMinimum, monster.data().hitPointsMaximum);
+	monster.maxHitPoints = two_fronts::rpg::SignedScale(maxhp,64);
 
 	if (!gbIsMultiplayer)
-		monster.maxHitPoints = std::max(monster.maxHitPoints / 2, 64);
+		monster.maxHitPoints = std::max<int64_t>(monster.maxHitPoints / 2, 64);
 
 	monster.hitPoints = monster.maxHitPoints;
 	monster.ai = monster.data().ai;
@@ -252,29 +252,29 @@ void InitMonster(Monster &monster, Direction rd, size_t typeIndex, Point positio
 	}
 
 	if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
-		monster.maxHitPoints = 3 * monster.maxHitPoints;
+		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,3);
 		if (gbIsHellfire)
-			monster.maxHitPoints += (gbIsMultiplayer ? 100 : 50) << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 100 : 50) << 6);
 		else
-			monster.maxHitPoints += 100 << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, 100 << 6);
 		monster.hitPoints = monster.maxHitPoints;
-		monster.minDamage = 2 * (monster.minDamage + 2);
-		monster.maxDamage = 2 * (monster.maxDamage + 2);
-		monster.minDamageSpecial = 2 * (monster.minDamageSpecial + 2);
-		monster.maxDamageSpecial = 2 * (monster.maxDamageSpecial + 2);
-		monster.armorClass += NightmareAcBonus;
+		monster.minDamage = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.minDamage,2),2);
+		monster.maxDamage = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.maxDamage,2),2);
+		monster.minDamageSpecial = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.minDamageSpecial,2),2);
+		monster.maxDamageSpecial = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.maxDamageSpecial,2),2);
+		monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, NightmareAcBonus);
 	} else if (sgGameInitInfo.nDifficulty == DIFF_HELL) {
-		monster.maxHitPoints = 4 * monster.maxHitPoints;
+		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,4);
 		if (gbIsHellfire)
-			monster.maxHitPoints += (gbIsMultiplayer ? 200 : 100) << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 200 : 100) << 6);
 		else
-			monster.maxHitPoints += 200 << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, 200 << 6);
 		monster.hitPoints = monster.maxHitPoints;
-		monster.minDamage = 4 * monster.minDamage + 6;
-		monster.maxDamage = 4 * monster.maxDamage + 6;
-		monster.minDamageSpecial = 4 * monster.minDamageSpecial + 6;
-		monster.maxDamageSpecial = 4 * monster.maxDamageSpecial + 6;
-		monster.armorClass += HellAcBonus;
+		monster.minDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamage,4),6);
+		monster.maxDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamage,4),6);
+		monster.minDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamageSpecial,4),6);
+		monster.maxDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamageSpecial,4),6);
+		monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, HellAcBonus);
 		monster.resistance = monster.data().resistanceHell;
 	}
 }
@@ -349,7 +349,7 @@ void PlaceGroup(size_t typeIndex, size_t num, Monster *leader = nullptr, bool le
 			PlaceMonster(ActiveMonsterCount, typeIndex, { xp, yp });
 			if (leader != nullptr) {
 				Monster &minion = Monsters[ActiveMonsterCount];
-				minion.maxHitPoints *= 2;
+				minion.maxHitPoints = two_fronts::rpg::SignedScale(minion.maxHitPoints,2);
 				minion.hitPoints = minion.maxHitPoints;
 				minion.intelligence = leader->intelligence;
 
@@ -829,18 +829,19 @@ void StartAttack(Monster &monster)
 	monster.position.old = monster.position.tile;
 }
 
-void StartRangedAttack(Monster &monster, MissileID missileType, int dam)
+void StartRangedAttack(Monster &monster, MissileID missileType, int64_t dam)
 {
 	const Direction md = GetMonsterDirection(monster);
 	NewMonsterAnim(monster, MonsterGraphic::Attack, md, AnimationDistributionFlags::ProcessAnimationPending);
 	monster.mode = MonsterMode::RangedAttack;
 	monster.var1 = static_cast<int8_t>(missileType);
-	monster.var2 = dam;
+	monster.helysRangedDamage = dam;
+	monster.var2 = static_cast<int16_t>(std::clamp<int64_t>(dam, INT16_MIN, INT16_MAX));
 	monster.position.future = monster.position.tile;
 	monster.position.old = monster.position.tile;
 }
 
-void StartRangedSpecialAttack(Monster &monster, MissileID missileType, int dam)
+void StartRangedSpecialAttack(Monster &monster, MissileID missileType, int64_t dam)
 {
 	const Direction md = GetMonsterDirection(monster);
 	int8_t distributeFramesBeforeFrame = 0;
@@ -850,7 +851,8 @@ void StartRangedSpecialAttack(Monster &monster, MissileID missileType, int dam)
 	monster.mode = MonsterMode::SpecialRangedAttack;
 	monster.var1 = static_cast<int8_t>(missileType);
 	monster.var2 = 0;
-	monster.var3 = dam;
+	monster.helysRangedDamage = dam;
+	monster.var3 = static_cast<int8_t>(std::clamp<int64_t>(dam, INT8_MIN, INT8_MAX));
 	monster.position.future = monster.position.tile;
 	monster.position.old = monster.position.tile;
 }
@@ -983,7 +985,7 @@ void Teleport(Monster &monster)
 	ChangeLightXY(monster.lightId, *position);
 }
 
-bool IsHardHit(Monster &target, unsigned dam)
+bool IsHardHit(Monster &target, int64_t dam)
 {
 	switch (target.type().type) {
 	case MT_SNEAK:
@@ -996,7 +998,7 @@ bool IsHardHit(Monster &target, unsigned dam)
 	}
 }
 
-void MonsterHitMonster(Monster &attacker, Monster &target, int dam)
+void MonsterHitMonster(Monster &attacker, Monster &target, int64_t dam)
 {
 	if (IsHardHit(target, dam)) {
 		target.direction = Opposite(attacker.direction);
@@ -1054,7 +1056,8 @@ void StartHeal(Monster &monster)
 	monster.animInfo.currentFrame = monster.type().getAnimData(MonsterGraphic::Special).frames - 1;
 	monster.flags |= MFLAG_LOCK_ANIMATION;
 	monster.mode = MonsterMode::Heal;
-	monster.var1 = monster.maxHitPoints / (16 * (GenerateRnd(5) + 4));
+	monster.helysHealAmount = monster.maxHitPoints / (16 * (GenerateRnd(5) + 4));
+	monster.var1 = static_cast<int16_t>(std::min<int64_t>(monster.helysHealAmount, INT16_MAX));
 }
 
 void SyncLightPosition(Monster &monster)
@@ -1107,7 +1110,7 @@ bool MonsterWalk(Monster &monster)
 	return isAnimationEnd;
 }
 
-void MonsterAttackMonster(Monster &attacker, Monster &target, int hper, int mind, int maxd)
+void MonsterAttackMonster(Monster &attacker, Monster &target, int64_t hper, int64_t mind, int64_t maxd)
 {
 	if (!target.isPossibleToHit())
 		return;
@@ -1120,7 +1123,7 @@ void MonsterAttackMonster(Monster &attacker, Monster &target, int hper, int mind
 	if (hit >= hper)
 		return;
 
-	const int dam = RandomIntBetween(mind, maxd) << 6;
+	const auto dam = two_fronts::rpg::SignedScale(RandomStatBetween(mind, maxd),64);
 	ApplyMonsterDamage(DamageType::Physical, target, dam);
 
 	if (attacker.isPlayerMinion()) {
@@ -1141,13 +1144,13 @@ void MonsterAttackMonster(Monster &attacker, Monster &target, int hper, int mind
 	}
 }
 
-int CheckReflect(Monster &monster, Player &player, int dam)
+int64_t CheckReflect(Monster &monster, Player &player, int64_t dam)
 {
 	player.wReflections--;
 	if (player.wReflections <= 0)
 		NetSendCmdParam1(true, CMD_SETREFLECT, 0);
 	// reflects 20-30% damage
-	const int mdam = dam * RandomIntBetween(20, 30, true) / 100;
+	const auto mdam = two_fronts::rpg::SignedScale(dam, RandomIntBetween(20,30,true),100);
 	ApplyMonsterDamage(DamageType::Physical, monster, mdam);
 	if (monster.hasNoLife())
 		M_StartKill(monster, player);
@@ -1171,7 +1174,7 @@ int GetMinHit()
 	}
 }
 
-void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, int maxDam)
+void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t minDam, int64_t maxDam)
 {
 	if (player.hasNoLife() || player._pInvincible || HasAnyOf(player._pSpellFlags, SpellFlag::Etherealize))
 		return;
@@ -1183,31 +1186,29 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 	if (DebugGodMode)
 		hper = 1000;
 #endif
-	int ac = player.GetArmor();
+	auto ac = player.GetArmor();
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::ACAgainstDemons) && monster.data().monsterClass == MonsterClass::Demon)
-		ac += 40;
+		ac = two_fronts::rpg::SignedAdd(ac,40);
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::ACAgainstUndead) && monster.data().monsterClass == MonsterClass::Undead)
-		ac += 20;
-	hit += 2 * (monster.level(sgGameInitInfo.nDifficulty) - player.getCharacterLevel())
-	    + 30
-	    - ac;
+		ac = two_fronts::rpg::SignedAdd(ac,20);
+	hit = two_fronts::rpg::SignedSub(two_fronts::rpg::SignedAdd(hit, 2 * (static_cast<int64_t>(monster.level(sgGameInitInfo.nDifficulty)) - player.getCharacterLevel()) + 30), ac);
 	const int minhit = GetMinHit();
-	hit = std::max(hit, minhit);
+	hit = std::max<int64_t>(hit, minhit);
 	int blkper = 100;
 	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK) && player._pBlockFlag) {
 		blkper = GenerateRnd(100);
 	}
-	int blk = player.GetBlockChance() - (monster.level(sgGameInitInfo.nDifficulty) * 2);
-	const int rawBlock = blk;
-	blk = std::clamp(blk, 0, 100);
+	auto blk = two_fronts::rpg::SignedSub(player.GetBlockChance(), monster.level(sgGameInitInfo.nDifficulty) * 2);
+	const auto rawBlock = blk;
+	blk = std::clamp<int64_t>(blk, 0, 100);
 	if (hper >= hit)
 		return;
 	if (blkper < blk) {
 		const Direction dir = GetDirection(player.position.tile, monster.position.tile);
 		StartPlrBlock(player, dir);
 		if (&player == MyPlayer && (player.wReflections > 0 || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && rawBlock > 100))) {
-			int dam = GenerateRnd(((maxDam - minDam) << 6) + 1) + (minDam << 6);
-			dam = std::max(dam + (player._pIGetHit << 6), 64);
+			auto dam = RandomStatBetween(two_fronts::rpg::SignedScale(minDam,64), two_fronts::rpg::SignedScale(maxDam,64));
+			dam = std::max<int64_t>(two_fronts::rpg::SignedAdd(dam,two_fronts::rpg::SignedScale(player._pIGetHit,64)),64);
 			player.HelysBlockRecovery(dam, rawBlock, false);
 			if (player.wReflections > 0) CheckReflect(monster, player, dam);
 		}
@@ -1217,12 +1218,12 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 	MonsterReducePlayerAttribute(monster, player);
 
 	// New method fixes a bug which caused the maximum possible damage value to be 63/64ths too low.
-	int dam = RandomIntBetween(minDam << 6, maxDam << 6);
-	dam = std::max(dam + (player._pIGetHit << 6), 64);
+	auto dam = RandomStatBetween(two_fronts::rpg::SignedScale(minDam,64), two_fronts::rpg::SignedScale(maxDam,64));
+	dam = std::max<int64_t>(two_fronts::rpg::SignedAdd(dam,two_fronts::rpg::SignedScale(player._pIGetHit,64)),64);
 	if (&player == MyPlayer) {
 		if (player.wReflections > 0) {
-			const int reflectedDamage = CheckReflect(monster, player, dam);
-			dam = std::max(dam - reflectedDamage, 0);
+			const auto reflectedDamage = CheckReflect(monster, player, dam);
+			dam = std::max<int64_t>(dam - reflectedDamage, 0);
 		}
 		ApplyPlrDamage(DamageType::Physical, player, 0, 0, dam);
 	}
@@ -1238,7 +1239,7 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 	}
 
 	if ((monster.flags & MFLAG_NOLIFESTEAL) == 0 && monster.type().type == MT_SKING && gbIsMultiplayer)
-		monster.hitPoints += dam;
+		monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, dam);
 	if (player.hasNoLife()) {
 		if (gbIsHellfire)
 			M_StartStand(monster, monster.direction);
@@ -1260,7 +1261,7 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 	}
 }
 
-void MonsterAttackEnemy(Monster &monster, int hit, int minDam, int maxDam)
+void MonsterAttackEnemy(Monster &monster, int64_t hit, int64_t minDam, int64_t maxDam)
 {
 	if ((monster.flags & MFLAG_NO_ENEMY) == 0) {
 		if ((monster.flags & MFLAG_TARGETS_MONSTER) != 0)
@@ -1313,7 +1314,7 @@ bool MonsterRangedAttack(Monster &monster)
 				    missileType,
 				    TARGET_PLAYERS,
 				    monster,
-				    monster.var2,
+				    monster.helysRangedDamage,
 				    0);
 			}
 		}
@@ -1338,7 +1339,7 @@ bool MonsterRangedSpecialAttack(Monster &monster)
 		        static_cast<MissileID>(monster.var1),
 		        TARGET_PLAYERS,
 		        monster,
-		        monster.var3,
+		        monster.helysRangedDamage,
 		        0)
 		    != nullptr) {
 			PlayEffect(monster, MonsterSound::Special);
@@ -1416,8 +1417,8 @@ void MonsterHeal(Monster &monster)
 	if (monster.animInfo.currentFrame == 0) {
 		monster.flags &= ~MFLAG_LOCK_ANIMATION;
 		monster.flags |= MFLAG_ALLOW_SPECIAL;
-		if (monster.var1 + monster.hitPoints < monster.maxHitPoints) {
-			monster.hitPoints = monster.var1 + monster.hitPoints;
+		if (two_fronts::rpg::SignedAdd(monster.helysHealAmount, monster.hitPoints) < monster.maxHitPoints) {
+			monster.hitPoints = two_fronts::rpg::SignedAdd(monster.helysHealAmount, monster.hitPoints);
 		} else {
 			monster.hitPoints = monster.maxHitPoints;
 			monster.flags &= ~MFLAG_ALLOW_SPECIAL;
@@ -2218,15 +2219,15 @@ void ScavengerAi(Monster &monster)
 		if (dCorpse[monster.position.tile.x][monster.position.tile.y] != 0) {
 			StartEating(monster);
 			if (gbIsHellfire) {
-				const int mMaxHP = monster.maxHitPoints;
-				monster.hitPoints += mMaxHP / 8;
+				const auto mMaxHP = monster.maxHitPoints;
+				monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, mMaxHP / 8);
 				monster.hitPoints = std::min(monster.hitPoints, monster.maxHitPoints);
 				if (monster.goalVar3 <= 0 || monster.hitPoints == monster.maxHitPoints)
 					dCorpse[monster.position.tile.x][monster.position.tile.y] = 0;
 			} else {
-				monster.hitPoints += 64;
+				monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, 64);
 			}
-			int targetHealth = monster.maxHitPoints;
+			auto targetHealth = monster.maxHitPoints;
 			if (!gbIsHellfire)
 				targetHealth = (monster.maxHitPoints / 2) + (monster.maxHitPoints / 4);
 			if (monster.hitPoints >= targetHealth) {
@@ -2338,7 +2339,7 @@ void FallenAi(Monster &monster)
 		}
 		StartSpecialStand(monster, monster.direction);
 		if (monster.maxHitPoints - (2 * monster.intelligence + 2) >= monster.hitPoints)
-			monster.hitPoints += 2 * monster.intelligence + 2;
+			monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, 2 * monster.intelligence + 2);
 		else
 			monster.hitPoints = monster.maxHitPoints;
 		const int rad = (2 * monster.intelligence) + 4;
@@ -2756,7 +2757,7 @@ void CounselorAi(Monster &monster)
 		if (distanceToEnemy >= 2) {
 			if (v < 5 * (monster.intelligence + 10) && LineClearMovingMissile(monster.position.tile, monster.enemyPosition)) {
 				constexpr MissileID MissileTypes[4] = { MissileID::Firebolt, MissileID::ChargedBolt, MissileID::LightningControl, MissileID::Fireball };
-				StartRangedAttack(monster, MissileTypes[monster.intelligence], RandomIntBetween(monster.minDamage, monster.maxDamage));
+				StartRangedAttack(monster, MissileTypes[monster.intelligence], RandomStatBetween(monster.minDamage, monster.maxDamage));
 			} else if (GenerateRnd(100) < 30) {
 				monster.goal = MonsterGoal::Move;
 				monster.goalVar1 = 0;
@@ -3267,7 +3268,7 @@ void InitGolem(devilution::Monster &monster, uint8_t golemOwnerPlayerId, int16_t
 	monster.flags |= MFLAG_GOLEM;
 	monster.goalVar3 = static_cast<int8_t>(golemOwnerPlayerId);
 	const Player &player = Players[golemOwnerPlayerId];
-	monster.maxHitPoints = 2 * (320 * golemSpellLevel + player._pMaxMana / 3);
+	monster.maxHitPoints = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(320 * golemSpellLevel,player._pMaxMana / 3),2);
 	monster.hitPoints = monster.maxHitPoints;
 	monster.armorClass = 25;
 	monster.golemToHit = 5 * (golemSpellLevel + 8) + 2 * player.getCharacterLevel();
@@ -3327,10 +3328,10 @@ std::expected<void, std::string> InitTRNForUniqueMonster(Monster &monster)
 std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMonsterType monsterType, size_t minionType, int bosspacksize, const UniqueMonsterData &uniqueMonsterData)
 {
 	monster.uniqueType = monsterType;
-	monster.maxHitPoints = uniqueMonsterData.mmaxhp << 6;
+	monster.maxHitPoints = uniqueMonsterData.mtwo_fronts::rpg::SignedScale(maxhp,64);
 
 	if (!gbIsMultiplayer)
-		monster.maxHitPoints = std::max(monster.maxHitPoints / 2, 64);
+		monster.maxHitPoints = std::max<int64_t>(monster.maxHitPoints / 2, 64);
 
 	monster.hitPoints = monster.maxHitPoints;
 	monster.ai = uniqueMonsterData.mAi;
@@ -3365,27 +3366,27 @@ std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMons
 	}
 
 	if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
-		monster.maxHitPoints = 3 * monster.maxHitPoints;
+		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,3);
 		if (gbIsHellfire)
-			monster.maxHitPoints += (gbIsMultiplayer ? 100 : 50) << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 100 : 50) << 6);
 		else
-			monster.maxHitPoints += 100 << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, 100 << 6);
 		monster.hitPoints = monster.maxHitPoints;
-		monster.minDamage = 2 * (monster.minDamage + 2);
-		monster.maxDamage = 2 * (monster.maxDamage + 2);
-		monster.minDamageSpecial = 2 * (monster.minDamageSpecial + 2);
-		monster.maxDamageSpecial = 2 * (monster.maxDamageSpecial + 2);
+		monster.minDamage = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.minDamage,2),2);
+		monster.maxDamage = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.maxDamage,2),2);
+		monster.minDamageSpecial = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.minDamageSpecial,2),2);
+		monster.maxDamageSpecial = two_fronts::rpg::SignedScale(two_fronts::rpg::SignedAdd(monster.maxDamageSpecial,2),2);
 	} else if (sgGameInitInfo.nDifficulty == DIFF_HELL) {
-		monster.maxHitPoints = 4 * monster.maxHitPoints;
+		monster.maxHitPoints = two_fronts::rpg::SignedScale(monster.maxHitPoints,4);
 		if (gbIsHellfire)
-			monster.maxHitPoints += (gbIsMultiplayer ? 200 : 100) << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, (gbIsMultiplayer ? 200 : 100) << 6);
 		else
-			monster.maxHitPoints += 200 << 6;
+			monster.maxHitPoints = two_fronts::rpg::SignedAdd(monster.maxHitPoints, 200 << 6);
 		monster.hitPoints = monster.maxHitPoints;
-		monster.minDamage = 4 * monster.minDamage + 6;
-		monster.maxDamage = 4 * monster.maxDamage + 6;
-		monster.minDamageSpecial = 4 * monster.minDamageSpecial + 6;
-		monster.maxDamageSpecial = 4 * monster.maxDamageSpecial + 6;
+		monster.minDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamage,4),6);
+		monster.maxDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamage,4),6);
+		monster.minDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamageSpecial,4),6);
+		monster.maxDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamageSpecial,4),6);
 	}
 
 	RETURN_IF_ERROR(InitTRNForUniqueMonster(monster));
@@ -3395,9 +3396,9 @@ std::expected<void, std::string> PrepareUniqueMonst(Monster &monster, UniqueMons
 		monster.armorClass = uniqueMonsterData.customArmorClass;
 
 		if (sgGameInitInfo.nDifficulty == DIFF_NIGHTMARE) {
-			monster.armorClass += NightmareAcBonus;
+			monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, NightmareAcBonus);
 		} else if (sgGameInitInfo.nDifficulty == DIFF_HELL) {
-			monster.armorClass += HellAcBonus;
+			monster.armorClass = two_fronts::rpg::SignedAdd(monster.armorClass, HellAcBonus);
 		}
 	}
 
@@ -3671,7 +3672,7 @@ void WeakenNaKrul()
 	Monster &monster = Monsters[UberDiabloMonsterIndex];
 	PlayEffect(monster, MonsterSound::Death);
 	monster.armorClass -= 50;
-	const int hp = monster.maxHitPoints / 2;
+	const auto hp = monster.maxHitPoints / 2;
 	monster.resistance = 0;
 	monster.hitPoints = hp;
 	monster.maxHitPoints = hp;
@@ -3868,11 +3869,11 @@ void AddDoppelganger(Monster &monster)
 	}
 }
 
-void ApplyMonsterDamage(DamageType damageType, Monster &monster, int damage)
+void ApplyMonsterDamage(DamageType damageType, Monster &monster, int64_t damage)
 {
 	lua::OnMonsterTakeDamage(&monster, damage, static_cast<int>(damageType));
 
-	monster.hitPoints -= damage;
+	monster.hitPoints = two_fronts::rpg::SignedSub(monster.hitPoints, two_fronts::rpg::Positive(damage));
 
 	if (monster.hasNoLife()) {
 		delta_kill_monster(monster, monster.position.tile, *MyPlayer);
@@ -3881,7 +3882,7 @@ void ApplyMonsterDamage(DamageType damageType, Monster &monster, int damage)
 	}
 
 	delta_monster_hp(monster, *MyPlayer);
-	NetSendCmdMonDmg(false, static_cast<uint16_t>(monster.getId()), damage);
+	NetSendCmdMonDmg(false, static_cast<uint16_t>(monster.getId()), static_cast<uint32_t>(std::clamp<int64_t>(damage,0,UINT32_MAX)));
 }
 
 void MonsterReducePlayerAttribute(Monster &monster, Player &player)
@@ -3962,7 +3963,7 @@ void M_GetKnockback(Monster &monster, WorldTilePosition attackerStartPos)
 	ChangeLightXY(monster.lightId, monster.position.tile);
 }
 
-void M_StartHit(Monster &monster, int dam)
+void M_StartHit(Monster &monster, int64_t dam)
 {
 	PlayEffect(monster, MonsterSound::Hit);
 
@@ -3980,7 +3981,7 @@ void M_StartHit(Monster &monster, int dam)
 	}
 }
 
-void M_StartHit(Monster &monster, const Player &player, int dam)
+void M_StartHit(Monster &monster, const Player &player, int64_t dam)
 {
 	monster.tag(player);
 	if (IsHardHit(monster, dam)) {
@@ -4270,9 +4271,9 @@ void ProcessMonsters()
 		}
 		if (monster.hitPoints < monster.maxHitPoints && !monster.hasNoLife()) {
 			if (monster.level(sgGameInitInfo.nDifficulty) > 1) {
-				monster.hitPoints += monster.level(sgGameInitInfo.nDifficulty) / 2;
+				monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, monster.level(sgGameInitInfo.nDifficulty) / 2);
 			} else {
-				monster.hitPoints += monster.level(sgGameInitInfo.nDifficulty);
+				monster.hitPoints = two_fronts::rpg::SignedAdd(monster.hitPoints, monster.level(sgGameInitInfo.nDifficulty));
 			}
 			monster.hitPoints = std::min(monster.hitPoints, monster.maxHitPoints); // prevent going over max HP with part of a single regen tick
 		}
@@ -4478,14 +4479,14 @@ void PrintMonstHistory(int mt)
 	}
 
 	if (MonsterKillCounts[mt] >= 30) {
-		int minHP = MonstersData[mt].hitPointsMinimum;
-		int maxHP = MonstersData[mt].hitPointsMaximum;
+		auto minHP = MonstersData[mt].hitPointsMinimum;
+		auto maxHP = MonstersData[mt].hitPointsMaximum;
 		if (!gbIsMultiplayer) {
 			minHP /= 2;
 			maxHP /= 2;
 		}
-		minHP = std::max(minHP, 1);
-		maxHP = std::max(maxHP, 1);
+		minHP = std::max<int64_t>(minHP, 1);
+		maxHP = std::max<int64_t>(maxHP, 1);
 
 		int hpBonusNightmare = 100;
 		int hpBonusHell = 200;

@@ -226,16 +226,16 @@ struct Player {
 	int lightId;
 
 	int _pNumInv;
-	int _pStrength;
-	int _pBaseStr;
-	int _pMagic;
-	int _pBaseMag;
-	int _pDexterity;
-	int _pBaseDex;
-	int _pVitality;
-	int _pBaseVit;
-	int _pStatPts;
-	int _pDamageMod;
+	two_fronts::rpg::Stat _pStrength;
+	two_fronts::rpg::Stat _pBaseStr;
+	two_fronts::rpg::Stat _pMagic;
+	two_fronts::rpg::Stat _pBaseMag;
+	two_fronts::rpg::Stat _pDexterity;
+	two_fronts::rpg::Stat _pBaseDex;
+	two_fronts::rpg::Stat _pVitality;
+	two_fronts::rpg::Stat _pBaseVit;
+	two_fronts::rpg::Stat _pStatPts;
+	two_fronts::rpg::Stat _pDamageMod;
 	two_fronts::rpg::Stat _pHPBase;
 	two_fronts::rpg::Stat _pMaxHPBase;
 	two_fronts::rpg::Stat _pHitPoints;
@@ -262,19 +262,53 @@ struct Player {
         _pMaxMana = v[7];
     }
 
-	int _pIMinDam;
-	int _pIMaxDam;
-	int _pIAC;
-	int _pIBonusDam;
-	int _pIBonusToHit;
-	int _pIBonusAC;
-	int _pIBonusDamMod;
-	int _pIGetHit;
-	int _pIEnAc;
-	int _pIFMinDam;
-	int _pIFMaxDam;
-	int _pILMinDam;
-	int _pILMaxDam;
+	two_fronts::rpg::Stat _pIMinDam;
+	two_fronts::rpg::Stat _pIMaxDam;
+	two_fronts::rpg::Stat _pIAC;
+	two_fronts::rpg::Stat _pIBonusDam;
+	two_fronts::rpg::Stat _pIBonusToHit;
+	two_fronts::rpg::Stat _pIBonusAC;
+	two_fronts::rpg::Stat _pIBonusDamMod;
+	two_fronts::rpg::Stat _pIGetHit;
+	two_fronts::rpg::Stat _pIEnAc;
+	two_fronts::rpg::Stat _pIFMinDam;
+	two_fronts::rpg::Stat _pIFMaxDam;
+	two_fronts::rpg::Stat _pILMinDam;
+	two_fronts::rpg::Stat _pILMaxDam;
+	 two_fronts::rpg::PlayerStatValues GetPlayerStatValues() const
+	{
+		return { getCharacterLevel(), { _pStrength, _pBaseStr, _pMagic, _pBaseMag, _pDexterity, _pBaseDex, _pVitality, _pBaseVit, _pStatPts, _pDamageMod, _pIMinDam, _pIMaxDam, _pIAC, _pIBonusDam, _pIBonusToHit, _pIBonusAC, _pIBonusDamMod, _pIGetHit, _pIEnAc, _pIFMinDam, _pIFMaxDam, _pILMinDam, _pILMaxDam, _pMagResist, _pFireResist, _pLghtResist } };
+	}
+	void SetPlayerStatValues(const two_fronts::rpg::PlayerStatValues &v)
+	{
+		setCharacterLevel(v.level);
+		_pStrength = v.stats[0];
+		_pBaseStr = v.stats[1];
+		_pMagic = v.stats[2];
+		_pBaseMag = v.stats[3];
+		_pDexterity = v.stats[4];
+		_pBaseDex = v.stats[5];
+		_pVitality = v.stats[6];
+		_pBaseVit = v.stats[7];
+		_pStatPts = v.stats[8];
+		_pDamageMod = v.stats[9];
+		_pIMinDam = v.stats[10];
+		_pIMaxDam = v.stats[11];
+		_pIAC = v.stats[12];
+		_pIBonusDam = v.stats[13];
+		_pIBonusToHit = v.stats[14];
+		_pIBonusAC = v.stats[15];
+		_pIBonusDamMod = v.stats[16];
+		_pIGetHit = v.stats[17];
+		_pIEnAc = v.stats[18];
+		_pIFMinDam = v.stats[19];
+		_pIFMaxDam = v.stats[20];
+		_pILMinDam = v.stats[21];
+		_pILMaxDam = v.stats[22];
+		_pMagResist = v.stats[23];
+		_pFireResist = v.stats[24];
+		_pLghtResist = v.stats[25];
+	}
 	two_fronts::rpg::Experience _pExperience;
 	two_fronts::rpg::Stat infiniteBottleEnergy = 0;
 	bool HasInfiniteBottle() const;
@@ -349,7 +383,7 @@ struct Player {
 
 
 private:
-	uint8_t _pLevel = 1; // Use get/setCharacterLevel to ensure this attribute stays within the accepted range
+	two_fronts::rpg::Level _pLevel = 1; // Use get/setCharacterLevel to ensure this attribute stays within the accepted range
 
 public:
 	uint8_t _pgfxnum; // Bitmask indicating what variant of the sprite the player is using. The 3 lower bits define weapon (PlayerWeaponGraphic) and the higher bits define armour (starting with PlayerArmorGraphic)
@@ -541,21 +575,21 @@ public:
 	 * @param attribute The attribute to retrieve the base value for
 	 * @return The base value for the requested attribute.
 	 */
-	int GetBaseAttributeValue(CharacterAttribute attribute) const;
+	two_fronts::rpg::Stat GetBaseAttributeValue(CharacterAttribute attribute) const;
 
 	/**
 	 * @brief Gets the current value of the player's specified attribute.
 	 * @param attribute The attribute to retrieve the current value for
 	 * @return The current value for the requested attribute.
 	 */
-	int GetCurrentAttributeValue(CharacterAttribute attribute) const;
+	two_fronts::rpg::Stat GetCurrentAttributeValue(CharacterAttribute attribute) const;
 
 	/**
 	 * @brief Gets the maximum value of the player's specified attribute.
 	 * @param attribute The attribute to retrieve the maximum value for
 	 * @return The maximum value for the requested attribute.
 	 */
-	int GetMaximumAttributeValue(CharacterAttribute attribute) const;
+	two_fronts::rpg::Stat GetMaximumAttributeValue(CharacterAttribute attribute) const;
 
 	/**
 	 * @brief Get the tile coordinates a player is moving to (if not moving, then it corresponds to current position).
@@ -610,65 +644,65 @@ public:
 	/**
 	 * @brief Return player's armor value
 	 */
-	int GetArmor() const
+	two_fronts::rpg::Stat GetArmor() const
 	{
-		return _pIBonusAC + _pIAC + _pDexterity / 5;
+		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pIBonusAC, _pIAC), _pDexterity / 5);
 	}
 
 	/**
 	 * @brief Return player's melee to hit value
 	 */
-	int GetMeleeToHit() const
+	two_fronts::rpg::Stat GetMeleeToHit() const
 	{
-		return getCharacterLevel() + _pDexterity / 2 + _pIBonusToHit + getPlayerCombatData().baseMeleeToHit;
+		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity / 2, _pIBonusToHit), static_cast<int64_t>(getCharacterLevel()) + getPlayerCombatData().baseMeleeToHit);
 	}
 
 	/**
 	 * @brief Return player's melee to hit value, including armor piercing
 	 */
-	int GetMeleePiercingToHit() const
+	two_fronts::rpg::Stat GetMeleePiercingToHit() const
 	{
-		int hper = GetMeleeToHit();
+		auto hper = GetMeleeToHit();
 		// in hellfire armor piercing ignores % of enemy armor instead, no way to include it here
 		if (!gbIsHellfire)
-			hper += _pIEnAc;
+			hper = two_fronts::rpg::SignedAdd(hper, _pIEnAc);
 		return hper;
 	}
 
 	/**
 	 * @brief Return player's ranged to hit value
 	 */
-	int GetRangedToHit() const
+	two_fronts::rpg::Stat GetRangedToHit() const
 	{
-		return getCharacterLevel() + _pDexterity + _pIBonusToHit + getPlayerCombatData().baseRangedToHit;
+		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pDexterity, _pIBonusToHit), static_cast<int64_t>(getCharacterLevel()) + getPlayerCombatData().baseRangedToHit);
 	}
 
-	int GetRangedPiercingToHit() const
+	two_fronts::rpg::Stat GetRangedPiercingToHit() const
 	{
-		int hper = GetRangedToHit();
+		auto hper = GetRangedToHit();
 		// in hellfire armor piercing ignores % of enemy armor instead, no way to include it here
 		if (!gbIsHellfire)
-			hper += _pIEnAc;
+			hper = two_fronts::rpg::SignedAdd(hper, _pIEnAc);
 		return hper;
 	}
 
 	/**
 	 * @brief Return magic hit chance
 	 */
-	int GetMagicToHit() const
+	two_fronts::rpg::Stat GetMagicToHit() const
 	{
-		return _pMagic + getPlayerCombatData().baseMagicToHit;
+		return two_fronts::rpg::SignedAdd(_pMagic, getPlayerCombatData().baseMagicToHit);
 	}
 
 	/**
 	 * @brief Return block chance
 	 * @param useLevel - indicate if player's level should be added to block chance (the only case where it isn't is blocking a trap)
 	 */
-	int GetBlockChance(bool useLevel = true) const
+	two_fronts::rpg::Stat GetBlockChance(bool useLevel = true) const
 	{
-		int blkper = _pDexterity + getBaseToBlock();
+		auto blkper = two_fronts::rpg::SignedAdd(_pDexterity, getBaseToBlock());
 		if (useLevel)
-			blkper += getCharacterLevel() * 2;
+			blkper = two_fronts::rpg::SignedAdd(blkper, static_cast<int64_t>(getCharacterLevel()) * 2);
 		return blkper;
 	}
 
@@ -712,14 +746,14 @@ public:
 	 * @param monsterArmor - monster armor before applying % armor pierce
 	 * @param isMelee - indicates if it's melee or ranged combat
 	 */
-	int CalculateArmorPierce(int monsterArmor, bool isMelee) const
+	two_fronts::rpg::Stat CalculateArmorPierce(two_fronts::rpg::Stat monsterArmor, bool isMelee) const
 	{
-		int tmac = monsterArmor;
+		auto tmac = monsterArmor;
 		if (_pIEnAc > 0) {
 			if (gbIsHellfire) {
-				int pIEnAc = _pIEnAc - 1;
+				const auto pIEnAc = _pIEnAc - 1;
 				if (pIEnAc > 0)
-					tmac >>= pIEnAc;
+					tmac = pIEnAc >= 63 ? 0 : tmac >> pIEnAc;
 				else
 					tmac -= tmac / 4;
 			}
@@ -849,7 +883,7 @@ public:
 	 */
 	void UpdatePreviewCelSprite(_cmd_id cmdId, Point point, uint16_t wParam1, uint16_t wParam2);
 
-	[[nodiscard]] uint8_t getCharacterLevel() const
+	[[nodiscard]] two_fronts::rpg::Level getCharacterLevel() const
 	{
 		return _pLevel;
 	}
@@ -858,9 +892,9 @@ public:
 	 * @brief Sets the character level to the target level or nearest valid value.
 	 * @param level New character level, will be clamped to the allowed range
 	 */
-	void setCharacterLevel(uint8_t level);
+	void setCharacterLevel(two_fronts::rpg::Level level);
 
-	[[nodiscard]] uint8_t getMaxCharacterLevel() const;
+	[[nodiscard]] two_fronts::rpg::Level getMaxCharacterLevel() const;
 
 	[[nodiscard]] bool isMaxCharacterLevel() const
 	{
@@ -888,7 +922,7 @@ public:
 	 */
 	void addExperience(uint64_t experience, int monsterLevel)
 	{
-		_addExperience(experience, monsterLevel - getCharacterLevel());
+		_addExperience(experience, static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(monsterLevel) - getCharacterLevel(), INT32_MIN, INT32_MAX)));
 	}
 
 	[[nodiscard]] uint64_t getNextExperienceThreshold() const;
@@ -928,10 +962,10 @@ public:
 	}
 
 	/** @brief Returns a character's life based on starting life, character level, and base vitality. */
-	int32_t calculateBaseLife() const;
+	two_fronts::rpg::Stat calculateBaseLife() const;
 
 	/** @brief Returns a character's mana based on starting mana, character level, and base magic. */
-	int32_t calculateBaseMana() const;
+	two_fronts::rpg::Stat calculateBaseMana() const;
 
 	/**
 	 * @brief Sets a tile/dPlayer to be occupied by the player
@@ -1002,12 +1036,12 @@ void ResetPlayerGFX(Player &player);
 void NewPlrAnim(Player &player, player_graphic graphic, Direction dir, AnimationDistributionFlags flags = AnimationDistributionFlags::None, int8_t numSkippedFrames = 0, int8_t distributeFramesBeforeFrame = 0);
 void SetPlrAnims(Player &player);
 void CreatePlayer(Player &player, HeroClass c);
-int CalcStatDiff(Player &player);
+two_fronts::rpg::Stat CalcStatDiff(Player &player);
 #ifdef _DEBUG
 void NextPlrLevel(Player &player);
 #endif
 void AddPlrMonstExper(int lvl, unsigned int exp, char pmask);
-void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP = 0, int frac = 0, DeathReason deathReason = DeathReason::MonsterOrTrap);
+void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP = 0, two_fronts::rpg::Stat frac = 0, DeathReason deathReason = DeathReason::MonsterOrTrap);
 void InitPlayer(Player &player, bool FirstTime);
 void InitMultiView();
 void PlrClrTrans(Point position);
@@ -1017,7 +1051,7 @@ void FixPlayerLocation(Player &player, Direction bDir);
 void StartStand(Player &player, Direction dir);
 void StartPlrBlock(Player &player, Direction dir);
 void FixPlrWalkTags(const Player &player);
-void StartPlrHit(Player &player, int dam, bool forcehit);
+void StartPlrHit(Player &player, two_fronts::rpg::Stat dam, bool forcehit);
 void StartPlayerKill(Player &player, DeathReason deathReason);
 /**
  * @brief Strip the top off gold piles that are larger than MaxGold
@@ -1041,15 +1075,15 @@ void SyncPlrAnim(Player &player);
 void SyncInitPlrPos(Player &player);
 void SyncInitPlr(Player &player);
 void CheckStats(Player &player);
-void ModifyPlrStr(Player &player, int l);
-void ModifyPlrMag(Player &player, int l);
-void ModifyPlrDex(Player &player, int l);
-void ModifyPlrVit(Player &player, int l);
+void ModifyPlrStr(Player &player, two_fronts::rpg::Stat l);
+void ModifyPlrMag(Player &player, two_fronts::rpg::Stat l);
+void ModifyPlrDex(Player &player, two_fronts::rpg::Stat l);
+void ModifyPlrVit(Player &player, two_fronts::rpg::Stat l);
 void SetPlayerHitPoints(Player &player, two_fronts::rpg::Stat val);
-void SetPlrStr(Player &player, int v);
-void SetPlrMag(Player &player, int v);
-void SetPlrDex(Player &player, int v);
-void SetPlrVit(Player &player, int v);
+void SetPlrStr(Player &player, two_fronts::rpg::Stat v);
+void SetPlrMag(Player &player, two_fronts::rpg::Stat v);
+void SetPlrDex(Player &player, two_fronts::rpg::Stat v);
+void SetPlrVit(Player &player, two_fronts::rpg::Stat v);
 void InitDungMsgs(Player &player);
 void PlayDungMsgs();
 

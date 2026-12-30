@@ -39,9 +39,9 @@ class ExperienceData {
 	std::vector<uint64_t> levelThresholds;
 
 public:
-	[[nodiscard]] uint8_t getMaxLevel() const
+	[[nodiscard]] uint32_t getMaxLevel() const
 	{
-		return static_cast<uint8_t>(std::min<size_t>(levelThresholds.size(), std::numeric_limits<uint8_t>::max()));
+		return static_cast<uint32_t>(levelThresholds.size());
 	}
 
 	DVL_REINITIALIZES void clear()
@@ -59,6 +59,7 @@ public:
 
 	void setThresholdForLevel(unsigned level, uint64_t experience)
 	{
+		if (level > 1000000) app_fatal("Experience table level exceeds supported data budget");
 		if (level > 0) {
 			if (level > levelThresholds.size()) {
 				// To avoid ValidatePlayer() resetting players to 0 experience we need to use the maximum possible value here
@@ -108,7 +109,7 @@ void ReloadExperienceData()
 
 	ExperienceData.clear();
 	for (DataFileRecord record : dataFile) {
-		uint8_t level = 0;
+		uint32_t level = 0;
 		uint64_t experience = 0;
 		bool skipRecord = false;
 
@@ -420,7 +421,7 @@ uint64_t GetNextExperienceThresholdForLevel(unsigned level)
 	return ExperienceData.getThresholdForLevel(level);
 }
 
-uint8_t GetMaximumCharacterLevel()
+uint32_t GetMaximumCharacterLevel()
 {
 	return ExperienceData.getMaxLevel();
 }

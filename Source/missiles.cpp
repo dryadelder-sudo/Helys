@@ -257,10 +257,10 @@ void MoveMissilePos(Missile &missile)
 	}
 }
 
-int ProjectileMonsterDamage(Missile &missile)
+two_fronts::rpg::Stat ProjectileMonsterDamage(Missile &missile)
 {
 	const Monster &monster = *missile.sourceMonster();
-	return RandomIntBetween(monster.minDamage, monster.maxDamage);
+	return RandomStatBetween(monster.minDamage, monster.maxDamage);
 }
 
 int ProjectileTrapDamage()
@@ -268,23 +268,23 @@ int ProjectileTrapDamage()
 	return currlevel + GenerateRnd(2 * currlevel);
 }
 
-bool MonsterMHit(const Player &player, Monster &monster, int mindam, int maxdam, int dist, MissileID t, WorldTilePosition startPos, DamageType damageType, bool shift)
+bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID t, WorldTilePosition startPos, DamageType damageType, bool shift)
 {
 	if (!monster.isPossibleToHit() || monster.isImmune(t, damageType))
 		return false;
 
 	int hit = RandomIntLessThan(100);
-	int hper = 0;
+	two_fronts::rpg::Stat hper = 0;
 	const MissileData &missileData = GetMissileData(t);
 	if (missileData.isArrow()) {
 		hper = player.GetRangedPiercingToHit();
-		hper -= player.CalculateArmorPierce(monster.armorClass, false);
+		hper = two_fronts::rpg::SignedSub(hper, player.CalculateArmorPierce(monster.armorClass, false));
 		hper -= (dist * dist) / 2;
 	} else {
 		hper = player.GetMagicToHit() - (monster.level(sgGameInitInfo.nDifficulty) * 2) - dist;
 	}
 
-	hper = std::clamp(hper, 5, 95);
+	hper = std::clamp<two_fronts::rpg::Stat>(hper, 5, 95);
 
 	if (monster.mode == MonsterMode::Petrified)
 		hit = 0;
@@ -299,25 +299,25 @@ bool MonsterMHit(const Player &player, Monster &monster, int mindam, int maxdam,
 			return false;
 	}
 
-	int dam;
+	two_fronts::rpg::Stat dam;
 	if (t == MissileID::BoneSpirit) {
 		dam = monster.hitPoints / 3 >> 6;
 	} else {
-		dam = RandomIntBetween(mindam, maxdam);
+		dam = RandomStatBetween(mindam, maxdam);
 	}
 
 	if (missileData.isArrow() && damageType == DamageType::Physical) {
-		dam = player._pIBonusDamMod + dam * player._pIBonusDam / 100 + dam;
+		dam = two_fronts::rpg::DamageWithBonuses(dam, player._pIBonusDam, player._pIBonusDamMod, 0);
 		if (player._pClass == HeroClass::Rogue)
-			dam += player._pDamageMod;
+			dam = two_fronts::rpg::SignedAdd(dam, player._pDamageMod);
 		else
-			dam += player._pDamageMod / 2;
+			dam = two_fronts::rpg::SignedAdd(dam, player._pDamageMod / 2);
 		if (monster.data().monsterClass == MonsterClass::Demon && HasAnyOf(player._pIFlags, ItemSpecialEffect::TripleDemonDamage))
-			dam *= 3;
+			dam = two_fronts::rpg::SignedScale(dam,3);
 	}
 	const bool resist = monster.isResistant(t, damageType);
 	if (!shift)
-		dam <<= 6;
+		dam = two_fronts::rpg::SignedScale(dam,64);
 	if (resist)
 		dam >>= 2;
 
@@ -348,7 +348,7 @@ bool MonsterMHit(const Player &player, Monster &monster, int mindam, int maxdam,
 	return true;
 }
 
-bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, int dist, MissileID mtype, DamageType damageType, bool shift, bool *blocked)
+bool Plr2PlrMHit(const Player &player, Player &target, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID mtype, DamageType damageType, bool shift, bool *blocked)
 {
 	if (sgGameInitInfo.bFriendlyFire == 0 && player.friendlyMode)
 		return false;
@@ -391,7 +391,7 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 
 	const int hper = GenerateRnd(100);
 
-	int hit;
+	two_fronts::rpg::Stat hit;
 	if (missileData.isArrow()) {
 		hit = player.GetRangedToHit()
 		    - (dist * dist / 2)
@@ -402,7 +402,7 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 		    - dist;
 	}
 
-	hit = std::clamp(hit, 5, 95);
+	hit = std::clamp<two_fronts::rpg::Stat>(hit, 5, 95);
 
 	if (hper >= hit) {
 		return false;
@@ -413,27 +413,27 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 		blkper = GenerateRnd(100);
 	}
 
-	int blk = target.GetBlockChance() - (player.getCharacterLevel() * 2);
-	blk = std::clamp(blk, 0, 100);
+	auto blk = two_fronts::rpg::SignedSub(target.GetBlockChance(), static_cast<int64_t>(player.getCharacterLevel()) * 2);
+	blk = std::clamp<two_fronts::rpg::Stat>(blk, 0, 100);
 
-	int dam;
+	two_fronts::rpg::Stat dam;
 	if (mtype == MissileID::BoneSpirit) {
 		dam = target._pHitPoints / 3;
 	} else {
-		dam = RandomIntBetween(mindam, maxdam);
+		dam = RandomStatBetween(mindam, maxdam);
 		if (missileData.isArrow() && damageType == DamageType::Physical) {
-			const int damMod = IsAnyOf(player._pClass, HeroClass::Rogue) ? player._pDamageMod : player._pDamageMod / 2;
-			dam += player._pIBonusDamMod + damMod + dam * player._pIBonusDam / 100;
+			const auto damMod = IsAnyOf(player._pClass, HeroClass::Rogue) ? player._pDamageMod : player._pDamageMod / 2;
+			dam = two_fronts::rpg::DamageWithBonuses(dam, player._pIBonusDam, player._pIBonusDamMod, damMod);
 		}
 		if (!shift)
-			dam <<= 6;
+			dam = two_fronts::rpg::SignedScale(dam,64);
 	}
 	if (!missileData.isArrow())
 		dam /= 2;
 	if (resper > 0) {
-		dam = static_cast<int>(two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance));
+		dam = two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance);
 		if (&player == MyPlayer)
-			NetSendCmdDamage(true, target, dam, damageType);
+			NetSendCmdDamage(true, target, static_cast<int>(std::clamp<two_fronts::rpg::Stat>(dam,0,INT32_MAX)), damageType);
 		target.Say(HeroSpeech::ArghClang);
 		return true;
 	}
@@ -443,7 +443,7 @@ bool Plr2PlrMHit(const Player &player, Player &target, int mindam, int maxdam, i
 		*blocked = true;
 	} else {
 		if (&player == MyPlayer)
-			NetSendCmdDamage(true, target, dam, damageType);
+			NetSendCmdDamage(true, target, static_cast<int>(std::clamp<two_fronts::rpg::Stat>(dam,0,INT32_MAX)), damageType);
 		StartPlrHit(target, dam, false);
 	}
 
@@ -480,7 +480,7 @@ bool CheckCanHitOnlyWalking(const Missile &missile, const ActorPosition &positio
 	return false;
 }
 
-void CheckMissileCol(Missile &missile, DamageType damageType, int minDamage, int maxDamage, bool isDamageShifted, Point position, bool dontDeleteOnCollision, std::optional<Direction> onlyHitWalking = {})
+void CheckMissileCol(Missile &missile, DamageType damageType, two_fronts::rpg::Stat minDamage, two_fronts::rpg::Stat maxDamage, bool isDamageShifted, Point position, bool dontDeleteOnCollision, std::optional<Direction> onlyHitWalking = {})
 {
 	if (!InDungeonBounds(position))
 		return;
@@ -637,7 +637,7 @@ bool MoveMissile(Missile &missile, tl::function_ref<bool(Point)> checkTile, bool
 	return true;
 }
 
-void MoveMissileAndCheckMissileCol(Missile &missile, DamageType damageType, int mindam, int maxdam, bool ignoreStart, bool ifCollidesDontMoveToHitTile)
+void MoveMissileAndCheckMissileCol(Missile &missile, DamageType damageType, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, bool ignoreStart, bool ifCollidesDontMoveToHitTile)
 {
 	auto checkTile = [&](Point tile) {
 		if (ignoreStart && missile.position.start == tile)
@@ -747,12 +747,12 @@ bool CanPlaceWall(Point position)
 	return !TileHasAny(position, TileProperties::BlockMissile);
 }
 
-Missile *PlaceWall(int id, MissileID type, Point position, Direction direction, int spellLevel, int damage)
+Missile *PlaceWall(int id, MissileID type, Point position, Direction direction, int spellLevel, int64_t damage)
 {
 	return AddMissile(position, position + direction, direction, type, TARGET_BOTH, id, damage, spellLevel);
 }
 
-bool TryGrowWall(int id, MissileID type, Point position, Direction growDirection, Direction direction, int spellLevel, int damage)
+bool TryGrowWall(int id, MissileID type, Point position, Direction growDirection, Direction direction, int spellLevel, int64_t damage)
 {
 	switch (growDirection) {
 	case Direction::South:
@@ -802,7 +802,7 @@ void SyncPositionWithParent(Missile &missile, const AddMissileParameter &paramet
 	missile.position.traveled = parent->position.traveled;
 }
 
-void SpawnLightning(Missile &missile, int dam)
+void SpawnLightning(Missile &missile, int64_t dam)
 {
 	missile.duration--;
 	MoveMissile(
@@ -889,14 +889,14 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 	case SpellID::HealOther:
 		/// BUGFIX: healing calculation is unused
 		return {
-			AddClassHealingBonus(myPlayer.getCharacterLevel() + spellLevel + 1, myPlayer._pClass, spell),
-			AddClassHealingBonus((4 * myPlayer.getCharacterLevel()) + (6 * spellLevel) + 10, myPlayer._pClass, spell)
+			AddClassHealingBonus(static_cast<int>(myPlayer.getCharacterLevel()) + spellLevel + 1, myPlayer._pClass, spell),
+			AddClassHealingBonus((4 * static_cast<int>(myPlayer.getCharacterLevel())) + (6 * spellLevel) + 10, myPlayer._pClass, spell)
 		};
 	case SpellID::RuneOfLight:
 	case SpellID::Lightning:
-		return { 2, 2 + myPlayer.getCharacterLevel() };
+		return { 2, 2 + static_cast<int>(myPlayer.getCharacterLevel()) };
 	case SpellID::Flash: {
-		int min = ScaleSpellEffect(myPlayer.getCharacterLevel(), spellLevel);
+		int min = ScaleSpellEffect(static_cast<int>(myPlayer.getCharacterLevel()), spellLevel);
 		min += min / 2;
 		return { min, min * 2 };
 	};
@@ -927,28 +927,28 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 	case SpellID::FireWall:
 	case SpellID::LightningWall:
 	case SpellID::RingOfFire: {
-		const int min = (2 * myPlayer.getCharacterLevel()) + 4;
+		const int min = (2 * static_cast<int>(myPlayer.getCharacterLevel())) + 4;
 		return { min, min + 36 };
 	}
 	case SpellID::Fireball:
 	case SpellID::RuneOfFire: {
-		const int base = (2 * myPlayer.getCharacterLevel()) + 4;
+		const int base = (2 * static_cast<int>(myPlayer.getCharacterLevel())) + 4;
 		return {
 			ScaleSpellEffect(base, spellLevel),
 			ScaleSpellEffect(base + 36, spellLevel)
 		};
 	} break;
 	case SpellID::Guardian: {
-		const int base = (myPlayer.getCharacterLevel() / 2) + 1;
+		const int base = (static_cast<int>(myPlayer.getCharacterLevel()) / 2) + 1;
 		return {
 			ScaleSpellEffect(base, spellLevel),
 			ScaleSpellEffect(base + 9, spellLevel)
 		};
 	} break;
 	case SpellID::ChainLightning:
-		return { 4, 4 + (2 * myPlayer.getCharacterLevel()) };
+		return { 4, 4 + (2 * static_cast<int>(myPlayer.getCharacterLevel())) };
 	case SpellID::FlameWave: {
-		const int min = 6 * (myPlayer.getCharacterLevel() + 1);
+		const int min = 6 * (static_cast<int>(myPlayer.getCharacterLevel()) + 1);
 		return { min, min + 54 };
 	}
 	case SpellID::Nova:
@@ -956,28 +956,28 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel)
 	case SpellID::RuneOfImmolation:
 	case SpellID::RuneOfNova:
 		return {
-			ScaleSpellEffect((myPlayer.getCharacterLevel() + 5) / 2, spellLevel) * 5,
-			ScaleSpellEffect((myPlayer.getCharacterLevel() + 30) / 2, spellLevel) * 5
+			ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 5) / 2, spellLevel) * 5,
+			ScaleSpellEffect((static_cast<int>(myPlayer.getCharacterLevel()) + 30) / 2, spellLevel) * 5
 		};
 	case SpellID::Inferno: {
-		int max = myPlayer.getCharacterLevel() + 4;
+		int max = static_cast<int>(myPlayer.getCharacterLevel()) + 4;
 		max += max / 2;
 		return { 3, max };
 	}
 	case SpellID::Golem:
 		return { 11, 17 };
 	case SpellID::Apocalypse:
-		return { myPlayer.getCharacterLevel(), myPlayer.getCharacterLevel() * 6 };
+		return { static_cast<int>(myPlayer.getCharacterLevel()), static_cast<int>(myPlayer.getCharacterLevel()) * 6 };
 	case SpellID::Elemental:
 		/// BUGFIX: Divide min and max by 2
 		return {
-			ScaleSpellEffect((2 * myPlayer.getCharacterLevel()) + 4, spellLevel),
-			ScaleSpellEffect((2 * myPlayer.getCharacterLevel()) + 40, spellLevel)
+			ScaleSpellEffect((2 * static_cast<int>(myPlayer.getCharacterLevel())) + 4, spellLevel),
+			ScaleSpellEffect((2 * static_cast<int>(myPlayer.getCharacterLevel())) + 40, spellLevel)
 		};
 	case SpellID::ChargedBolt:
-		return { 1, 1 + (myPlayer._pMagic / 4) };
+		return { 1, static_cast<int>(std::clamp<two_fronts::rpg::Stat>(1 + myPlayer._pMagic / 4,0,INT32_MAX)) };
 	case SpellID::HolyBolt:
-		return { myPlayer.getCharacterLevel() + 9, myPlayer.getCharacterLevel() + 18 };
+		return { static_cast<int>(myPlayer.getCharacterLevel()) + 9, static_cast<int>(myPlayer.getCharacterLevel()) + 18 };
 	case SpellID::BloodStar: {
 		const int min = (myPlayer._pMagic / 2) + (3 * spellLevel) - (myPlayer._pMagic / 8);
 		return { min, min };
@@ -1023,14 +1023,14 @@ Direction16 GetDirection16(Point p1, Point p2)
 	return ret;
 }
 
-bool MonsterTrapHit(Monster &monster, int mindam, int maxdam, int dist, MissileID t, DamageType damageType, bool shift)
+bool MonsterTrapHit(Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID t, DamageType damageType, bool shift)
 {
 	if (!monster.isPossibleToHit() || monster.isImmune(t, damageType))
 		return false;
 
 	const int hit = GenerateRnd(100);
-	int hper = 90 - monster.armorClass - dist;
-	hper = std::clamp(hper, 5, 95);
+	auto hper = two_fronts::rpg::SignedSub(90 - dist, monster.armorClass);
+	hper = std::clamp<two_fronts::rpg::Stat>(hper, 5, 95);
 	if (monster.tryLiftGargoyle())
 		return true;
 	if (hit >= hper && monster.mode != MonsterMode::Petrified) {
@@ -1041,9 +1041,9 @@ bool MonsterTrapHit(Monster &monster, int mindam, int maxdam, int dist, MissileI
 	}
 
 	const bool resist = monster.isResistant(t, damageType);
-	int dam = RandomIntBetween(mindam, maxdam);
+	auto dam = RandomStatBetween(mindam, maxdam);
 	if (!shift)
-		dam <<= 6;
+		dam = two_fronts::rpg::SignedScale(dam,64);
 	if (resist)
 		dam /= 4;
 	ApplyMonsterDamage(damageType, monster, dam);
@@ -1061,7 +1061,7 @@ bool MonsterTrapHit(Monster &monster, int mindam, int maxdam, int dist, MissileI
 	return true;
 }
 
-bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, MissileID mtype, DamageType damageType, bool shift, DeathReason deathReason, bool *blocked)
+bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Stat mind, two_fronts::rpg::Stat maxd, MissileID mtype, DamageType damageType, bool shift, DeathReason deathReason, bool *blocked)
 {
 	*blocked = false;
 
@@ -1084,12 +1084,12 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 	if (DebugGodMode)
 		hit = 1000;
 #endif
-	int hper = 40;
+	two_fronts::rpg::Stat hper = 40;
 	if (missileData.isArrow()) {
-		const int tac = player.GetArmor();
+		const auto tac = player.GetArmor();
 		if (monster != nullptr) {
 			hper = monster->toHit(sgGameInitInfo.nDifficulty)
-			    + ((monster->level(sgGameInitInfo.nDifficulty) - player.getCharacterLevel()) * 2)
+			    + ((static_cast<int64_t>(monster->level(sgGameInitInfo.nDifficulty)) - player.getCharacterLevel()) * 2)
 			    + 30
 			    - (dist * 2) - tac;
 		} else {
@@ -1106,7 +1106,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 		minhit = 25;
 	if (currlevel == 16)
 		minhit = 30;
-	hper = std::max(hper, minhit);
+	hper = std::max<two_fronts::rpg::Stat>(hper,minhit);
 
 	int blk = 100;
 	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK) && player._pBlockFlag) {
@@ -1118,11 +1118,11 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 	if (mtype == MissileID::AcidPuddle)
 		blk = 100;
 
-	int blkper = player.GetBlockChance(false);
+	auto blkper = player.GetBlockChance(false);
 	if (monster != nullptr)
-		blkper -= (monster->level(sgGameInitInfo.nDifficulty) - player.getCharacterLevel()) * 2;
-	const int rawBlock = blkper;
-	blkper = std::clamp(blkper, 0, 100);
+		blkper -= (static_cast<int64_t>(monster->level(sgGameInitInfo.nDifficulty)) - player.getCharacterLevel()) * 2;
+	const auto rawBlock = blkper;
+	blkper = std::clamp<two_fronts::rpg::Stat>(blkper, 0, 100);
 
 	two_fronts::rpg::Stat resper;
 	switch (damageType) {
@@ -1145,26 +1145,26 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 		return false;
 	}
 
-	int dam;
+	two_fronts::rpg::Stat dam;
 	if (mtype == MissileID::BoneSpirit) {
 		dam = player._pHitPoints / 3;
 	} else {
 		if (!shift) {
 			// New method fixes a bug which caused the maximum possible damage value to be 63/64ths too low.
-			dam = RandomIntBetween(mind << 6, maxd << 6);
+			dam = RandomStatBetween(two_fronts::rpg::SignedScale(mind,64), two_fronts::rpg::SignedScale(maxd,64));
 			if (monster == nullptr)
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::HalfTrapDamage))
 					dam /= 2;
-			dam += player._pIGetHit * 64;
+			dam = two_fronts::rpg::SignedAdd(dam,two_fronts::rpg::SignedScale(player._pIGetHit,64));
 		} else {
-			dam = RandomIntBetween(mind, maxd);
+			dam = RandomStatBetween(mind, maxd);
 			if (monster == nullptr)
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::HalfTrapDamage))
 					dam /= 2;
-			dam += player._pIGetHit;
+			dam = two_fronts::rpg::SignedAdd(dam, player._pIGetHit);
 		}
 
-		dam = std::max(dam, 64);
+		dam = std::max<two_fronts::rpg::Stat>(dam,64);
 	}
 
 	if ((resper <= 0 || gbIsHellfire || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn)) && blk < blkper) {
@@ -1185,7 +1185,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
         if (monster != nullptr && !monster->hasNoLife() && !monster->isImmune(mtype, damageType)) {
             auto reflected = two_fronts::rpg::Reflection(dam, resper, 0, shield);
             if (monster->isResistant(mtype, damageType)) reflected /= 4;
-            const int actual = static_cast<int>(std::min<two_fronts::rpg::Stat>(reflected, std::max(0, monster->hitPoints)));
+            const auto actual = std::min(reflected, two_fronts::rpg::Positive(monster->hitPoints));
             if (actual > 0) {
                 ApplyMonsterDamage(damageType, *monster, actual);
                 if (monster->hasNoLife()) M_StartKill(*monster, player);
@@ -1201,7 +1201,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 	}
 
 	if (resper > 0) {
-        dam = static_cast<int>(two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance));
+        dam = two_fronts::rpg::ElementDamage(dam, resper, 0, MaxResistance);
 		if (&player == MyPlayer) {
 			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
 		}
@@ -1355,10 +1355,10 @@ void AddBerserk(Missile &missile, AddMissileParameter &parameter)
 		const Player &player = *missile.sourcePlayer();
 		const int slvl = player.GetSpellLevel(SpellID::Berserk);
 		monster.flags |= MFLAG_BERSERK | MFLAG_GOLEM;
-		monster.minDamage = (GenerateRnd(10) + 120) * monster.minDamage / 100 + slvl;
-		monster.maxDamage = (GenerateRnd(10) + 120) * monster.maxDamage / 100 + slvl;
-		monster.minDamageSpecial = (GenerateRnd(10) + 120) * monster.minDamageSpecial / 100 + slvl;
-		monster.maxDamageSpecial = (GenerateRnd(10) + 120) * monster.maxDamageSpecial / 100 + slvl;
+		monster.minDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamage, GenerateRnd(10) + 120, 100), slvl);
+		monster.maxDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamage, GenerateRnd(10) + 120, 100), slvl);
+		monster.minDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.minDamageSpecial, GenerateRnd(10) + 120, 100), slvl);
+		monster.maxDamageSpecial = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(monster.maxDamageSpecial, GenerateRnd(10) + 120, 100), slvl);
 		const int lightRadius = leveltype == DTYPE_NEST ? 9 : 3;
 		monster.lightId = AddLight(monster.position.tile, lightRadius);
 		parameter.spellFizzled = false;
@@ -1671,7 +1671,7 @@ void AddLightningBow(Missile &missile, AddMissileParameter &parameter)
 		missile.var1 = Players[missile._misource].position.tile.x;
 		missile.var2 = Players[missile._misource].position.tile.y;
 	}
-	missile._midam <<= 6;
+	missile._midam = two_fronts::rpg::SignedScale(dam,64);
 }
 
 void AddMana(Missile &missile, AddMissileParameter & /*parameter*/)
@@ -2694,7 +2694,7 @@ void AddInferno(Missile &missile, AddMissileParameter &parameter)
 		missile._midam = 8 * i + 16 + ((8 * i + 16) / 2);
 	} else {
 		const Monster &monster = Monsters[missile._misource];
-		missile._midam = RandomIntBetween(monster.minDamage, monster.maxDamage);
+		missile._midam = RandomStatBetween(monster.minDamage, monster.maxDamage);
 	}
 }
 
@@ -2815,7 +2815,7 @@ void AddDiabloApocalypse(Missile &missile, AddMissileParameter & /*parameter*/)
 }
 
 Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
-    mienemy_type micaster, int id, int midam, int spllvl,
+    mienemy_type micaster, int id, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent, std::optional<SfxID> lSFX)
 {
 	if (Missiles.size() >= Missiles.max_size()) {
@@ -2875,8 +2875,8 @@ void ProcessElementalArrow(Missile &missile)
 	if (missile._miAnimType == MissileGraphicID::ChargedBolt || missile._miAnimType == MissileGraphicID::MagmaBallExplosion) {
 		ChangeLight(missile._mlid, missile.position.tile, missile._miAnimFrame + 5);
 	} else {
-		int mind;
-		int maxd;
+		two_fronts::rpg::Stat mind;
+		two_fronts::rpg::Stat maxd;
 		const int p = missile._misource;
 		missile._midist++;
 		if (!missile.IsTrap()) {
@@ -2901,8 +2901,8 @@ void ProcessElementalArrow(Missile &missile)
 			missile.duration = missile._miAnimLen - 1;
 			missile.position.StopMissile();
 
-			int eMind;
-			int eMaxd;
+			two_fronts::rpg::Stat eMind;
+			two_fronts::rpg::Stat eMaxd;
 			MissileGraphicID eAnim;
 			DamageType damageType;
 			switch (missile._mitype) {
@@ -2958,8 +2958,8 @@ void ProcessArrow(Missile &missile)
 	missile.duration--;
 	missile._midist++;
 
-	int mind;
-	int maxd;
+	two_fronts::rpg::Stat mind;
+	two_fronts::rpg::Stat maxd;
 	switch (missile.sourceType()) {
 	case MissileSource::Player: {
 		// BUGFIX: damage of missile should be encoded in missile struct; player can be dead/have left the game before missile arrives.
@@ -3117,8 +3117,8 @@ void ProcessFireball(Missile &missile)
 			AddUnLight(missile._mlid);
 		}
 	} else {
-		int minDam = missile._midam;
-		int maxDam = missile._midam;
+		auto minDam = missile._midam;
+		auto maxDam = missile._midam;
 
 		if (missile._micaster != TARGET_MONSTERS) {
 			const Monster &monster = Monsters[missile._misource];
@@ -3253,7 +3253,7 @@ void ProcessRingOfFire(Missile &missile)
 {
 	missile._miDelFlag = true;
 	int8_t src = missile._misource;
-	const uint8_t lvl = missile._micaster == TARGET_MONSTERS ? Players[src].getCharacterLevel() : currlevel;
+	const auto lvl = missile._micaster == TARGET_MONSTERS ? Players[src].getCharacterLevel() : currlevel;
 	int dmg = 16 * (GenerateRndSum(10, 2) + lvl + 2) / 2;
 
 	if (missile.limitReached)
@@ -3296,7 +3296,7 @@ void ProcessSearch(Missile &missile)
 void ProcessNovaCommon(Missile &missile, MissileID projectileType)
 {
 	const int id = missile._misource;
-	const int dam = missile._midam;
+	const auto dam = missile._midam;
 	const Point src = missile.position.tile;
 	Direction dir = Direction::South;
 	mienemy_type en = TARGET_PLAYERS;
@@ -3330,7 +3330,7 @@ void ProcessNova(Missile &missile)
 void ProcessSpectralArrow(Missile &missile)
 {
 	const int id = missile._misource;
-	const int dam = missile._midam;
+	const auto dam = missile._midam;
 	const Point src = missile.position.tile;
 	const Point dst = { missile.var1, missile.var2 };
 	const int spllvl = missile.var3;
@@ -3371,7 +3371,7 @@ void ProcessLightningControl(Missile &missile)
 {
 	missile.duration--;
 
-	int dam;
+	two_fronts::rpg::Stat dam;
 	if (missile.IsTrap()) {
 		// BUGFIX: damage of missile should be encoded in missile struct; monster can be dead before missile arrives.
 		dam = GenerateRnd(currlevel) + 2 * currlevel;
@@ -3380,7 +3380,7 @@ void ProcessLightningControl(Missile &missile)
 		dam = (GenerateRnd(2) + GenerateRnd(Players[missile._misource].getCharacterLevel()) + 2) << 6;
 	} else {
 		const Monster &monster = Monsters[missile._misource];
-		dam = 2 * RandomIntBetween(monster.minDamage, monster.maxDamage);
+		dam = two_fronts::rpg::SignedScale(RandomStatBetween(monster.minDamage, monster.maxDamage),2);
 	}
 
 	SpawnLightning(missile, dam);
@@ -4045,7 +4045,7 @@ void ProcessHolyBolt(Missile &missile)
 {
 	missile.duration--;
 	if (missile._miAnimType != MissileGraphicID::HolyBoltExplosion) {
-		const int dam = missile._midam;
+		const auto dam = missile._midam;
 		MoveMissileAndCheckMissileCol(missile, GetMissileData(missile._mitype).damageType(), dam, dam, true, true);
 		if (missile.duration == 0) {
 			missile.setDefaultFrameGroup();
@@ -4072,7 +4072,7 @@ void ProcessHolyBolt(Missile &missile)
 void ProcessElemental(Missile &missile)
 {
 	missile.duration--;
-	const int dam = missile._midam;
+	const auto dam = missile._midam;
 	const Point missilePosition = missile.position.tile;
 	if (missile._miAnimType == MissileGraphicID::BigExplosion) {
 		ChangeLight(missile._mlid, missile.position.tile, missile._miAnimFrame);
@@ -4134,7 +4134,7 @@ void ProcessElemental(Missile &missile)
 void ProcessBoneSpirit(Missile &missile)
 {
 	missile.duration--;
-	const int dam = missile._midam;
+	const auto dam = missile._midam;
 	if (missile.getDirection() == Direction::NoDirection) {
 		ChangeLight(missile._mlid, missile.position.tile, missile._miAnimFrame);
 		if (missile.duration == 0) {

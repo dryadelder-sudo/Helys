@@ -156,11 +156,11 @@ void SetMainPanelButtonUp()
 	MainPanelButtonDown = false;
 }
 
-int CapStatPointsToAdd(int remainingStatPoints, const Player &player, CharacterAttribute attribute)
+int CapStatPointsToAdd(two_fronts::rpg::Stat remainingStatPoints, const Player &player, CharacterAttribute attribute)
 {
-	const int pointsToReachCap = player.GetMaximumAttributeValue(attribute) - player.GetBaseAttributeValue(attribute);
+	const auto pointsToReachCap = two_fronts::rpg::SignedSub(player.GetMaximumAttributeValue(attribute), player.GetBaseAttributeValue(attribute));
 
-	return std::min(remainingStatPoints, pointsToReachCap);
+	return static_cast<int>(std::clamp<two_fronts::rpg::Stat>(std::min(remainingStatPoints, pointsToReachCap), 0, UINT16_MAX));
 }
 
 int DrawDurIcon4Item(const Surface &out, Item &pItem, int x, int c)

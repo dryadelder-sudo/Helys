@@ -389,9 +389,9 @@ void PrintStoreItem(const Item &item, int l, UiFlags flags, bool cursIndent = fa
 			productLine.append(_("Indestructible"));
 	}
 
-	int8_t str = item._iMinStr;
-	uint8_t mag = item._iMinMag;
-	int8_t dex = item._iMinDex;
+	auto str = item._iMinStr;
+	auto mag = item._iMinMag;
+	auto dex = item._iMinDex;
 
 	if (str != 0 || mag != 0 || dex != 0) {
 		if (!productLine.empty())

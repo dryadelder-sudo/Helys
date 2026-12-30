@@ -161,7 +161,7 @@ bool HelysRpgRecordCompatible(const PlayerPack &packed)
     std::copy_n(packed.reserved3, record.size(), record.begin());
     two_fronts::rpg::SaveValues values {};
     return !two_fronts::rpg::HasSaveSignature(record)
-        || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && two_fronts::rpg::DecodeSave(record, values));
+        || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && (two_fronts::rpg::DecodeSave(record, values) || two_fronts::rpg::DecodeResourceSave(record, values) || two_fronts::rpg::DecodeWidePlayerSave(record, values)));
 }
 
 bool ReadHero(SaveReader &archive, PlayerPack *pPack)
@@ -172,16 +172,22 @@ bool ReadHero(SaveReader &archive, PlayerPack *pPack)
 	if (buf == nullptr)
 		return false;
 
-    if (read != LegacyPlayerPackSize && read != sizeof(*pPack))
+    if (read != LegacyPlayerPackSize && read != ResourcePlayerPackSize && read != sizeof(*pPack))
         return false;
     *pPack = {};
     memcpy(pPack, buf.get(), read);
     two_fronts::rpg::SaveRecord marker {};
     std::copy_n(pPack->reserved3, marker.size(), marker.begin());
+    if (two_fronts::rpg::IsWidePlayerSave(marker)) {
+        two_fronts::rpg::ResourceValues resources {};
+        two_fronts::rpg::PlayerStatValues stats {};
+        two_fronts::rpg::SaveValues saved {};
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == sizeof(*pPack) && two_fronts::rpg::DecodeWidePlayerSave(marker, saved) && two_fronts::rpg::DecodeResources(pPack->helysResources, resources) && two_fronts::rpg::DecodePlayerStats(pPack->helysStats, stats);
+    }
     if (two_fronts::rpg::IsResourceSave(marker)) {
         two_fronts::rpg::ResourceValues values {};
         two_fronts::rpg::SaveValues saved {};
-        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == sizeof(*pPack)
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == ResourcePlayerPackSize
             && two_fronts::rpg::DecodeResourceSave(marker, saved)
             && two_fronts::rpg::DecodeResources(pPack->helysResources, values);
     }
