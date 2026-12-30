@@ -13,4 +13,20 @@ int main() {
     static_assert(DamageAfterAegis(1000,DefenseKind::Guardian,2)==400);
     static_assert(AdaptiveAfterHit(195,DefenseKind::Ion,2)==200);
     assert(DefenseStats(DefenseKind::Eternal).cooldownMs==0);
+    DefenseState state;
+    state.Bind(21037,123);
+    for(int i=0;i<30;++i) state.Hit(DefenseKind::Ion,0);
+    assert(state.adaptive==100);
+    assert(state.Emergency(DefenseKind::Ion,0,64,1000)==0);
+    assert(state.Emergency(DefenseKind::Ion,0,0,1000)==500 && state.cooldownMs==60000);
+    state.Bind(21038,456);
+    assert(state.adaptive==0 && state.cooldownMs==60000);
+    assert(state.Emergency(DefenseKind::Gravity,2,0,1000)==0);
+    state.Tick(59999);
+    assert(state.cooldownMs==1);
+    state.Tick(1);
+    assert(state.Emergency(DefenseKind::Gravity,2,0,1000)==1000);
+    static_assert(ReflectedHealthLoss(1000,-100,DefenseKind::Guardian,0)==500);
+    static_assert(ReflectedHealthLoss(1000,1000,DefenseKind::Absolute,2)==0);
+    static_assert(ReflectedHealthLoss(INT64_MAX,0,DefenseKind::Absolute,2)==INT64_MAX);
 }

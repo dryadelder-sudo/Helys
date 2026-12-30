@@ -718,6 +718,7 @@ void LoadPlayer(LoadHelper &file, Player &player)
 	file.NextBytes(rpgRecord.data(), rpgRecord.size());
 	two_fronts::rpg::SaveValues values {};
 	player.infiniteBottleEnergy = 0;
+    player.helysDefense = {};
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
 		if (two_fronts::rpg::DecodeSave(rpgRecord, values) || two_fronts::rpg::DecodeResourceSave(rpgRecord, values) || two_fronts::rpg::DecodeWidePlayerSave(rpgRecord, values)) {
 			player._pExperience = values.xp;
@@ -741,6 +742,12 @@ void LoadPlayer(LoadHelper &file, Player &player)
             file.NextBytes(stats.data(), stats.size());
             if (!two_fronts::rpg::DecodePlayerStats(stats, decoded) || decoded.level > player.getMaxCharacterLevel()) app_fatal(_("Invalid Helys player stats"));
             player.SetPlayerStatValues(decoded);
+            if (two_fronts::rpg::IsDefensePlayerSave(rpgRecord)) {
+                two_fronts::rpg::DefenseRecord defense {};
+                if (!file.IsValid(defense.size())) app_fatal(_("Missing Helys defense record"));
+                file.NextBytes(defense.data(),defense.size());
+                if (!two_fronts::rpg::DecodeDefense(defense,player.helysDefense)) app_fatal(_("Invalid Helys defense record"));
+            }
         }
     }
 	CalcPlrInv(player, false);
@@ -1373,6 +1380,8 @@ void SaveItem(SaveHelper &file, const Item &item)
         file.WriteBytes(record.data(), record.size());
         const auto stats = two_fronts::rpg::EncodeItemStats({ item._iMinDam, item._iMaxDam, item._iAC, item._iPLDam, item._iPLToHit, item._iPLAC, item._iPLStr, item._iPLMag, item._iPLDex, item._iPLVit, item._iPLDamMod, item._iPLGetHit, item._iPLEnAc, item._iFMinDam, item._iFMaxDam, item._iLMinDam, item._iLMaxDam, item._iMinStr, item._iMinMag, item._iMinDex });
         file.WriteBytes(stats.data(), stats.size());
+        const auto defense=two_fronts::rpg::EncodeDefense(player.helysDefense);
+        file.WriteBytes(defense.data(),defense.size());
         const auto pen = two_fronts::rpg::EncodeItemPenetration({item.helysArmorPenetration,item.helysElementPenetration});
         file.WriteBytes(pen.data(),pen.size());
     }
@@ -1616,7 +1625,7 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<uint32_t>(sgGameInitInfo.nDifficulty);
 	file.WriteLE<uint32_t>(static_cast<uint32_t>(player.pDamAcFlags));
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeWidePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeDefensePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
 		file.WriteBytes(record.data(), record.size());
         const auto resources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
         file.WriteBytes(resources.data(), resources.size());

@@ -39,6 +39,8 @@
 
 namespace devilution {
 
+struct Monster;
+
 constexpr int InventoryGridCells = 40;
 constexpr int MaxBeltItems = 8;
 constexpr int MaxResistance = 75;
@@ -327,6 +329,9 @@ struct Player {
 	uint64_t helysSimulationTick = 0;
 	two_fronts::rpg::RegenCarry helysRegenCarry {};
 	unsigned helysCombatTicks = 0;
+    two_fronts::DefenseState helysDefense {};
+    void RefreshHelysDefense();
+    two_fronts::rpg::Stat HelysAdaptiveArmor(two_fronts::rpg::Stat base) const;
 	two_fronts::rpg::Stat RollPartialLife() const;
 	two_fronts::rpg::Stat RollPartialMana() const;
 	PLR_MODE _pmode;
@@ -654,7 +659,7 @@ public:
 	 */
 	two_fronts::rpg::Stat GetArmor() const
 	{
-		return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pIBonusAC, _pIAC), _pDexterity / 5);
+		return HelysAdaptiveArmor(two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(_pIBonusAC, _pIAC), _pDexterity / 5));
 	}
 
 	/**
@@ -1049,7 +1054,7 @@ two_fronts::rpg::Stat CalcStatDiff(Player &player);
 void NextPlrLevel(Player &player);
 #endif
 void AddPlrMonstExper(int lvl, unsigned int exp, char pmask);
-void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP = 0, two_fronts::rpg::Stat frac = 0, DeathReason deathReason = DeathReason::MonsterOrTrap);
+void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP = 0, two_fronts::rpg::Stat frac = 0, DeathReason deathReason = DeathReason::MonsterOrTrap, Monster *source = nullptr, MissileID sourceMissile = MissileID::Arrow);
 void InitPlayer(Player &player, bool FirstTime);
 void InitMultiView();
 void PlrClrTrans(Point position);

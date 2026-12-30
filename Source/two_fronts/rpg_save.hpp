@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include "two_fronts/rpg_rules.hpp"
+#include "two_fronts/defense.hpp"
 
 namespace devilution::two_fronts::rpg {
 using SaveRecord = std::array<std::uint8_t, 20>;
@@ -137,10 +138,30 @@ constexpr bool DecodePlayerStats(const PlayerStatRecord &in, PlayerStatValues &o
     out=staged;
     return true;
 }
-constexpr bool IsWidePlayerSave(const SaveRecord &in) { return HasSaveSignature(in) && in[3]==3; }
+constexpr bool IsWidePlayerSave(const SaveRecord &in) { return HasSaveSignature(in) && (in[3]==3 || in[3]==4); }
 constexpr SaveRecord EncodeWidePlayerSave(SaveValues v) { auto out=EncodeSave(v); out[3]=3; return out; }
 constexpr bool DecodeWidePlayerSave(SaveRecord in, SaveValues &out) { if(!IsWidePlayerSave(in)) return false; in[3]=1; return DecodeSave(in,out); }
 constexpr bool HasResourceRecord(const SaveRecord &in) { return IsResourceSave(in)||IsWidePlayerSave(in); }
+constexpr bool IsDefensePlayerSave(const SaveRecord &in) { return HasSaveSignature(in) && in[3]==4; }
+constexpr SaveRecord EncodeDefensePlayerSave(SaveValues v) { auto out=EncodeSave(v); out[3]=4; return out; }
+using DefenseRecord = std::array<uint8_t,20>;
+constexpr DefenseRecord EncodeDefense(const DefenseState &v) {
+    DefenseRecord out{'H','D','S',4};
+    const std::array<uint32_t,4> values{v.mapping,v.seed,v.adaptive,v.cooldownMs};
+    for(unsigned i=0;i<4;++i) for(unsigned j=0;j<4;++j)
+        out[4+4*i+j]=static_cast<uint8_t>(values[i]>>(8*j));
+    return out;
+}
+constexpr bool DecodeDefense(const DefenseRecord &in, DefenseState &out) {
+    if(in[0]!='H'||in[1]!='D'||in[2]!='S'||in[3]!=4) return false;
+    std::array<uint32_t,4> values{};
+    for(unsigned i=0;i<4;++i) for(unsigned j=0;j<4;++j)
+        values[i]|=static_cast<uint32_t>(in[4+4*i+j])<<(8*j);
+    if ((values[0]!=0 && (values[0]<21037 || values[0]>21039)) ||
+        (values[0]==0 && (values[1]!=0 || values[2]!=0)) || values[2]>1000 || values[3]>60000) return false;
+    out={values[0],values[1],values[2],values[3]};
+    return true;
+}
 using ItemStatValues = std::array<Stat,20>;
 using ItemStatRecord = std::array<uint8_t,168>;
 constexpr uint32_t ItemStatMarker = 0x32524948;

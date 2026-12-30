@@ -1,5 +1,6 @@
 #pragma once
 #include "two_fronts/resonance.hpp"
+#include "two_fronts/rpg_rules.hpp"
 namespace devilution::two_fronts {
 enum class DefenseKind:int { None=-1, Ion, Gravity, Eternal, Guardian, Absolute };
 struct DefenseProfile {
@@ -22,6 +23,25 @@ constexpr int DamageAfterAegis(int damage,DefenseKind kind,unsigned rings) {
 }
 constexpr int AdaptiveAfterHit(int current,DefenseKind kind,unsigned rings) {
     auto p=DefenseStats(kind);
-    return std::min(ResonanceScale(p.adaptiveCap,rings),current+ResonanceScale(p.adaptiveStep,rings));
+    return std::min(ResonanceScale(p.adaptiveCap,rings),std::clamp(current,0,1000)+ResonanceScale(p.adaptiveStep,rings));
+}
+struct DefenseState {
+    uint32_t mapping = 0, seed = 0, adaptive = 0, cooldownMs = 0;
+    constexpr void Bind(uint32_t id, uint32_t itemSeed) {
+        if (mapping != id || seed != itemSeed) { mapping=id; seed=itemSeed; adaptive=0; }
+    }
+    constexpr void Tick(unsigned elapsedMs) { cooldownMs -= std::min(cooldownMs,elapsedMs); }
+    constexpr void Hit(DefenseKind kind, unsigned rings) {
+        adaptive = static_cast<uint32_t>(AdaptiveAfterHit(static_cast<int>(adaptive),kind,rings));
+    }
+    constexpr rpg::Stat Emergency(DefenseKind kind, unsigned rings, rpg::Stat remaining, rpg::Stat maximum) {
+        const auto p=DefenseStats(kind);
+        if (remaining>=64 || maximum<64 || p.emergencyRestore==0 || cooldownMs!=0) return 0;
+        cooldownMs=static_cast<uint32_t>(p.cooldownMs);
+        return std::max<rpg::Stat>(64,rpg::SignedScale(maximum,std::min(100,ResonanceScale(p.emergencyRestore,rings)),100));
+    }
+};
+constexpr rpg::Stat ReflectedHealthLoss(rpg::Stat before, rpg::Stat after, DefenseKind kind, unsigned rings) {
+    return rpg::SignedScale(rpg::Positive(rpg::SignedSub(rpg::Positive(before),rpg::Positive(after))),ResonanceScale(DefenseStats(kind).reflect,rings),100);
 }
 }

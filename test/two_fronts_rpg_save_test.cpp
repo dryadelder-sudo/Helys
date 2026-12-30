@@ -88,6 +88,17 @@ int main()
     static_assert(SignedScale(MaxStat, MaxStat, 100) == MaxStat);
     static_assert(SignedScale(-5000000000LL, 50, 100) == -2500000000LL);
     static_assert(DamageWithBonuses(2000000000LL, 500, 300, 0) == 12000000300LL);
+    auto defenseMarker=EncodeDefensePlayerSave({UINT64_MAX,MaxStat});
+    assert(IsDefensePlayerSave(defenseMarker) && IsWidePlayerSave(defenseMarker) && HasResourceRecord(defenseMarker));
+    assert(DecodeWidePlayerSave(defenseMarker,decoded) && decoded.xp==UINT64_MAX && decoded.bottle==MaxStat);
+    assert(IsWidePlayerSave(EncodeWidePlayerSave({0,0})) && !IsDefensePlayerSave(EncodeWidePlayerSave({0,0})));
+    const devilution::two_fronts::DefenseState defense{21037,UINT32_MAX,200,60000};
+    devilution::two_fronts::DefenseState loaded{};
+    assert(DecodeDefense(EncodeDefense(defense),loaded));
+    assert(loaded.mapping==21037 && loaded.seed==UINT32_MAX && loaded.adaptive==200 && loaded.cooldownMs==60000);
+    assert(!DecodeDefense(EncodeDefense({0,0,1,0}),loaded));
+    assert(!DecodeDefense(EncodeDefense({21039,0,1001,0}),loaded));
+    assert(!DecodeDefense(EncodeDefense({21039,0,0,60001}),loaded));
     const ItemPenValues pen{MaxStat, 5000000000LL};
     ItemPenValues restoredPen{};
     assert(DecodeItemPenetration(EncodeItemPenetration(pen), restoredPen) && restoredPen == pen);

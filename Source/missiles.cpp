@@ -1204,7 +1204,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 	if (resper > 0) {
         dam = two_fronts::rpg::ElementDamage(dam, resper, monster != nullptr && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer ? monster->data().helysElementPenetration : 0, MaxResistance);
 		if (&player == MyPlayer) {
-			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
+			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason, monster, mtype);
 		}
 
 		if (!player.hasNoLife()) {
@@ -1214,7 +1214,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Sta
 	}
 
 	if (&player == MyPlayer) {
-		ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
+		ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason, monster, mtype);
 	}
 
 	if (!player.hasNoLife()) {

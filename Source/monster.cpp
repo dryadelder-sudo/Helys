@@ -1226,7 +1226,7 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int64_t hit, int64_t 
 			const auto reflectedDamage = CheckReflect(monster, player, dam);
 			dam = std::max<int64_t>(dam - reflectedDamage, 0);
 		}
-		ApplyPlrDamage(DamageType::Physical, player, 0, 0, dam);
+		ApplyPlrDamage(DamageType::Physical, player, 0, 0, dam, DeathReason::MonsterOrTrap, &monster);
 	}
 
 	// Reflect can also kill a monster, so make sure the monster is still alive

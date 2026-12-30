@@ -208,9 +208,10 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pDiabloKillLevel = Swap32LE(player.pDiabloKillLevel);
 	packed.bIsHellfire = gbIsHellfire ? 1 : 0;
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeWidePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeDefensePlayerSave({ player._pExperience, player.infiniteBottleEnergy });
         packed.helysResources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
         packed.helysStats = two_fronts::rpg::EncodePlayerStats(player.GetPlayerStatValues());
+        packed.helysDefense = two_fronts::rpg::EncodeDefense(player.helysDefense);
 		static_assert(sizeof(packed.reserved3) == record.size());
 		std::copy(record.begin(), record.end(), packed.reserved3);
 	}
@@ -437,6 +438,8 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
                 two_fronts::rpg::PlayerStatValues stats {};
                 if (!two_fronts::rpg::DecodePlayerStats(packed.helysStats, stats) || stats.level > player.getMaxCharacterLevel()) app_fatal(_("Invalid Helys player stats"));
                 player.SetPlayerStatValues(stats);
+                if (two_fronts::rpg::IsDefensePlayerSave(marker) && !two_fronts::rpg::DecodeDefense(packed.helysDefense,player.helysDefense))
+                    app_fatal(_("Invalid Helys defense record"));
             }
         }
     }

@@ -442,6 +442,12 @@ endif()
 if(BUILD_TESTING)
   include(Tests)
 endif()
+option(HELYS_NATIVE_RPG_QA "Build standalone CPU RPG save integration test" OFF)
+if(HELYS_NATIVE_RPG_QA)
+  add_executable(helys_rpg_native_test test/helys_rpg_native_test.cpp)
+  target_link_dependencies(helys_rpg_native_test PRIVATE libdevilutionx)
+endif()
+
 
 include(functions/set_relative_file_macro)
 set_relative_file_macro(${BIN_TARGET})

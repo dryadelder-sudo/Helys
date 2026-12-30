@@ -172,7 +172,7 @@ bool ReadHero(SaveReader &archive, PlayerPack *pPack)
 	if (buf == nullptr)
 		return false;
 
-    if (read != LegacyPlayerPackSize && read != ResourcePlayerPackSize && read != sizeof(*pPack))
+    if (read != LegacyPlayerPackSize && read != ResourcePlayerPackSize && read != WidePlayerPackSize && read != sizeof(*pPack))
         return false;
     *pPack = {};
     memcpy(pPack, buf.get(), read);
@@ -182,7 +182,11 @@ bool ReadHero(SaveReader &archive, PlayerPack *pPack)
         two_fronts::rpg::ResourceValues resources {};
         two_fronts::rpg::PlayerStatValues stats {};
         two_fronts::rpg::SaveValues saved {};
-        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == sizeof(*pPack) && two_fronts::rpg::DecodeWidePlayerSave(marker, saved) && two_fronts::rpg::DecodeResources(pPack->helysResources, resources) && two_fronts::rpg::DecodePlayerStats(pPack->helysStats, stats);
+        two_fronts::DefenseState defense {};
+        const bool validSize = two_fronts::rpg::IsDefensePlayerSave(marker)
+            ? read==sizeof(*pPack) && two_fronts::rpg::DecodeDefense(pPack->helysDefense,defense)
+            : read==WidePlayerPackSize;
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && validSize && two_fronts::rpg::DecodeWidePlayerSave(marker, saved) && two_fronts::rpg::DecodeResources(pPack->helysResources, resources) && two_fronts::rpg::DecodePlayerStats(pPack->helysStats, stats);
     }
     if (two_fronts::rpg::IsResourceSave(marker)) {
         two_fronts::rpg::ResourceValues values {};

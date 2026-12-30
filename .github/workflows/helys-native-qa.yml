@@ -35,8 +35,10 @@ jobs:
         run: >-
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DDEBUG=ON -DBUILD_TESTING=OFF -DNONET=ON
+          -DDEBUG=ON -DBUILD_TESTING=OFF -DNONET=ON -DHELYS_NATIVE_RPG_QA=ON
           -DDEVILUTIONX_SYSTEM_LUA=OFF -DDEVILUTIONX_STATIC_LUA=ON
           -DDEVILUTIONX_DISABLE_EXCEPTIONS=ON -DDEVILUTIONX_DISABLE_RTTI=ON
       - name: Compile native CPU target
         run: cmake --build build --parallel 2 -- -k 0
+      - name: Native packed hero and Bottle roundtrip
+        run: ./build/helys_rpg_native_test

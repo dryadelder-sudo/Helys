@@ -2227,6 +2227,28 @@ void Player::UseInfiniteBottle()
     }
 }
 
+void Player::RefreshHelysDefense()
+{
+    using namespace two_fronts;
+    const auto &armor = InvBody[INVLOC_CHEST];
+    const auto kind = EquippedDefenseKind(armor);
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer || !DefenseStats(kind).armor)
+        helysDefense.Bind(0,0);
+    else {
+        helysDefense.Bind(static_cast<uint32_t>(IdentifiedUniqueMapping(armor)),armor._iSeed);
+        helysDefense.adaptive = std::min(helysDefense.adaptive,static_cast<uint32_t>(ResonanceScale(DefenseStats(kind).adaptiveCap,HelysResonanceCount())));
+    }
+}
+two_fronts::rpg::Stat Player::HelysAdaptiveArmor(two_fronts::rpg::Stat base) const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer || helysDefense.mapping==0) return base;
+    const auto &armor=InvBody[INVLOC_CHEST];
+    const auto kind=EquippedDefenseKind(armor);
+    if (!DefenseStats(kind).armor || armor._iSeed!=helysDefense.seed || static_cast<uint32_t>(IdentifiedUniqueMapping(armor))!=helysDefense.mapping) return base;
+    return SignedAdd(base,SignedScale(Positive(base),std::min<Stat>(helysDefense.adaptive,ResonanceScale(DefenseStats(kind).adaptiveCap,HelysResonanceCount())),100));
+}
 unsigned Player::HelysResonanceCount() const
 {
     if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return 0;
@@ -3618,7 +3640,7 @@ void StripTopGold(Player &player)
 	NewCursor(CURSOR_HAND);
 }
 
-void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP /*= 0*/, two_fronts::rpg::Stat frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/)
+void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP /*= 0*/, two_fronts::rpg::Stat frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/, Monster *source, MissileID sourceMissile)
 {
 	two_fronts::rpg::Stat totalDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(dam,64),frac);
 	if (totalDamage > 0 && &player == MyPlayer) {
@@ -3669,6 +3691,7 @@ void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat
 		return;
 
 	RedrawComponent(PanelDrawComponent::Health);
+    const auto beforeHealth = player._pHitPoints;
 	player._pHitPoints = two_fronts::rpg::SignedSub(player._pHitPoints, totalDamage);
 	player._pHPBase = two_fronts::rpg::SignedSub(player._pHPBase, totalDamage);
 	if (player._pHitPoints > player._pMaxHP) {
@@ -3679,9 +3702,35 @@ void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat
 	if (player._pHitPoints < minHitPoints) {
 		SetPlayerHitPoints(player, minHitPoints);
 	}
-	if (player.hasNoLife()) {
-		SyncPlrKill(player, deathReason);
-	}
+    if (source != nullptr && &player == MyPlayer && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && minHP==0 &&
+        beforeHealth>=64 && leveltype!=DTYPE_TOWN && !(source->flags & MFLAG_GOLEM) && !CanTalkToMonst(*source)) {
+        using namespace two_fronts;
+        using namespace two_fronts::rpg;
+        player.RefreshHelysDefense();
+        const auto rings=player.HelysResonanceCount();
+        const auto kind=EquippedDefenseKind(player.InvBody[INVLOC_CHEST]);
+        const auto afterHealth=player._pHitPoints;
+        if (DefenseStats(kind).armor && afterHealth<beforeHealth) {
+            player.helysDefense.Hit(kind,rings);
+            const auto restored=player.helysDefense.Emergency(kind,rings,afterHealth,player._pMaxHP);
+            if (restored>0) SetPlayerHitPoints(player,restored);
+        }
+        if (!source->hasNoLife() && !source->isImmune(sourceMissile,damageType)) {
+            Stat reflection=0;
+            for (const auto &item:player.InvBody)
+                reflection=SignedAdd(reflection,ReflectedHealthLoss(beforeHealth,afterHealth,EquippedDefenseKind(item),rings));
+            if (source->isResistant(sourceMissile,damageType)) reflection/=4;
+            reflection=std::min(reflection,Positive(source->hitPoints));
+            if (reflection>0) {
+                ApplyMonsterDamage(damageType,*source,reflection);
+                if (source->hasNoLife()) M_StartKill(*source,player);
+                else M_StartHit(*source,player,reflection);
+            }
+        }
+    }
+    if (player.hasNoLife()) {
+        SyncPlrKill(player, deathReason);
+    }
 }
 
 void SyncPlrKill(Player &player, DeathReason deathReason)
@@ -3872,6 +3921,7 @@ void ProcessPlayers()
 
 			if (&player == MyPlayer) {
 				if (player.helysSimulationTick != UINT64_MAX) ++player.helysSimulationTick;
+                player.helysDefense.Tick(1000u/std::max(1u,static_cast<unsigned>(sgGameInitInfo.nTickRate)));
 				ProcessHelysFirearms(player);
 				player.TickHelysRegen();
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
