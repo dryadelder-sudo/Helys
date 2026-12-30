@@ -24,6 +24,7 @@
 #include "controls/controller_motion.h"
 #include "controls/control_mode.hpp"
 #include "controls/game_controls.h"
+#include "controls/input_device_policy.hpp"
 #include "controls/keymapper.hpp"
 #include "controls/plrctrls.h"
 #include "cursor.h"
@@ -134,14 +135,52 @@ bool KeyboardMovementAllowed()
 	return !InGameMenu() && !IsChatActive() && !DropGoldFlag && !IsWithdrawGoldOpen && !ConsoleOpen();
 }
 
+#ifdef __ANDROID__
+bool AndroidRelativeMouseActive()
+{
+#ifdef USE_SDL3
+    return SDL_GetWindowRelativeMouseMode(ghMainWnd);
+#else
+    return SDL_GetRelativeMouseMode() == SDL_TRUE;
+#endif
+}
+
+void UpdateAndroidRelativeMouse(bool gameplayLook)
+{
+    // Keep logical crosshair ownership independent of Android pointer capture.
+    // Retry a failed capture at most twice per second; a new request or focus
+    // change can retry immediately. SDL's Java layer reclaims on focus gain.
+    const bool wanted = controls::PhysicalMouseCapture(gameplayLook,
+        ControlDevice == ControlTypes::KeyboardAndMouse, diablo_is_focused());
+    static bool previousWanted = false;
+    static uint32_t lastAttempt = 0;
+    const auto now = static_cast<uint32_t>(SDL_GetTicks());
+    const bool changed = previousWanted != wanted;
+    previousWanted = wanted;
+    if (wanted == AndroidRelativeMouseActive()) return;
+    if (wanted && !changed && now - lastAttempt < 500) return;
+    lastAttempt = now;
+#ifdef USE_SDL3
+    SDL_SetWindowRelativeMouseMode(ghMainWnd, wanted);
+#else
+    SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE);
+#endif
+}
+#endif
+
 void SetMouseCapture(bool capture)
 {
+#ifdef __ANDROID__
+    UpdateAndroidRelativeMouse(capture);
+#endif
 	if (capture == MouseCaptured)
 		return;
 	MouseCaptured = capture;
 	PendingMouseX = 0;
 	PendingMouseY = 0;
-#ifdef USE_SDL3
+#if defined(__ANDROID__)
+    // Physical capture is handled separately above.
+#elif defined(USE_SDL3)
 	SDL_SetWindowRelativeMouseMode(ghMainWnd, capture);
 #elif defined(USE_SDL1)
 	// Grabbed with the cursor hidden, SDL 1.2 reports relative motion past the window's edges.
@@ -155,7 +194,9 @@ void SetMouseCapture(bool capture)
 	MousePosition = center;
 	if (!capture) {
 		// Hand the cursor back in the middle of the view rather than wherever it was left.
-		SDL_WarpMouseInWindow(ghMainWnd, center.x, center.y);
+#ifndef __ANDROID__
+        SDL_WarpMouseInWindow(ghMainWnd, center.x, center.y);
+#endif
 	}
 }
 
@@ -472,8 +513,14 @@ bool HandleEvent(const SDL_Event &event)
 	switch (event.type) {
 	case SDL_EVENT_MOUSE_MOTION:
 		if (!MouseCaptured)
-			return false;
-		PendingMouseX += static_cast<float>(event.motion.xrel);
+            return false;
+#ifdef __ANDROID__
+        // The first physical mouse event may still be absolute while SDL
+        // obtains pointer capture. Do not turn the camera by that delta.
+        if (!AndroidRelativeMouseActive())
+            return true;
+#endif
+        PendingMouseX += static_cast<float>(event.motion.xrel);
 		PendingMouseY += static_cast<float>(event.motion.yrel);
 		return true;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:

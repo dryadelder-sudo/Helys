@@ -11,6 +11,7 @@
 #include "automap.h"
 #include "control/control.hpp"
 #include "controls/plrctrls.h"
+#include "controls/control_mode.hpp"
 #include "cursor.h"
 #include "diablo.h"
 #include "engine/render/primitive_render.hpp"
@@ -197,10 +198,37 @@ bool HandleTouchEvent(const SDL_Event &event)
 	    || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
 #endif
 	) {
-		fp::ResetTouchLook();
-	}
+        fp::ResetTouchLook();
+#ifdef __ANDROID__
+        if (!IsDeactivateEvent(event)) {
+            const bool active = VirtualGamepadState.isActive;
+            DeactivateVirtualGamepad();
+            if (active) ActivateVirtualGamepad();
+            fp::ReleaseInput();
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+        }
+#endif
+    }
 
-	// The joystick and HUD get first refusal, including their captured finger's motion/up.
+#ifdef __ANDROID__
+    // A real finger-down can switch back from a physical device. Clear old
+    // held weapon triggers before the new touch handler claims the contact.
+    if (ControlDevice != ControlTypes::VirtualGamepad) {
+        if (IsFingerDown(event)) {
+            ClearHelysFirearmInput();
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+            DetectInputMethod(event, { ControllerButton_NONE, false });
+        } else if (IsFingerUp(event) || IsFingerMotion(event)) {
+            // A stale finger from the previous touch session cannot steal
+            // input mode back from the physical mouse or keyboard.
+            return true;
+        }
+    }
+#endif
+
+    // The joystick and HUD get first refusal, including their captured finger's motion/up.
 	if (Handler.Handle(event)) {
 		return false;
 	}
