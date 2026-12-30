@@ -13,3 +13,7 @@ Headless architecture/status, environment preflight, reproducible capture scheme
 Base gameplay development activation is separate from release acceptance. Do not block the original Marine on new Bottle, expanded RPG serialization or headless requirements; keep existing-format base saves correct and record actual device verification separately.
 
 **Permanent implementation loop:** follow [AGENTS.md — analyze once, integrate immediately](AGENTS.md#permanent-implementation-loop--analyze-once-integrate-immediately). Preparatory PASS leads directly to native integration under the same authorization; the next test is on the changed implementation, preferably in real CPU headless Helys. Reuse valid audits and test evidence; repeat only affected checks or checks invalidated by new evidence. No unrelated release-stage lock or automatic APK/EXE dispatch.
+
+## R7 native RPG persistence
+
+HRP v4 adds a 20-byte defense record (v1–3 remain readable). The native QA workflow now includes a CPU-only packed player/Bottle test, not a headless game/render test. See latest PROJECT_STATE.md for result and next step.
