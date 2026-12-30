@@ -35,6 +35,57 @@ constexpr bool DecodeSave(const SaveRecord &in, SaveValues &out)
     out = { xp, static_cast<Stat>(energy) };
     return true;
 }
+using ResourceRecord = std::array<std::uint8_t, 72>;
+using ResourceValues = std::array<Stat, 8>; // base HP, max base HP, HP, max HP, base mana, max base mana, mana, max mana
+constexpr ResourceRecord EncodeResources(const ResourceValues &values)
+{
+    ResourceRecord out { 'H', 'R', 'S', 2, 8, 0, 0, 0 };
+    for (unsigned i = 0; i < values.size(); ++i) {
+        const auto u = static_cast<std::uint64_t>(values[i]);
+        for (unsigned j = 0; j < 8; ++j)
+            out[8 + 8*i + j] = static_cast<std::uint8_t>(u >> (8*j));
+    }
+    return out;
+}
+constexpr bool DecodeResources(const ResourceRecord &in, ResourceValues &out)
+{
+    if (in[0] != 'H' || in[1] != 'R' || in[2] != 'S' || in[3] != 2 || in[4] != 8 || in[5] != 0 || in[6] != 0 || in[7] != 0)
+        return false;
+    ResourceValues staged {};
+    for (unsigned i = 0; i < staged.size(); ++i) {
+        std::uint64_t u = 0;
+        for (unsigned j = 0; j < 8; ++j)
+            u |= static_cast<std::uint64_t>(in[8 + 8*i + j]) << (8*j);
+        staged[i] = u <= static_cast<std::uint64_t>(MaxStat) ? static_cast<Stat>(u) : -1 - static_cast<Stat>(~u);
+    }
+    // Base values may be negative because item bonuses are separate. A max
+    // base is never negative; current pools cannot exceed their maxima.
+    if (staged[1] < 0 || staged[5] < 0 || staged[0] > staged[1] || staged[2] > staged[3] || staged[4] > staged[5] || staged[6] > staged[7])
+        return false;
+    out = staged;
+    return true;
+}
+constexpr bool IsResourceSave(const SaveRecord &in)
+{
+    return HasSaveSignature(in) && in[3] == 2;
+}
+constexpr SaveRecord EncodeResourceSave(SaveValues v)
+{
+    auto out = EncodeSave(v);
+    out[3] = 2;
+    return out;
+}
+constexpr bool DecodeResourceSave(SaveRecord in, SaveValues &out)
+{
+    if (!IsResourceSave(in)) return false;
+    in[3] = 1;
+    return DecodeSave(in, out);
+}
+constexpr std::int32_t LegacyStat(Stat v)
+{
+    return static_cast<std::int32_t>(std::clamp<Stat>(v, INT32_MIN, INT32_MAX));
+}
+constexpr bool FitsLegacyStat(Stat v) { return v == LegacyStat(v); }
 constexpr std::uint32_t LegacyXp(Experience xp)
 {
     return static_cast<std::uint32_t>(std::min<Experience>(xp, std::numeric_limits<std::uint32_t>::max()));

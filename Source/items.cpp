@@ -2679,15 +2679,15 @@ void CalcPlrLifeMana(Player &player, int vitality, int magic, int life, int mana
 	magic = (magic * playerClassAttributes.itmMana) >> 6;
 	mana += (magic << 6);
 
-	player._pMaxHP = std::clamp(life + player._pMaxHPBase, 1 << 6, 2000 << 6);
-	player._pHitPoints = std::min(life + player._pHPBase, player._pMaxHP);
+	player._pMaxHP = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(life, player._pMaxHPBase), 1 << 6, 2000 << 6);
+	player._pHitPoints = std::min(two_fronts::rpg::SignedAdd(life, player._pHPBase), player._pMaxHP);
 
 	if (&player == MyPlayer && player.hasNoLife()) {
 		SetPlayerHitPoints(player, 0);
 	}
 
-	player._pMaxMana = std::clamp(mana + player._pMaxManaBase, 0, 2000 << 6);
-	player._pMana = std::min(mana + player._pManaBase, player._pMaxMana);
+	player._pMaxMana = std::clamp<two_fronts::rpg::Stat>(two_fronts::rpg::SignedAdd(mana, player._pMaxManaBase), 0, 2000 << 6);
+	player._pMana = std::min(two_fronts::rpg::SignedAdd(mana, player._pManaBase), player._pMaxMana);
 }
 
 void CalcPlrBlockFlag(Player &player)

@@ -647,13 +647,22 @@ void LoadPlayer(LoadHelper &file, Player &player)
 	two_fronts::rpg::SaveValues values {};
 	player.infiniteBottleEnergy = 0;
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		if (two_fronts::rpg::DecodeSave(rpgRecord, values)) {
+		if (two_fronts::rpg::DecodeSave(rpgRecord, values) || two_fronts::rpg::DecodeResourceSave(rpgRecord, values)) {
 			player._pExperience = values.xp;
 			player.infiniteBottleEnergy = values.bottle;
 		} else if (two_fronts::rpg::HasSaveSignature(rpgRecord)) {
 			app_fatal(_("Unsupported Helys RPG save record"));
 		}
 	}
+    if (two_fronts::rpg::IsResourceSave(rpgRecord)) {
+        two_fronts::rpg::ResourceRecord resources {};
+        two_fronts::rpg::ResourceValues values {};
+        if (gbIsMultiplayer || gbVanilla || gbIsSpawn || !file.IsValid(resources.size()))
+            app_fatal(_("Unsupported Helys resource save"));
+        file.NextBytes(resources.data(), resources.size());
+        if (!two_fronts::rpg::DecodeResources(resources, values)) app_fatal(_("Invalid Helys resource record"));
+        player.SetResourceValues(values);
+    }
 	CalcPlrInv(player, false);
 
 	player.executedSpell = player.queuedSpell; // Ensures backwards compatibility
@@ -1375,15 +1384,15 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<int32_t>(player._pDamageMod);
 
 	file.WriteLE<int32_t>(player.getBaseToBlock()); // set _pBaseToBlk for backwards compatibility
-	file.WriteLE<int32_t>(player._pHPBase);
-	file.WriteLE<int32_t>(player._pMaxHPBase);
-	file.WriteLE<int32_t>(player._pHitPoints);
-	file.WriteLE<int32_t>(player._pMaxHP);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pHPBase));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMaxHPBase));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pHitPoints));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMaxHP));
 	file.Skip<int32_t>(); // Skip _pHPPer
-	file.WriteLE<int32_t>(player._pManaBase);
-	file.WriteLE<int32_t>(player._pMaxManaBase);
-	file.WriteLE<int32_t>(player._pMana);
-	file.WriteLE<int32_t>(player._pMaxMana);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pManaBase));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMaxManaBase));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMana));
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pMaxMana));
 	file.Skip<int32_t>(); // Skip _pManaPer
 	file.WriteLE<uint8_t>(player.getCharacterLevel());
 	file.Skip<uint8_t>(); // skip _pMaxLevel, this value is uninitialised in most cases in Diablo/Hellfire so there's no point setting it.
@@ -1504,8 +1513,10 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<uint32_t>(sgGameInitInfo.nDifficulty);
 	file.WriteLE<uint32_t>(static_cast<uint32_t>(player.pDamAcFlags));
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeResourceSave({ player._pExperience, player.infiniteBottleEnergy });
 		file.WriteBytes(record.data(), record.size());
+        const auto resources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
+        file.WriteBytes(resources.data(), resources.size());
 	} else {
 		file.Skip(20);
 	}

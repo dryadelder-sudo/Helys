@@ -179,10 +179,10 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pStatPts = player._pStatPts;
 	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
 	packed.pGold = Swap32LE(player._pGold);
-	packed.pHPBase = Swap32LE(player._pHPBase);
-	packed.pMaxHPBase = Swap32LE(player._pMaxHPBase);
-	packed.pManaBase = Swap32LE(player._pManaBase);
-	packed.pMaxManaBase = Swap32LE(player._pMaxManaBase);
+	packed.pHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pHPBase));
+	packed.pMaxHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxHPBase));
+	packed.pManaBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pManaBase));
+	packed.pMaxManaBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxManaBase));
 	packed.pMemSpells = Swap64LE(player._pMemSpells);
 
 	for (int i = 0; i < 37; i++) // Should be MAX_SPELLS but set to 37 to make save games compatible
@@ -208,7 +208,8 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pDiabloKillLevel = Swap32LE(player.pDiabloKillLevel);
 	packed.bIsHellfire = gbIsHellfire ? 1 : 0;
 	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
-		const auto record = two_fronts::rpg::EncodeSave({ player._pExperience, player.infiniteBottleEnergy });
+		const auto record = two_fronts::rpg::EncodeResourceSave({ player._pExperience, player.infiniteBottleEnergy });
+        packed.helysResources = two_fronts::rpg::EncodeResources(player.GetResourceValues());
 		static_assert(sizeof(packed.reserved3) == record.size());
 		std::copy(record.begin(), record.end(), packed.reserved3);
 	}
@@ -231,6 +232,10 @@ void PackNetItem(const Item &item, ItemNetPack &packedItem)
 
 void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 {
+    const auto values = player.GetResourceValues();
+    if (!std::all_of(values.begin(), values.end(), two_fronts::rpg::FitsLegacyStat) || player.infiniteBottleEnergy != 0 || player._pExperience > UINT32_MAX)
+        app_fatal(_("Helys wide stats are not supported over the legacy network protocol"));
+
 	packed.plrlevel = player.plrlevel;
 	packed.px = player.position.tile.x;
 	packed.py = player.position.tile.y;
@@ -244,10 +249,10 @@ void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 	packed.pLevel = player.getCharacterLevel();
 	packed.pStatPts = player._pStatPts;
 	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
-	packed.pHPBase = Swap32LE(player._pHPBase);
-	packed.pMaxHPBase = Swap32LE(player._pMaxHPBase);
-	packed.pManaBase = Swap32LE(player._pManaBase);
-	packed.pMaxManaBase = Swap32LE(player._pMaxManaBase);
+	packed.pHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pHPBase));
+	packed.pMaxHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxHPBase));
+	packed.pManaBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pManaBase));
+	packed.pMaxManaBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxManaBase));
 	packed.pMemSpells = Swap64LE(player._pMemSpells);
 
 	for (int i = 0; i < MAX_SPELLS; i++)
@@ -276,10 +281,10 @@ void PackNetPlayer(PlayerNetPack &packed, const Player &player)
 	packed.pMagic = Swap32LE(player._pMagic);
 	packed.pDexterity = Swap32LE(player._pDexterity);
 	packed.pVitality = Swap32LE(player._pVitality);
-	packed.pHitPoints = Swap32LE(player._pHitPoints);
-	packed.pMaxHP = Swap32LE(player._pMaxHP);
-	packed.pMana = Swap32LE(player._pMana);
-	packed.pMaxMana = Swap32LE(player._pMaxMana);
+	packed.pHitPoints = Swap32LE(two_fronts::rpg::LegacyStat(player._pHitPoints));
+	packed.pMaxHP = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxHP));
+	packed.pMana = Swap32LE(two_fronts::rpg::LegacyStat(player._pMana));
+	packed.pMaxMana = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxMana));
 	packed.pDamageMod = Swap32LE(player._pDamageMod);
 	// we pack base to block as a basic check that remote players are using the same playerdat values as we are
 	packed.pBaseToBlk = Swap32LE(player.getBaseToBlock());
@@ -374,7 +379,7 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 	player.setCharacterLevel(packed.pLevel);
 	player._pMaxHPBase = Swap32LE(packed.pMaxHPBase);
 	player._pHPBase = Swap32LE(packed.pHPBase);
-	player._pHPBase = std::clamp<int32_t>(player._pHPBase, 0, player._pMaxHPBase);
+	player._pHPBase = std::clamp<two_fronts::rpg::Stat>(player._pHPBase, 0, std::max<two_fronts::rpg::Stat>(0, player._pMaxHPBase));
 	player._pMaxHP = player._pMaxHPBase;
 	player._pHitPoints = player._pHPBase;
 	player.position.tile = position;
@@ -405,7 +410,7 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 		two_fronts::rpg::SaveRecord record {};
 		std::copy_n(packed.reserved3, record.size(), record.begin());
 		two_fronts::rpg::SaveValues values {};
-		if (two_fronts::rpg::DecodeSave(record, values)) {
+		if (two_fronts::rpg::DecodeSave(record, values) || two_fronts::rpg::DecodeResourceSave(record, values)) {
 			player._pExperience = values.xp;
 			player.infiniteBottleEnergy = values.bottle;
 		} else if (two_fronts::rpg::HasSaveSignature(record)) {
@@ -413,12 +418,22 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 		}
 	}
 	player._pGold = Swap32LE(packed.pGold);
-	if ((int)(player._pHPBase & 0xFFFFFFC0) < 64)
+	if (player._pHPBase < 64)
 		player._pHPBase = 64;
 
 	player._pMaxManaBase = Swap32LE(packed.pMaxManaBase);
 	player._pManaBase = Swap32LE(packed.pManaBase);
-	player._pManaBase = std::min<int32_t>(player._pManaBase, player._pMaxManaBase);
+	player._pManaBase = std::min(player._pManaBase, player._pMaxManaBase);
+    if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+        two_fronts::rpg::SaveRecord marker {};
+        std::copy_n(packed.reserved3, marker.size(), marker.begin());
+        if (two_fronts::rpg::IsResourceSave(marker)) {
+            two_fronts::rpg::ResourceValues resources {};
+            if (!two_fronts::rpg::DecodeResources(packed.helysResources, resources))
+                app_fatal(_("Invalid Helys resource record"));
+            player.SetResourceValues(resources);
+        }
+    }
 	player._pMemSpells = Swap64LE(packed.pMemSpells);
 
 	// Only read spell levels for learnable spells (Diablo)

@@ -3902,8 +3902,8 @@ void MonsterReducePlayerAttribute(Monster &monster, Player &player)
 		ModifyPlrVit(player, -static_cast<int>(monster.reducePlayerVitality));
 	}
 	if (monster.reducePlayerMaxHP > 0) {
-		const int reduceAmount = std::min(player._pMaxHPBase - 64, monster.reducePlayerMaxHP * 64);
-		player._pMaxHP = std::max(64, player._pMaxHP - reduceAmount);
+		const auto reduceAmount = std::min<two_fronts::rpg::Stat>(player._pMaxHPBase - 64, monster.reducePlayerMaxHP * 64);
+		player._pMaxHP = std::max<two_fronts::rpg::Stat>(64, player._pMaxHP - reduceAmount);
 		player._pHitPoints = std::min(player._pHitPoints, player._pMaxHP);
 		player._pMaxHPBase -= reduceAmount;
 		player._pHPBase = std::min(player._pHPBase, player._pMaxHPBase);
@@ -3911,8 +3911,8 @@ void MonsterReducePlayerAttribute(Monster &monster, Player &player)
 		RedrawComponent(PanelDrawComponent::Health);
 	}
 	if (monster.reducePlayerMaxMana > 0) {
-		const int reduceAmount = std::min(player._pMaxManaBase, monster.reducePlayerMaxMana * 64);
-		player._pMaxMana = std::max(0, player._pMaxMana - reduceAmount);
+		const auto reduceAmount = std::min<two_fronts::rpg::Stat>(player._pMaxManaBase, monster.reducePlayerMaxMana * 64);
+		player._pMaxMana = std::max<two_fronts::rpg::Stat>(0, player._pMaxMana - reduceAmount);
 		player._pMana = std::min(player._pMana, player._pMaxMana);
 		player._pMaxManaBase -= reduceAmount;
 		player._pManaBase = std::min(player._pManaBase, player._pMaxManaBase);

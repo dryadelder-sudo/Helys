@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "inv.h"
@@ -78,8 +79,12 @@ struct PlayerPack {
 	uint32_t pDiabloKillLevel;
 	uint32_t pDifficulty;
 	uint32_t pDamAcFlags;  // `ItemSpecialEffectHf` is 1 byte but this is 4 bytes.
-	uint8_t reserved3[20]; // For future use
+	uint8_t reserved3[20]; // Helys HRP record
+	two_fronts::rpg::ResourceRecord helysResources; // appended only for HRP v2 saves
 };
+
+constexpr size_t LegacyPlayerPackSize = offsetof(PlayerPack, helysResources);
+static_assert(sizeof(PlayerPack) == LegacyPlayerPackSize + sizeof(two_fronts::rpg::ResourceRecord));
 
 union ItemNetPack {
 	TItemDef def;

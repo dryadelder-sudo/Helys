@@ -5,6 +5,7 @@
  */
 #include "pfile.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <algorithm>
 #include <cstdint>
@@ -171,22 +172,31 @@ bool ReadHero(SaveReader &archive, PlayerPack *pPack)
 	if (buf == nullptr)
 		return false;
 
-	bool ret = false;
-	if (read == sizeof(*pPack)) {
-		memcpy(pPack, buf.get(), sizeof(*pPack));
-		ret = true;
-	}
+    if (read != LegacyPlayerPackSize && read != sizeof(*pPack))
+        return false;
+    *pPack = {};
+    memcpy(pPack, buf.get(), read);
+    two_fronts::rpg::SaveRecord marker {};
+    std::copy_n(pPack->reserved3, marker.size(), marker.begin());
+    if (two_fronts::rpg::IsResourceSave(marker)) {
+        two_fronts::rpg::ResourceValues values {};
+        two_fronts::rpg::SaveValues saved {};
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == sizeof(*pPack)
+            && two_fronts::rpg::DecodeResourceSave(marker, saved)
+            && two_fronts::rpg::DecodeResources(pPack->helysResources, values);
+    }
+    return read == LegacyPlayerPackSize;
 
-	return ret;
 }
 
 void EncodeHero(SaveWriter &saveWriter, const PlayerPack *pack)
 {
-	const size_t packedLen = codec_get_encoded_len(sizeof(*pack));
+	const size_t saveSize = !gbVanilla && !gbIsSpawn && !gbIsMultiplayer ? sizeof(*pack) : LegacyPlayerPackSize;
+    const size_t packedLen = codec_get_encoded_len(saveSize);
 	const std::unique_ptr<std::byte[]> packed { new std::byte[packedLen] };
 
-	memcpy(packed.get(), pack, sizeof(*pack));
-	codec_encode(packed.get(), sizeof(*pack), packedLen, pfile_get_password());
+	memcpy(packed.get(), pack, saveSize);
+	codec_encode(packed.get(), saveSize, packedLen, pfile_get_password());
 	saveWriter.WriteFile("hero", packed.get(), packedLen);
 }
 

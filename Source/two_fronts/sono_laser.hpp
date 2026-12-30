@@ -130,9 +130,9 @@ public:
 
 	// Returns true only for an emitted shot. The callback must return false
 	// if the projectile cannot be created; rejected shots cost no mana.
-	template <typename Emit>
+	template <typename Mana, typename Emit>
 	bool Tick(uint32_t elapsedMs, bool paused, bool trigger, StarterItem item,
-	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent, unsigned resonance=0)
+	    unsigned distanceTiles, bool lineOfSight, Mana &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent, unsigned resonance=0)
 	{
 		if (paused)
 			return false;

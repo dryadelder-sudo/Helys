@@ -409,7 +409,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	if (!fired) return false;
 	auto &trace = player.firearmTraces[index];
 	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
-	player._pManaBase = player._pMana + player._pMaxManaBase - player._pMaxMana;
+	player._pManaBase = two_fronts::rpg::SignedAdd(player._pMana, two_fronts::rpg::SignedSub(player._pMaxManaBase, player._pMaxMana));
 	RedrawComponent(PanelDrawComponent::Mana);
 	if (item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
 		if (--item._iDurability == 0) { RemoveEquipment(player,hand,true); CalcPlrInv(player,true); }
@@ -2109,36 +2109,57 @@ int Player::GetManaShieldDamageReduction()
 	return 24 - std::min(level, Max) * 3;
 }
 
-int Player::RollPartialLife() const
+namespace {
+// Keep original random stream for the legacy-sized range; wider rolls use
+// two draws with range rejection. The legacy deterministic RNG remains in use.
+two_fronts::rpg::Stat WidePotionRoll(two_fronts::rpg::Stat bound)
 {
-	const int wholeHitpoints = _pMaxHP >> 6;
-	int l = ((wholeHitpoints / 8) + GenerateRnd(wholeHitpoints / 4)) << 6;
-	const ClassAttributes &classAttributes = GetClassAttributes(_pClass);
-	return l * classAttributes.itmRestoreLife >> 6;
+    if (bound <= 0) return 0;
+    if (bound <= INT32_MAX) return RandomIntLessThan(static_cast<int32_t>(bound));
+    const auto width = static_cast<uint64_t>(bound);
+    const uint64_t threshold = (uint64_t{0} - width) % width;
+    uint64_t draw;
+    do {
+        const auto high = GenerateRandomNumber();
+        const auto low = GenerateRandomNumber();
+        draw = (static_cast<uint64_t>(high) << 32) | low;
+    } while (draw < threshold);
+    return static_cast<two_fronts::rpg::Stat>(draw % width);
+}
+}
+
+two_fronts::rpg::Stat Player::RollPartialLife() const
+{
+    using namespace two_fronts::rpg;
+    const Stat whole = Positive(_pMaxHP) >> 6;
+    const auto roll = Add(whole / 8, WidePotionRoll(whole / 4));
+    return Scale(Multiply(roll, 64), GetClassAttributes(_pClass).itmRestoreLife, 64).value;
 }
 
 void Player::RestorePartialLife()
 {
-	const int l = RollPartialLife();
-	_pHitPoints = std::min(_pHitPoints + l, _pMaxHP);
-	_pHPBase = std::min(_pHPBase + l, _pMaxHPBase);
+    using namespace two_fronts::rpg;
+    const auto l = RollPartialLife();
+    _pHitPoints = std::min(SignedAdd(_pHitPoints, l), _pMaxHP);
+    _pHPBase = std::min(SignedAdd(_pHPBase, l), _pMaxHPBase);
 }
 
-int Player::RollPartialMana() const
+two_fronts::rpg::Stat Player::RollPartialMana() const
 {
-	const int wholeManaPoints = _pMaxMana >> 6;
-	int l = ((wholeManaPoints / 8) + GenerateRnd(wholeManaPoints / 4)) << 6;
-	const ClassAttributes &classAttributes = GetClassAttributes(_pClass);
-	return l * classAttributes.itmRestoreMana >> 6;
+    using namespace two_fronts::rpg;
+    const Stat whole = Positive(_pMaxMana) >> 6;
+    const auto roll = Add(whole / 8, WidePotionRoll(whole / 4));
+    return Scale(Multiply(roll, 64), GetClassAttributes(_pClass).itmRestoreMana, 64).value;
 }
 
 void Player::RestorePartialMana()
 {
-	const int l = RollPartialMana();
-	if (HasNoneOf(_pIFlags, ItemSpecialEffect::NoMana)) {
-		_pMana = std::min(_pMana + l, _pMaxMana);
-		_pManaBase = std::min(_pManaBase + l, _pMaxManaBase);
-	}
+    using namespace two_fronts::rpg;
+    const auto l = RollPartialMana();
+    if (HasNoneOf(_pIFlags, ItemSpecialEffect::NoMana)) {
+        _pMana = std::min(SignedAdd(_pMana, l), _pMaxMana);
+        _pManaBase = std::min(SignedAdd(_pManaBase, l), _pMaxManaBase);
+    }
 }
 
 bool Player::HasInfiniteBottle() const
@@ -2172,10 +2193,10 @@ void Player::UseInfiniteBottle()
     UseBottle(resources, DamageKind::Physical); // HP-first when insufficient reserve
     const auto hpGain = resources.hp.value - priorHp;
     const auto manaGain = resources.mana.value - priorMana;
-    _pHitPoints = static_cast<int>(resources.hp.value);
-    _pMana = static_cast<int>(resources.mana.value);
-    _pHPBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pHPBase) + hpGain, _pMaxHPBase));
-    _pManaBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pManaBase) + manaGain, _pMaxManaBase));
+    _pHitPoints = resources.hp.value;
+    _pMana = resources.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, hpGain), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, manaGain), _pMaxManaBase);
     infiniteBottleEnergy = resources.bottle;
     if (this == MyPlayer) {
         RedrawComponent(PanelDrawComponent::Health);
@@ -2210,10 +2231,10 @@ void Player::HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::S
     const auto oldHp = r.hp.value;
     const auto oldMana = r.mana.value;
     RouteBlock(r, energy, elemental ? DamageKind::Elemental : DamageKind::Physical, false);
-    _pHitPoints = static_cast<int>(r.hp.value);
-    _pMana = static_cast<int>(r.mana.value);
-    _pHPBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pHPBase) + r.hp.value - oldHp, _pMaxHPBase));
-    _pManaBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pManaBase) + r.mana.value - oldMana, _pMaxManaBase));
+    _pHitPoints = r.hp.value;
+    _pMana = r.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, SignedSub(r.hp.value, oldHp)), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, SignedSub(r.mana.value, oldMana)), _pMaxManaBase);
     if (HasInfiniteBottle()) infiniteBottleEnergy = r.bottle;
     RedrawComponent(PanelDrawComponent::Health);
     RedrawComponent(PanelDrawComponent::Mana);
@@ -2254,10 +2275,10 @@ void Player::TickHelysRegen()
     const auto oldMana = r.mana.value;
     const auto limit = HasInfiniteBottle() ? ReserveLimit(_pMaxHP, _pMaxMana, hpRate, manaRate) : 0;
     RegenTick(r, helysRegenCarry, hpRate, manaRate, limit, tickRate, false);
-    _pHitPoints = static_cast<int>(r.hp.value);
-    _pMana = static_cast<int>(r.mana.value);
-    _pHPBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pHPBase) + r.hp.value - oldHp, _pMaxHPBase));
-    _pManaBase = static_cast<int>(std::min<Stat>(static_cast<Stat>(_pManaBase) + r.mana.value - oldMana, _pMaxManaBase));
+    _pHitPoints = r.hp.value;
+    _pMana = r.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, SignedSub(r.hp.value, oldHp)), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, SignedSub(r.mana.value, oldMana)), _pMaxManaBase);
     if (HasInfiniteBottle()) infiniteBottleEnergy = r.bottle;
     if (r.hp.value != oldHp) RedrawComponent(PanelDrawComponent::Health);
     if (r.mana.value != oldMana) RedrawComponent(PanelDrawComponent::Mana);
@@ -3057,7 +3078,7 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 		clampedExp = std::min<uint64_t>({ clampedExp, /* level 1-5: */ getNextExperienceThreshold() / 20U, /* level 6-50: */ 200U * getCharacterLevel() });
 	}
 
-	lua::OnPlayerGainExperience(this, static_cast<uint32_t>(std::min<uint64_t>(clampedExp, UINT32_MAX)));
+	lua::OnPlayerGainExperience(this, clampedExp);
 
 	const uint64_t maxExperience = gbIsMultiplayer ? std::min<uint64_t>(GetNextExperienceThresholdForLevel(getMaxCharacterLevel()), UINT32_MAX) : GetNextExperienceThresholdForLevel(getMaxCharacterLevel());
 
@@ -3443,7 +3464,7 @@ void StripTopGold(Player &player)
 
 void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*= 0*/, int frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/)
 {
-	int totalDamage = (dam << 6) + frac;
+	two_fronts::rpg::Stat totalDamage = static_cast<two_fronts::rpg::Stat>(dam) * 64 + frac;
 	if (totalDamage > 0 && &player == MyPlayer) player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
 	if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
@@ -3457,12 +3478,12 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 			RedrawComponent(PanelDrawComponent::Mana);
 		if (player._pMana >= totalDamage) {
 			player._pMana -= totalDamage;
-			player._pManaBase -= totalDamage;
+			player._pManaBase = two_fronts::rpg::SignedSub(player._pManaBase, totalDamage);
 			totalDamage = 0;
 		} else {
-			totalDamage -= player._pMana;
+			totalDamage = two_fronts::rpg::SignedSub(totalDamage, two_fronts::rpg::Positive(player._pMana));
 			if (manaShieldLevel > 0) {
-				totalDamage += totalDamage / (player.GetManaShieldDamageReduction() - 1);
+				totalDamage = two_fronts::rpg::SignedAdd(totalDamage, totalDamage / (player.GetManaShieldDamageReduction() - 1));
 			}
 			player._pMana = 0;
 			player._pManaBase = player._pMaxManaBase - player._pMaxMana;
@@ -3475,8 +3496,8 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 		return;
 
 	RedrawComponent(PanelDrawComponent::Health);
-	player._pHitPoints -= totalDamage;
-	player._pHPBase -= totalDamage;
+	player._pHitPoints = two_fronts::rpg::SignedSub(player._pHitPoints, totalDamage);
+	player._pHPBase = two_fronts::rpg::SignedSub(player._pHPBase, totalDamage);
 	if (player._pHitPoints > player._pMaxHP) {
 		player._pHitPoints = player._pMaxHP;
 		player._pHPBase = player._pMaxHPBase;
@@ -4032,10 +4053,10 @@ void ModifyPlrVit(Player &player, int l)
 	}
 }
 
-void SetPlayerHitPoints(Player &player, int val)
+void SetPlayerHitPoints(Player &player, two_fronts::rpg::Stat val)
 {
 	player._pHitPoints = val;
-	player._pHPBase = val + player._pMaxHPBase - player._pMaxHP;
+	player._pHPBase = two_fronts::rpg::SignedAdd(val, two_fronts::rpg::SignedSub(player._pMaxHPBase, player._pMaxHP));
 
 	if (&player == MyPlayer) {
 		RedrawComponent(PanelDrawComponent::Health);

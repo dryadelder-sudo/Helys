@@ -30,4 +30,29 @@ int main()
     assert(r.bottle == 6000000000LL - paid);
     const auto roundtrip = EncodeSave({ UINT64_MAX, r.bottle });
     assert(DecodeSave(roundtrip, decoded) && decoded.xp == UINT64_MAX && decoded.bottle == r.bottle);
+
+    static_assert(Gauge(MaxStat, MaxStat, 81) == 81);
+    static_assert(Gauge(MaxStat / 2, MaxStat, 81) == 40);
+    static_assert(Gauge(MaxStat / 2, MaxStat, 81, true) == 40);
+    static_assert(Gauge(1, 0, 81) == 0);
+    static_assert(Gauge(-1, MaxStat, 81) == 0);
+    static_assert(SignedAdd(MaxStat, 1) == MaxStat);
+    static_assert(SignedSub(MinStat, 1) == MinStat);
+    static_assert(SignedSub(0, MinStat) == MaxStat);
+    static_assert(SignedAdd(MinStat, MaxStat) == -1);
+    const ResourceValues values { 6000000000LL, 7000000000LL, 8000000000LL, 9000000000LL, -5000000000LL, MaxStat, MaxStat-1, MaxStat };
+    const auto resourceRecord = EncodeResources(values);
+    ResourceValues restored {};
+    assert(DecodeResources(resourceRecord, restored) && restored == values);
+    auto invalidResource = resourceRecord;
+    invalidResource[3] = 9;
+    assert(!DecodeResources(invalidResource, restored) && restored == values);
+    auto invalidValues = values;
+    invalidValues[0] = values[1] + 1;
+    assert(!DecodeResources(EncodeResources(invalidValues), restored));
+    const auto marker = EncodeResourceSave({UINT64_MAX, MaxStat});
+    assert(IsResourceSave(marker) && !DecodeSave(marker, decoded));
+    assert(DecodeResourceSave(marker, decoded) && decoded.xp == UINT64_MAX && decoded.bottle == MaxStat);
+    static_assert(LegacyStat(MaxStat) == INT32_MAX && LegacyStat(MinStat) == INT32_MIN);
+    static_assert(!FitsLegacyStat(6000000000LL) && FitsLegacyStat(42));
 }

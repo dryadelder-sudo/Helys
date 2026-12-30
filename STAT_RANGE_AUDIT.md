@@ -105,3 +105,6 @@ Phase Through exception (supersedes emergency teleport proposal): while phased, 
 ## R1 native RPG and Infinite Bottle — 2026-12-30 (WIP)
 
 See [R1 exact native checkpoint](docs/RPG_NATIVE_CHECKPOINT.md). Integrated 64-bit XP, raw resistances, Bottle reserve and initial native item/economy/combat/save bindings; portable rules/save tests PASS; full native CMake configuration blocked, no actual runtime or native roundtrip proof. Other signed 64-bit native stats, uint32 level, full effects and UI remain incomplete. Maintainer orders full 64bit + Bottle before P0 CPU headless. No headless or release dispatch.
+
+## R2 native resource migration — WIP 2026-12-30
+See [R2](docs/RPG_RESOURCE_CHECKPOINT.md) for precise native changes and evidence. Signed 64-bit Player HP/mana storage, wide bottle transfers, v2 resource record and bounded/compact gauges integrated in source; portable tests PASS. R1 native CPU compilation isolated a duplicate firearm case, now fixed in R2; R2 not yet native-compiled. Item/monster values, damage/rating/level and balance caps remain pending. No headless or release.

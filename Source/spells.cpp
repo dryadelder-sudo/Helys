@@ -100,9 +100,9 @@ bool TargetsMonster(SpellID id)
 	    || id == SpellID::FlameWave;
 }
 
-int GetManaAmount(const Player &player, SpellID sn)
+two_fronts::rpg::Stat GetManaAmount(const Player &player, SpellID sn)
 {
-	int ma; // mana amount
+	two_fronts::rpg::Stat ma; // mana amount
 
 	// mana adjust
 	int adj = 0;
@@ -128,11 +128,8 @@ int GetManaAmount(const Player &player, SpellID sn)
 		ma = (GetSpellData(sn).sManaCost - adj);
 	}
 
-	ma = std::max(ma, 0);
-	ma <<= 6;
-
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
-	ma = ma * classAttributes.manaCost >> 6;
+	ma = two_fronts::rpg::Multiply(ma, classAttributes.manaCost);
 
 	if (GetSpellData(sn).sMinMana > ma >> 6) {
 		ma = GetSpellData(sn).sMinMana << 6;
@@ -158,9 +155,9 @@ void ConsumeSpell(Player &player, SpellID sn)
 		if (DebugGodMode)
 			break;
 #endif
-		int ma = GetManaAmount(player, sn);
+		auto ma = GetManaAmount(player, sn);
 		player._pMana -= ma;
-		player._pManaBase -= ma;
+		player._pManaBase = two_fronts::rpg::SignedSub(player._pManaBase, ma);
 		RedrawComponent(PanelDrawComponent::Mana);
 		break;
 	}
@@ -256,15 +253,15 @@ void ApplyResurrect(Player &target)
 	target._pInvincible = false;
 	SyncInitPlrPos(target);
 
-	int hp = 10 << 6;
+	two_fronts::rpg::Stat hp = 10 << 6;
 	if (target._pMaxHPBase < (10 << 6)) {
 		hp = target._pMaxHPBase;
 	}
 	SetPlayerHitPoints(target, hp);
 
-	target._pHPBase = target._pHitPoints + (target._pMaxHPBase - target._pMaxHP); // CODEFIX: does the same stuff as SetPlayerHitPoints above, can be removed
+	target._pHPBase = two_fronts::rpg::SignedAdd(target._pHitPoints, two_fronts::rpg::SignedSub(target._pMaxHPBase, target._pMaxHP)); // CODEFIX: does the same stuff as SetPlayerHitPoints above, can be removed
 	target._pMana = 0;
-	target._pManaBase = target._pMana + (target._pMaxManaBase - target._pMaxMana);
+	target._pManaBase = two_fronts::rpg::SignedAdd(target._pMana, two_fronts::rpg::SignedSub(target._pMaxManaBase, target._pMaxMana));
 
 	target._pmode = PM_STAND;
 
@@ -291,8 +288,8 @@ void DoHealOther(const Player &caster, Player &target)
 	const ClassAttributes &classAttributes = GetClassAttributes(caster._pClass);
 	hp = hp * classAttributes.healOtherRestoreLife >> 6;
 
-	target._pHitPoints = std::min(target._pHitPoints + hp, target._pMaxHP);
-	target._pHPBase = std::min(target._pHPBase + hp, target._pMaxHPBase);
+	target._pHitPoints = std::min(two_fronts::rpg::SignedAdd(target._pHitPoints, hp), target._pMaxHP);
+	target._pHPBase = std::min(two_fronts::rpg::SignedAdd(target._pHPBase, hp), target._pMaxHPBase);
 
 	if (&target == MyPlayer) {
 		RedrawComponent(PanelDrawComponent::Health);

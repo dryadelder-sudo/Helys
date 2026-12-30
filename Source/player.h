@@ -32,7 +32,7 @@
 #include "two_fronts/class_registry.hpp"
 #include "two_fronts/mk1_motion.hpp"
 #include "two_fronts/native_firearms.hpp"
-#include "two_fronts/rpg_rules.hpp"
+#include "two_fronts/rpg_save.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -236,16 +236,32 @@ struct Player {
 	int _pBaseVit;
 	int _pStatPts;
 	int _pDamageMod;
-	int _pHPBase;
-	int _pMaxHPBase;
-	int _pHitPoints;
-	int _pMaxHP;
+	two_fronts::rpg::Stat _pHPBase;
+	two_fronts::rpg::Stat _pMaxHPBase;
+	two_fronts::rpg::Stat _pHitPoints;
+	two_fronts::rpg::Stat _pMaxHP;
 	int _pHPPer;
-	int _pManaBase;
-	int _pMaxManaBase;
-	int _pMana;
-	int _pMaxMana;
+	two_fronts::rpg::Stat _pManaBase;
+	two_fronts::rpg::Stat _pMaxManaBase;
+	two_fronts::rpg::Stat _pMana;
+	two_fronts::rpg::Stat _pMaxMana;
 	int _pManaPer;
+    two_fronts::rpg::ResourceValues GetResourceValues() const
+    {
+        return { _pHPBase, _pMaxHPBase, _pHitPoints, _pMaxHP, _pManaBase, _pMaxManaBase, _pMana, _pMaxMana };
+    }
+    void SetResourceValues(const two_fronts::rpg::ResourceValues &v)
+    {
+        _pHPBase = v[0];
+        _pMaxHPBase = v[1];
+        _pHitPoints = v[2];
+        _pMaxHP = v[3];
+        _pManaBase = v[4];
+        _pMaxManaBase = v[5];
+        _pMana = v[6];
+        _pMaxMana = v[7];
+    }
+
 	int _pIMinDam;
 	int _pIMaxDam;
 	int _pIAC;
@@ -269,8 +285,8 @@ struct Player {
 	void TickHelysRegen();
 	two_fronts::rpg::RegenCarry helysRegenCarry {};
 	unsigned helysCombatTicks = 0;
-	int RollPartialLife() const;
-	int RollPartialMana() const;
+	two_fronts::rpg::Stat RollPartialLife() const;
+	two_fronts::rpg::Stat RollPartialMana() const;
 	PLR_MODE _pmode;
 	int8_t walkpath[MaxPathLengthPlayer];
 	bool plractive;
@@ -726,25 +742,14 @@ public:
 	 */
 	int UpdateHitPointPercentage()
 	{
-		if (_pMaxHP <= 0) { // divide by zero guard
-			_pHPPer = 0;
-		} else {
-			// Maximum achievable HP is approximately 1200. Diablo uses fixed point integers where the last 6 bits are
-			// fractional values. This means that we will never overflow HP values normally by doing this multiplication
-			// as the max value is representable in 17 bits and the multiplication result will be at most 23 bits
-			_pHPPer = std::clamp(_pHitPoints * 81 / _pMaxHP, 0, 81); // hp should never be greater than maxHP but just in case
-		}
+		_pHPPer = two_fronts::rpg::Gauge(_pHitPoints, _pMaxHP, 81);
 
 		return _pHPPer;
 	}
 
 	int UpdateManaPercentage()
 	{
-		if (_pMaxMana <= 0) {
-			_pManaPer = 0;
-		} else {
-			_pManaPer = std::clamp(_pMana * 81 / _pMaxMana, 0, 81);
-		}
+		_pManaPer = two_fronts::rpg::Gauge(_pMana, _pMaxMana, 81);
 
 		return _pManaPer;
 	}
@@ -1040,7 +1045,7 @@ void ModifyPlrStr(Player &player, int l);
 void ModifyPlrMag(Player &player, int l);
 void ModifyPlrDex(Player &player, int l);
 void ModifyPlrVit(Player &player, int l);
-void SetPlayerHitPoints(Player &player, int val);
+void SetPlayerHitPoints(Player &player, two_fronts::rpg::Stat val);
 void SetPlrStr(Player &player, int v);
 void SetPlrMag(Player &player, int v);
 void SetPlrDex(Player &player, int v);

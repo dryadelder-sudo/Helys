@@ -29,6 +29,39 @@ constexpr Experience GainExperience(Experience current, Experience amount, Exper
 }
 constexpr std::uint32_t PercentScale = 100000;
 
+constexpr Stat MinStat = std::numeric_limits<Stat>::min();
+constexpr Stat SignedAdd(Stat a, Stat b)
+{
+    if (b > 0 && a > MaxStat - b) return MaxStat;
+    if (b < 0 && a < MinStat - b) return MinStat;
+    return a + b;
+}
+constexpr Stat SignedSub(Stat a, Stat b)
+{
+    if (b > 0 && a < MinStat + b) return MinStat;
+    if (b < 0 && a > MaxStat + b) return MaxStat;
+    return a - b;
+}
+// Exact bounded gauge, without multiplying a potentially INT64_MAX resource
+// by the display width. Search integer pixel thresholds instead.
+constexpr int Gauge(Stat value, Stat maximum, int width, bool nearest = false)
+{
+    if (maximum <= 0 || value <= 0 || width <= 0) return 0;
+    if (value >= maximum) return width;
+    const auto divisor = static_cast<std::uint64_t>(width) * (nearest ? 2 : 1);
+    const auto m = static_cast<std::uint64_t>(maximum);
+    const auto v = static_cast<std::uint64_t>(value);
+    unsigned low = 0, high = static_cast<unsigned>(width);
+    while (low < high) {
+        const unsigned mid = low + (high - low + 1U) / 2U;
+        const auto numerator = static_cast<std::uint64_t>(mid) * (nearest ? 2 : 1) - (nearest ? 1 : 0);
+        const auto remainder = (m % divisor) * numerator;
+        const auto threshold = (m / divisor) * numerator + remainder / divisor + (remainder % divisor != 0);
+        if (v >= threshold) low = mid;
+        else high = mid - 1U;
+    }
+    return static_cast<int>(low);
+}
 constexpr Stat Positive(Stat x) { return std::max<Stat>(0, x); }
 constexpr Stat Add(Stat a, Stat b)
 {

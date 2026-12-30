@@ -60,7 +60,7 @@ std::string DebugCmdChangeHealth(int change)
 	if (change == 0)
 		return StrCat("Enter a value not equal to 0 to change life!");
 
-	int newHealth = myPlayer._pHitPoints + (change * 64);
+	const auto newHealth = two_fronts::rpg::SignedAdd(myPlayer._pHitPoints, static_cast<int64_t>(change) * 64);
 	SetPlayerHitPoints(myPlayer, newHealth);
 	if (newHealth <= 0)
 		SyncPlrKill(myPlayer, DeathReason::MonsterOrTrap);
@@ -74,9 +74,9 @@ std::string DebugCmdChangeMana(int change)
 	if (change == 0)
 		return StrCat("Enter a value not equal to 0 to change mana!");
 
-	int newMana = myPlayer._pMana + (change * 64);
+	const auto newMana = two_fronts::rpg::SignedAdd(myPlayer._pMana, static_cast<int64_t>(change) * 64);
 	myPlayer._pMana = newMana;
-	myPlayer._pManaBase = myPlayer._pMana + myPlayer._pMaxManaBase - myPlayer._pMaxMana;
+	myPlayer._pManaBase = two_fronts::rpg::SignedAdd(myPlayer._pMana, two_fronts::rpg::SignedSub(myPlayer._pMaxManaBase, myPlayer._pMaxMana));
 	RedrawComponent(PanelDrawComponent::Mana);
 
 	return StrCat("Changed mana by ", change);

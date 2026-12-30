@@ -318,7 +318,6 @@ struct Item {
 		case ItemType::Axe:
 		case ItemType::Bow:
 		case ItemType::Firearm:
-		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Staff:
 		case ItemType::Sword:

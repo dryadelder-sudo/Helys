@@ -2523,7 +2523,7 @@ void OperateShrineCostOfWisdom(Player &player, SpellID spellId, diablo_message m
 		}
 	}
 
-	int maxBase = player._pMaxManaBase;
+	auto maxBase = player._pMaxManaBase;
 
 	if (maxBase < 0) {
 		// Fix bugged state; do not turn this into a "negative penalty" mana boost.
@@ -2531,7 +2531,7 @@ void OperateShrineCostOfWisdom(Player &player, SpellID spellId, diablo_message m
 		maxBase = 0;
 	}
 
-	const int penalty = maxBase / 10; // 10% of max base mana (>= 0)
+	const auto penalty = maxBase / 10; // 10% of max base mana (>= 0)
 
 	player._pMaxManaBase -= penalty; // will remain >= 0
 	player._pManaBase -= penalty;    // may go negative, allowed
