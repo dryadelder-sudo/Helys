@@ -4,6 +4,7 @@
  * Interface of player functionality, leveling, actions, creation, loading, etc.
  */
 #pragma once
+#include "two_fronts/overcharge.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -387,6 +388,15 @@ struct Player {
 	std::array<two_fronts::FirearmClock, 2> firearmClocks;
 	std::array<two_fronts::FirearmShotTrace, 2> firearmTraces;
 	bool firearmAnimation = false;
+    int GetOverchargeStep() const;
+    bool CanPayOvercharge(two_fronts::rpg::Stat cost) const;
+    bool PayOvercharge(two_fronts::rpg::Stat cost);
+    int attackOverchargeStep = two_fronts::overcharge::MinStep;
+    int spellOverchargeStep = two_fronts::overcharge::MinStep;
+    int bowVolleyOvercharge = 0;
+    bool meleeChargePaid = false;
+    bool bowFollowupEmitted = false;
+    bool spellCastResolved = false;
 	two_fronts::EquipClass HelysEquipClass() const;
 	two_fronts::EquipItem HelysEquipItem(const Item &item) const;
 	two_fronts::StarterItem EquippedFirearm(inv_body_loc hand) const;

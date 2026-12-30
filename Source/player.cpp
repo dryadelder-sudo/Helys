@@ -208,6 +208,11 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 		return;
 	}
 
+    const auto step = player.GetOverchargeStep();
+    if (!player.CanPayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::MeleeBase, step))) return;
+    player.attackOverchargeStep = step;
+    player.meleeChargePaid = false;
+
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
 
@@ -321,11 +326,13 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	const auto *weapon = FindFirearm(id);
 	if (!weapon || player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT], player.InvBody[INVLOC_HAND_RIGHT]) == PairPolicy::Reject)
 		return false;
-	const unsigned index = hand == INVLOC_HAND_RIGHT ? 1 : 0;
+	const int overchargeStep = player.GetOverchargeStep();
+    const auto manaCost = overcharge::ManaAttackCost(weapon->manaCost * ManaUnit, overchargeStep);
+    const unsigned index = hand == INVLOC_HAND_RIGHT ? 1 : 0;
 	auto &clock = player.firearmClocks[index];
 	auto &item = player.InvBody[hand];
 	if (!clock.SpunUp(id) || !clock.Ready() || HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana) ||
-	    player._pMana < weapon->manaCost * ManaUnit)
+	    player._pMana < manaCost)
 		return false;
 	const auto aim = ResolveFirearmAim(player, target, weapon->maxRangeTiles);
 	const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
@@ -356,19 +363,20 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		};
 		auto apply = [&](Monster &monster,two_fronts::rpg::Stat amount) {
             const auto before = monster.hitPoints;
-			ApplyMonsterDamage(DamageType::Physical,monster,two_fronts::rpg::SignedScale(amount,64));
+			const auto physical = overcharge::Damage(two_fronts::rpg::SignedScale(amount,64), overchargeStep);
+			ApplyMonsterDamage(DamageType::Physical,monster,physical);
             if (unique && profile.element > 0) {
                 // Three distinct elements; immunity is evaluated individually.
                 for (auto element : {DamageType::Fire, DamageType::Lightning, DamageType::Magic}) {
                     if (monster.hasNoLife() || monster.isImmune(MissileID::Arrow, element)) continue;
-                    auto elemental = two_fronts::rpg::SignedScale(ScaledAffix(profile.element,rings),64);
+                    auto elemental = overcharge::Damage(two_fronts::rpg::SignedScale(ScaledAffix(profile.element,rings),64), overchargeStep);
                     if (monster.isResistant(MissileID::Arrow,element))
                         elemental = two_fronts::rpg::SignedScale(elemental,25+std::min<int64_t>(75,player.HelysPenetration(true,&item)),100);
                     if (elemental > 0) ApplyMonsterDamage(element,monster,elemental);
                 }
             }
 			if (monster.hasNoLife()) M_StartKill(monster,player);
-			else M_StartHit(monster,player,two_fronts::rpg::SignedScale(amount,64));
+			else M_StartHit(monster,player,physical);
 			if (monster.activeForTicks == 0) { monster.activeForTicks = UINT8_MAX; monster.position.last = player.position.tile; }
             player.HelysLeech(before, monster.hitPoints, flags, &item);
 		};
@@ -417,7 +425,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 		// New R0 siphon credits the shared Bottle, not direct HP/MP. Do not
 		// reinstate the retired Engine overkill leech before Bottle integration.
 		return true;
-	},speed,unique,static_cast<unsigned>(ResonanceCooldown(profile.cooldown,rings)),rings);
+	},speed,unique,static_cast<unsigned>(ResonanceCooldown(profile.cooldown,rings)),rings,manaCost);
 	if (!fired) return false;
 	auto &trace = player.firearmTraces[index];
 	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
@@ -500,6 +508,11 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 		return;
 	}
 	player.firearmAnimation = false;
+    const auto step = player.GetOverchargeStep();
+    if (!player.CanPayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::BowBase, step))) return;
+    player.attackOverchargeStep = step;
+    player.bowVolleyOvercharge = 0;
+    player.bowFollowupEmitted = false;
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
 
@@ -551,10 +564,10 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 		isValid = CheckSpell(player, player.queuedSpell.spellId, player.queuedSpell.spellType, true) == SpellCheckResult::Success;
 		break;
 	case SpellType::Scroll:
-		isValid = CanUseScroll(player, player.queuedSpell.spellId);
+		isValid = CanUseScroll(player, player.queuedSpell.spellId) && player.CanPayOvercharge(GetSpellActionMana(player, player.queuedSpell.spellId, SpellType::Scroll, player.GetOverchargeStep()));
 		break;
 	case SpellType::Charges:
-		isValid = CanUseStaff(player, player.queuedSpell.spellId);
+		isValid = CanUseStaff(player, player.queuedSpell.spellId) && player.CanPayOvercharge(GetSpellActionMana(player, player.queuedSpell.spellId, SpellType::Charges, player.GetOverchargeStep()));
 		break;
 	default:
 		break;
@@ -577,6 +590,8 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 	player.position.temp = WorldTilePosition { cx, cy };
 	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 	player.executedSpell = player.queuedSpell;
+    player.spellOverchargeStep = player.GetOverchargeStep();
+    player.spellCastResolved = false;
 }
 
 void RespawnDeadItem(Item &&itm, Point target)
@@ -925,6 +940,7 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 			}
 			dam = two_fronts::rpg::SignedScale(dam, 2);
 		}
+        dam = two_fronts::overcharge::Damage(dam, player.attackOverchargeStep);
 #ifdef _DEBUG
 		if (DebugGodMode) {
 			dam = monster.hitPoints; /* ensure monster is killed with one hit */
@@ -1077,7 +1093,7 @@ bool DoAttack(Player &player)
 
 	bool didhit = false;
 
-	if (player.AnimInfo.currentFrame == player._pAFNum - 1) {
+	if (player.AnimInfo.currentFrame == player._pAFNum - 1 && (!player.meleeChargePaid || player.attackOverchargeStep == two_fronts::overcharge::MinStep)) {
 		Point position = player.position.tile + player._pdir;
 		Monster *monster = FindMonsterAtPosition(position);
 
@@ -1088,7 +1104,16 @@ bool DoAttack(Player &player)
 			}
 		}
 
-		if (monster != nullptr) {
+		if (!player.meleeChargePaid) {
+            if (!player.PayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::MeleeBase, player.attackOverchargeStep))) {
+                StartStand(player, player._pdir);
+                ClearStateVariables(player);
+                return true;
+            }
+            player.meleeChargePaid = true;
+        }
+        HelysMissileOverchargeScope chargeScope(player.getId(), player.attackOverchargeStep);
+        if (monster != nullptr) {
 			didhit = PlrHitMonst(player, *monster);
 		} else if (PlayerAtPosition(position) != nullptr && !player.friendlyMode) {
 			didhit = PlrHitPlr(player, *PlayerAtPosition(position));
@@ -1164,6 +1189,11 @@ bool DoRangeAttack(Player &player)
 		arrows = 2;
 	}
 
+    const auto cost = two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::BowBase, player.attackOverchargeStep);
+    if (arrows == 1 && (player.bowVolleyOvercharge != 0 || !player.CanPayOvercharge(cost))) arrows = 0;
+    if (arrows == 2 && (player.bowVolleyOvercharge == 0 || player.bowFollowupEmitted)) arrows = 0;
+    if (arrows == 2) player.bowFollowupEmitted = true;
+    const HelysMissileOverchargeScope chargeScope(player.getId(), arrows == 2 ? player.bowVolleyOvercharge : player.attackOverchargeStep);
 	for (int arrow = 0; arrow < arrows; arrow++) {
 		int xoff = 0;
 		int yoff = 0;
@@ -1191,7 +1221,7 @@ bool DoRangeAttack(Player &player)
 			mistype = MissileID::SpectralArrow;
 		}
 
-		AddMissile(
+		Missile *emitted = AddMissile(
 		    player.position.tile,
 		    player.position.temp + Displacement { xoff, yoff },
 		    player._pdir,
@@ -1201,6 +1231,11 @@ bool DoRangeAttack(Player &player)
 		    dmg,
 		    0);
 
+        if (emitted == nullptr) continue;
+        if (arrows == 1) {
+            if (!player.PayOvercharge(cost)) { emitted->_miDelFlag = true; continue; }
+            player.bowVolleyOvercharge = player.attackOverchargeStep;
+        }
 		if (arrow == 0 && mistype != MissileID::SpectralArrow) {
 			PlaySfxLoc(arrows != 1 ? SfxID::ShootBow2 : SfxID::ShootBow, player.position.tile);
 		}
@@ -1307,7 +1342,8 @@ void DamageArmor(Player &player)
 
 bool DoSpell(Player &player)
 {
-	if (player.AnimInfo.currentFrame == player._pSFNum) {
+	if (player.AnimInfo.currentFrame == player._pSFNum && !player.spellCastResolved) {
+        player.spellCastResolved = true;
 		CastSpell(
 		    player,
 		    player.executedSpell.spellId,
@@ -1891,6 +1927,22 @@ two_fronts::EquipItem Player::HelysEquipItem(const Item &item) const
         return { EquipKind::NativeShield };
     }
 	return { EquipKind::NativeOther };
+}
+
+int Player::GetOverchargeStep() const
+{
+    if (this != MyPlayer || gbIsMultiplayer || gbVanilla || gbIsSpawn) return two_fronts::overcharge::MinStep;
+    return two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge);
+}
+bool Player::CanPayOvercharge(two_fronts::rpg::Stat cost) const
+{
+    return two_fronts::overcharge::CanPay(_pMana, cost, HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana));
+}
+bool Player::PayOvercharge(two_fronts::rpg::Stat cost)
+{
+    if (!two_fronts::overcharge::Pay(_pMana, _pManaBase, cost, HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana))) return false;
+    if (cost != 0 && this == MyPlayer) RedrawComponent(PanelDrawComponent::Mana);
+    return true;
 }
 
 two_fronts::StarterItem Player::EquippedFirearm(inv_body_loc hand) const
@@ -3292,6 +3344,9 @@ void InitPlayer(Player &player, bool firstTime)
 {
 	player.firearmInput.Clear();
 	player.firearmAnimation = false;
+    player.attackOverchargeStep = player.spellOverchargeStep = two_fronts::overcharge::MinStep;
+    player.bowVolleyOvercharge = 0;
+    player.meleeChargePaid = player.bowFollowupEmitted = player.spellCastResolved = false;
 	player.helysPhase = {};
 	player.helysSimulationTick = 0;
 	if (firstTime) {
@@ -4076,10 +4131,10 @@ void CheckPlrSpell(bool isShiftHeld, SpellID spellID, SpellType spellType)
 		addflag = spellcheck == SpellCheckResult::Success;
 		break;
 	case SpellType::Scroll:
-		addflag = pcurs == CURSOR_HAND && CanUseScroll(myPlayer, spellID);
+		addflag = pcurs == CURSOR_HAND && CanUseScroll(myPlayer, spellID) && myPlayer.CanPayOvercharge(GetSpellActionMana(myPlayer, spellID, spellType, myPlayer.GetOverchargeStep()));
 		break;
 	case SpellType::Charges:
-		addflag = pcurs == CURSOR_HAND && CanUseStaff(myPlayer, spellID);
+		addflag = pcurs == CURSOR_HAND && CanUseStaff(myPlayer, spellID) && myPlayer.CanPayOvercharge(GetSpellActionMana(myPlayer, spellID, spellType, myPlayer.GetOverchargeStep()));
 		break;
 	case SpellType::Invalid:
 		return;

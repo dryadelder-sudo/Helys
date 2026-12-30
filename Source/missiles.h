@@ -120,6 +120,7 @@ public:
 	int _misource;
 	mienemy_type _micaster;
 	two_fronts::rpg::Stat _midam;
+	int helysOverchargeStep = 10;
 	bool _miHitFlag;
 	int _midist; // Used for arrows to measure distance travelled (increases by 1 each game tick). Higher value is a penalty for accuracy calculation when hitting enemy
 	int _mlid;
@@ -425,6 +426,16 @@ void AddTelekinesis(Missile &missile, AddMissileParameter &parameter);
 void AddBoneSpirit(Missile &missile, AddMissileParameter &parameter);
 void AddRedPortal(Missile &missile, AddMissileParameter &parameter);
 void AddDiabloApocalypse(Missile &missile, AddMissileParameter &parameter);
+class HelysMissileOverchargeScope {
+public:
+    HelysMissileOverchargeScope(int owner, int step);
+    ~HelysMissileOverchargeScope();
+    HelysMissileOverchargeScope(const HelysMissileOverchargeScope &) = delete;
+    HelysMissileOverchargeScope &operator=(const HelysMissileOverchargeScope &) = delete;
+private:
+    int previousOwner;
+    int previousStep;
+};
 Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
     mienemy_type micaster, int id, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent = nullptr, std::optional<SfxID> lSFX = std::nullopt);

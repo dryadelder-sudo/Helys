@@ -132,15 +132,16 @@ public:
 	// if the projectile cannot be created; rejected shots cost no mana.
 	template <typename Mana, typename Emit>
 	bool Tick(uint32_t elapsedMs, bool paused, bool trigger, StarterItem item,
-	    unsigned distanceTiles, bool lineOfSight, Mana &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent, unsigned resonance=0)
+	    unsigned distanceTiles, bool lineOfSight, Mana &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent, unsigned resonance=0, int64_t effectiveManaCost = -1)
 	{
 		if (paused)
 			return false;
 		remainingMs_ -= std::min<int64_t>(elapsedMs, 60000);
 		const auto *weapon = FindFirearm(item);
+        const int64_t cost = effectiveManaCost >= 0 ? effectiveManaCost : (weapon != nullptr ? weapon->manaCost * ManaUnit : 0);
 		// Never accumulate a backlog while idle, obstructed, or out of mana.
 		if (!trigger || weapon == nullptr || !InRange(*weapon, distanceTiles, lineOfSight)
-		    || mana64 < weapon->manaCost * ManaUnit) {
+		    || mana64 < cost) {
 			remainingMs_ = std::max<int64_t>(0, remainingMs_);
 			continuous_ = false;
 			return false;
@@ -155,7 +156,7 @@ public:
 			continuous_ = false;
 			return false;
 		}
-		mana64 -= weapon->manaCost * ManaUnit;
+		mana64 -= cost;
 		// Carry sub-tick timing error for uninterrupted fire. No catch-up
 		// volley or cooldown reset on weapon swaps, pauses, or release.
 		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (helysUnique ? 100 - std::min(uniqueCooldown,resonance?95U:80U) : 100 - std::min(95U,10 * std::min(attackSpeedTier, 4U)*(100+50*std::min(resonance,2U))/100)) / 100);

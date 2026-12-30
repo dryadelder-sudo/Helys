@@ -582,6 +582,7 @@ struct GameplayOptions : OptionCategoryBase {
 
 	/** @brief Gameplay ticks per second. */
 	OptionEntryInt<int> tickRate;
+	OptionEntryInt<int> helysOvercharge;
 	/** @brief Start each game in the first-person view (F4 still switches views). */
 	OptionEntryBoolean startInFirstPerson;
 	/** @brief Enable double walk speed when in town. */

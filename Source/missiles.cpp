@@ -268,7 +268,7 @@ int ProjectileTrapDamage()
 	return currlevel + GenerateRnd(2 * currlevel);
 }
 
-bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID t, WorldTilePosition startPos, DamageType damageType, bool shift)
+bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID t, WorldTilePosition startPos, DamageType damageType, bool shift, int overchargeStep)
 {
 	if (!monster.isPossibleToHit() || monster.isImmune(t, damageType))
 		return false;
@@ -318,6 +318,7 @@ bool MonsterMHit(const Player &player, Monster &monster, two_fronts::rpg::Stat m
 	const bool resist = monster.isResistant(t, damageType);
 	if (!shift)
 		dam = two_fronts::rpg::SignedScale(dam,64);
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) dam = two_fronts::overcharge::Damage(dam, overchargeStep);
 	if (resist)
 		dam = two_fronts::rpg::SignedScale(dam,25 + std::min<int64_t>(75, player.HelysPenetration(true)),100);
 
@@ -499,7 +500,7 @@ void CheckMissileCol(Missile &missile, DamageType damageType, two_fronts::rpg::S
 				// then the missile can potentially hit this target
 				isMonsterHit = MonsterTrapHit(monster, minDamage, maxDamage, missile._midist, missile._mitype, damageType, isDamageShifted);
 			} else if (IsAnyOf(missile._micaster, TARGET_BOTH, TARGET_MONSTERS)) {
-				isMonsterHit = MonsterMHit(*missile.sourcePlayer(), monster, minDamage, maxDamage, missile._midist, missile._mitype, missile.position.start, damageType, isDamageShifted);
+				isMonsterHit = MonsterMHit(*missile.sourcePlayer(), monster, minDamage, maxDamage, missile._midist, missile._mitype, missile.position.start, damageType, isDamageShifted, missile.helysOverchargeStep);
 			}
 		}
 	}
@@ -2815,6 +2816,22 @@ void AddDiabloApocalypse(Missile &missile, AddMissileParameter & /*parameter*/)
 	missile._miDelFlag = true;
 }
 
+namespace {
+int OverchargeOwner = -1;
+int OverchargeStep = two_fronts::overcharge::MinStep;
+}
+HelysMissileOverchargeScope::HelysMissileOverchargeScope(int owner, int step)
+    : previousOwner(OverchargeOwner), previousStep(OverchargeStep)
+{
+    OverchargeOwner = owner;
+    OverchargeStep = two_fronts::overcharge::Clamp(step);
+}
+HelysMissileOverchargeScope::~HelysMissileOverchargeScope()
+{
+    OverchargeOwner = previousOwner;
+    OverchargeStep = previousStep;
+}
+
 Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
     mienemy_type micaster, int id, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent, std::optional<SfxID> lSFX)
@@ -2831,6 +2848,12 @@ Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midi
 	missile._mitype = mitype;
 	missile._micaster = micaster;
 	missile._misource = id;
+    if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && missile.sourcePlayer() != nullptr) {
+        if (parent != nullptr && parent->sourcePlayer() == missile.sourcePlayer())
+            missile.helysOverchargeStep = parent->helysOverchargeStep;
+        else if (OverchargeOwner == id)
+            missile.helysOverchargeStep = OverchargeStep;
+    }
 	missile._midam = midam;
 	missile._mispllvl = spllvl;
 	missile.position.tile = src;
@@ -2862,6 +2885,7 @@ Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midi
 	}
 
 	AddMissileParameter parameter = { dst, midir, parent, false };
+    const HelysMissileOverchargeScope chargeScope(missile.sourcePlayer() != nullptr ? id : -1, missile.helysOverchargeStep);
 	missileData.addFn(missile, parameter);
 	if (parameter.spellFizzled) {
 		return nullptr;
@@ -4237,8 +4261,10 @@ void ProcessMissiles()
 
 	for (auto &missile : Missiles) {
 		const MissileData &missileData = GetMissileData(missile._mitype);
-		if (missileData.processFn != nullptr)
+		if (missileData.processFn != nullptr) {
+            const HelysMissileOverchargeScope chargeScope(missile.sourcePlayer() != nullptr ? missile._misource : -1, missile.helysOverchargeStep);
 			missileData.processFn(missile);
+        }
 		if (missile._miAnimFlags == MissileGraphicsFlags::NotAnimated)
 			continue;
 

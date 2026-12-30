@@ -100,7 +100,7 @@ bool TargetsMonster(SpellID id)
 	    || id == SpellID::FlameWave;
 }
 
-two_fronts::rpg::Stat GetManaAmount(const Player &player, SpellID sn)
+static two_fronts::rpg::Stat GetBaseManaAmount(const Player &player, SpellID sn)
 {
 	two_fronts::rpg::Stat ma; // mana amount
 
@@ -121,7 +121,7 @@ two_fronts::rpg::Stat GetManaAmount(const Player &player, SpellID sn)
 	}
 
 	if (sn == SpellID::Healing || sn == SpellID::HealOther) {
-		ma = (GetSpellData(SpellID::Healing).sManaCost + 2 * player.getCharacterLevel() - adj);
+		ma = (static_cast<int64_t>(GetSpellData(SpellID::Healing).sManaCost) + 2LL * player.getCharacterLevel() - adj);
 	} else if (GetSpellData(sn).sManaCost == 255) {
 		ma = (player._pMaxManaBase >> 6) - adj;
 	} else {
@@ -138,6 +138,57 @@ two_fronts::rpg::Stat GetManaAmount(const Player &player, SpellID sn)
 	return ma;
 }
 
+// Direct damage and sustained damaging spell emitters. Utility, summons
+// and random-effect Jester are not amplified or charged extra.
+bool IsOverchargeSpell(SpellID sn)
+{
+    switch (sn) {
+    case SpellID::Firebolt:
+    case SpellID::Lightning:
+    case SpellID::Flash:
+    case SpellID::FireWall:
+    case SpellID::Fireball:
+    case SpellID::Guardian:
+    case SpellID::ChainLightning:
+    case SpellID::FlameWave:
+    case SpellID::Nova:
+    case SpellID::Inferno:
+    case SpellID::Apocalypse:
+    case SpellID::Elemental:
+    case SpellID::ChargedBolt:
+    case SpellID::HolyBolt:
+    case SpellID::BloodStar:
+    case SpellID::BoneSpirit:
+    case SpellID::LightningWall:
+    case SpellID::Immolation:
+    case SpellID::RingOfFire:
+    case SpellID::RuneOfFire:
+    case SpellID::RuneOfLight:
+    case SpellID::RuneOfNova:
+    case SpellID::RuneOfImmolation:
+        return true;
+    default:
+        return false;
+    }
+}
+
+two_fronts::rpg::Stat GetSpellActionMana(const Player &player, SpellID sn, SpellType type, int step)
+{
+    using namespace two_fronts::overcharge;
+    const auto appliedStep = IsOverchargeSpell(sn) ? Clamp(step) : MinStep;
+    if (type != SpellType::Spell && appliedStep == MinStep) return 0;
+    const auto base = GetBaseManaAmount(player, sn);
+    if (type == SpellType::Spell) return ManaAttackCost(base, appliedStep);
+    // Scroll/staff/skill retain their normal cost; charging is optional mana
+    // paid in addition to the item/skill resource.
+    return FreeAttackCost(base, appliedStep);
+}
+
+two_fronts::rpg::Stat GetManaAmount(const Player &player, SpellID sn)
+{
+    return GetSpellActionMana(player, sn, SpellType::Spell, player.GetOverchargeStep());
+}
+
 void ConsumeSpell(Player &player, SpellID sn)
 {
 	switch (player.executedSpell.spellType) {
@@ -151,16 +202,9 @@ void ConsumeSpell(Player &player, SpellID sn)
 		ConsumeStaffCharge(player);
 		break;
 	case SpellType::Spell:
-#ifdef _DEBUG
-		if (DebugGodMode)
-			break;
-#endif
-		auto ma = GetManaAmount(player, sn);
-		player._pMana -= ma;
-		player._pManaBase = two_fronts::rpg::SignedSub(player._pManaBase, ma);
-		RedrawComponent(PanelDrawComponent::Mana);
-		break;
-	}
+        break;
+    }
+
 	if (sn == SpellID::BloodStar) {
 		ApplyPlrDamage(DamageType::Physical, player, 5);
 	}
@@ -187,43 +231,52 @@ SpellCheckResult CheckSpell(const Player &player, SpellID sn, SpellType st, bool
 		return SpellCheckResult::Fail_Busy;
 	}
 
-	if (st == SpellType::Skill) {
-		return SpellCheckResult::Success;
-	}
-
-	if (player.GetSpellLevel(sn) <= 0) {
-		return SpellCheckResult::Fail_Level0;
-	}
-
-	if (player._pMana < GetManaAmount(player, sn) || HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
-		return SpellCheckResult::Fail_NoMana;
-	}
+    if (st == SpellType::Spell && player.GetSpellLevel(sn) <= 0)
+        return SpellCheckResult::Fail_Level0;
+    const auto price = GetSpellActionMana(player, sn, st, player.GetOverchargeStep());
+    if (!player.CanPayOvercharge(price) || (st == SpellType::Spell && HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana)))
+        return SpellCheckResult::Fail_NoMana;
 
 	return SpellCheckResult::Success;
 }
 
 void CastSpell(Player &player, SpellID spl, WorldTilePosition src, WorldTilePosition dst, int spllvl)
 {
-	Direction dir = player._pdir;
-	if (IsWallSpell(spl)) {
-		dir = player.tempDirection;
-	}
+    const auto type = player.executedSpell.spellType;
+    const int step = IsOverchargeSpell(spl) ? player.spellOverchargeStep : two_fronts::overcharge::MinStep;
+    const auto cost = GetSpellActionMana(player, spl, type, step);
+    if (type == SpellType::Scroll && !CanUseScroll(player, spl)) return;
+    if (type == SpellType::Charges && !CanUseStaff(player, spl)) return;
+    bool charged = false;
+#ifdef _DEBUG
+    if (!DebugGodMode)
+#endif
+    {
+        if (type == SpellType::Spell && HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana)) return;
+        if (!player.PayOvercharge(cost)) return;
+        charged = cost != 0;
+    }
+    Direction dir = IsWallSpell(spl) ? player.tempDirection : player._pdir;
 
-	bool fizzled = false;
-	const SpellData &spellData = GetSpellData(spl);
-	for (size_t i = 0; i < sizeof(spellData.sMissiles) / sizeof(spellData.sMissiles[0]) && spellData.sMissiles[i] != MissileID::Null; i++) {
-		Missile *missile = AddMissile(src, dst, dir, spellData.sMissiles[i], TARGET_MONSTERS, player, 0, spllvl);
-		fizzled |= (missile == nullptr);
-	}
-	if (spl == SpellID::ChargedBolt) {
-		for (int i = (spllvl / 2) + 3; i > 0; i--) {
-			Missile *missile = AddMissile(src, dst, dir, MissileID::ChargedBolt, TARGET_MONSTERS, player, 0, spllvl);
-			fizzled |= (missile == nullptr);
-		}
-	}
-	if (!fizzled) {
-		ConsumeSpell(player, spl);
-	}
+    // Snapshot once. Successful parts of a multi-missile cast cannot receive
+    // paid amplification without consumption if another part fizzles.
+    bool emitted = false;
+    const HelysMissileOverchargeScope chargeScope(player.getId(), step);
+    const SpellData &spellData = GetSpellData(spl);
+    for (size_t i = 0; i < sizeof(spellData.sMissiles) / sizeof(spellData.sMissiles[0]) && spellData.sMissiles[i] != MissileID::Null; i++) {
+        emitted |= AddMissile(src, dst, dir, spellData.sMissiles[i], TARGET_MONSTERS, player, 0, spllvl) != nullptr;
+    }
+    if (spl == SpellID::ChargedBolt) {
+        for (int i = (spllvl / 2) + 3; i > 0; i--)
+            emitted |= AddMissile(src, dst, dir, MissileID::ChargedBolt, TARGET_MONSTERS, player, 0, spllvl) != nullptr;
+    }
+    if (emitted) {
+        ConsumeSpell(player, spl);
+    } else if (charged) {
+        player._pMana = two_fronts::rpg::SignedAdd(player._pMana, cost);
+        player._pManaBase = two_fronts::rpg::SignedAdd(player._pManaBase, cost);
+        if (&player == MyPlayer) RedrawComponent(PanelDrawComponent::Mana);
+    }
 }
 
 void SpawnResurrectBeam(Player &caster, Player &target)

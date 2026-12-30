@@ -13,6 +13,8 @@
 #include "pfile.h"
 #include "utils/paths.h"
 #include "pack.h"
+#include "options.h"
+#include "spells.h"
 #include "player.h"
 #include "tables/itemdat.h"
 #include "tables/playerdat.hpp"
@@ -136,6 +138,7 @@ int main(int argc, char **argv)
         SaveWriter recordWriter((saveDir/"single_1.sv").string(),false);
 #endif
         SaveHelysQaPlayerRecord(recordWriter,player);
+        SaveHelysQaMissileRecord(recordWriter);
     }
     player={};
     Require(LoadHelysQaPlayerRecord(1,player),"full player record exact byte consumption");
@@ -144,4 +147,19 @@ int main(int argc, char **argv)
     Require(player.GetResourceValues()==ResourceValues{3200,6400,3200,6400,640,1280,640,1280},"full player record resource pools");
     requireWideItem();
     std::cout << "HELYS RPG full game-player record roundtrip PASS\n";
+    Require(LoadHelysQaMissileRecord(1),"missile record wide damage and paid overcharge snapshot");
+    MyPlayer = &player;
+    GetOptions().Gameplay.helysOvercharge.SetValue(50);
+    Require(player.GetOverchargeStep()==50,"native stored slider");
+    Require(Players[0].GetOverchargeStep()==10,"nonlocal slider isolation");
+    const auto baseCost=GetSpellActionMana(player,SpellID::Firebolt,SpellType::Spell,10);
+    Require(baseCost>0 && GetSpellActionMana(player,SpellID::Firebolt,SpellType::Spell,50)==10*baseCost,"native learned spell cost");
+    Require(GetSpellActionMana(player,SpellID::Firebolt,SpellType::Scroll,50)==10*baseCost,"native paid scroll cost");
+    Require(GetSpellActionMana(player,SpellID::TownPortal,SpellType::Spell,50)==GetSpellActionMana(player,SpellID::TownPortal,SpellType::Spell,10),"utility price unchanged");
+    player._pMana=641; player._pManaBase=641;
+    Require(player.PayOvercharge(640) && player._pMana==1 && player._pManaBase==1,"native exact mana debit");
+    Require(!player.PayOvercharge(2) && player._pMana==1,"native insufficient mana guard");
+    GetOptions().Gameplay.helysOvercharge.SetValue(10);
+    MyPlayer = &Players[0];
+    std::cout << "HELYS Overcharge native prices, debit and missile record PASS\n";
 }

@@ -31,6 +31,8 @@ jobs:
           /tmp/helys-tests/rpg_rules
           g++-14 -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -ISource test/two_fronts_rpg_save_test.cpp -o /tmp/helys-tests/rpg_save
           /tmp/helys-tests/rpg_save
+          g++-14 -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -ISource test/two_fronts_overcharge_test.cpp -o /tmp/helys-tests/overcharge
+          /tmp/helys-tests/overcharge
       - name: Configure CPU development target
         run: >-
           cmake -S . -B build -G Ninja

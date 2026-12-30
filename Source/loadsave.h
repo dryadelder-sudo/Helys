@@ -42,6 +42,8 @@ void SaveHeroItems(SaveWriter &saveWriter, Player &player);
 // Exercise the actual game-player record without constructing a world or renderer.
 void SaveHelysQaPlayerRecord(SaveWriter &writer, const Player &player);
 bool LoadHelysQaPlayerRecord(uint32_t saveNum, Player &player);
+void SaveHelysQaMissileRecord(SaveWriter &writer);
+bool LoadHelysQaMissileRecord(uint32_t saveNum);
 #endif
 void SaveGameData(SaveWriter &saveWriter);
 void SaveGame();

@@ -98,13 +98,13 @@ SpellType GetSBookTrans(SpellID ii, bool townok)
 	return st;
 }
 
-StringOrView GetSpellPowerText(SpellID spell, int spellLevel)
+StringOrView GetSpellPowerText(SpellID spell, int spellLevel, int overchargeStep)
 {
 	if (spellLevel == 0) {
 		return _("Unusable");
 	}
 	if (spell == SpellID::BoneSpirit) {
-		return _(/* TRANSLATORS: UI constraints, keep short please.*/ "Dmg: 1/3 target hp");
+		return FormatRuntime(_(/* TRANSLATORS: UI constraints, keep short please.*/ "Dmg: {:d}% target hp"), overchargeStep * 10 / 3);
 	}
 	const auto [min, max] = GetDamageAmt(spell, spellLevel);
 	if (min == -1) {
@@ -113,7 +113,7 @@ StringOrView GetSpellPowerText(SpellID spell, int spellLevel)
 	if (spell == SpellID::Healing || spell == SpellID::HealOther) {
 		return FormatRuntime(_(/* TRANSLATORS: UI constraints, keep short please.*/ "Heals: {:d} - {:d}"), min, max);
 	}
-	return FormatRuntime(_(/* TRANSLATORS: UI constraints, keep short please.*/ "Damage: {:d} - {:d}"), min, max);
+	return FormatRuntime(_(/* TRANSLATORS: UI constraints, keep short please.*/ "Damage: {:d} - {:d}"), two_fronts::overcharge::Damage(min, overchargeStep), two_fronts::overcharge::Damage(max, overchargeStep));
 }
 
 } // namespace
@@ -178,7 +178,7 @@ void DrawSpellBook(const Surface &out)
 				const auto mana = GetManaAmount(player, sn) >> 6;
 				const int lvl = player.GetSpellLevel(sn);
 				PrintSBookStr(out, line0, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Level {:d}"), lvl), UiFlags::AlignRight);
-				if (const StringOrView text = GetSpellPowerText(sn, lvl); !text.empty()) {
+				if (const StringOrView text = GetSpellPowerText(sn, lvl, IsOverchargeSpell(sn) ? player.GetOverchargeStep() : two_fronts::overcharge::MinStep); !text.empty()) {
 					PrintSBookStr(out, line1, text, UiFlags::AlignRight);
 				}
 				PrintSBookStr(out, line1, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Mana: {:d}"), mana));

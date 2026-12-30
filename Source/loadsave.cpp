@@ -984,7 +984,9 @@ void LoadMissile(LoadHelper *file)
 	missile._miAnimType = static_cast<MissileGraphicID>(file->NextLE<uint8_t>());
 	file->Skip(3); // Alignment
 	missile._miAnimFlags = static_cast<MissileGraphicsFlags>(file->NextLE<int32_t>());
-	const bool wideMissile = file->NextLE<uint32_t>() == 0x31505248U;
+	const auto chargeTag = file->NextLE<uint32_t>();
+    const bool wideMissile = two_fronts::overcharge::IsWideMissileTag(chargeTag);
+    missile.helysOverchargeStep = two_fronts::overcharge::DecodeMissileStep(chargeTag);
 	missile._miAnimDelay = file->NextLE<int32_t>();
 	missile._miAnimLen = file->NextLE<int32_t>();
 	missile._miAnimWidth = file->NextLE<int32_t>();
@@ -1789,7 +1791,7 @@ void SaveMissile(SaveHelper *file, const Missile &missile)
 	file->WriteLE<uint8_t>(static_cast<uint8_t>(missile._miAnimType));
 	file->Skip(3); // Alignment
 	file->WriteLE<int32_t>(static_cast<int32_t>(missile._miAnimFlags));
-	file->WriteLE<uint32_t>(UseWideItemRecords() ? 0x31505248U : 0);
+	file->WriteLE<uint32_t>(UseWideItemRecords() ? two_fronts::overcharge::EncodeMissileStep(missile.helysOverchargeStep) : 0);
 	file->WriteLE<int32_t>(missile._miAnimDelay);
 	file->WriteLE<int32_t>(missile._miAnimLen);
 	file->WriteLE<int32_t>(missile._miAnimWidth);
@@ -2853,6 +2855,32 @@ void SaveHelysQaPlayerRecord(SaveWriter &writer, const Player &player)
     SaveHelper file(writer, "qa-player", 128 * 1024);
     SavePlayer(file,player);
     file.WriteLE<uint32_t>(0x51415034); // sentinel verifies that the reader consumed the exact record
+}
+
+void SaveHelysQaMissileRecord(SaveWriter &writer)
+{
+    SaveHelper file(writer, "qa-missile", 256);
+    Missile missile {};
+    missile._mitype = MissileID::Arrow;
+    missile.setFrameGroupRaw(0);
+    missile._midam = 6000000000LL;
+    missile.helysOverchargeStep = 37;
+    SaveMissile(&file, missile);
+    file.WriteLE<uint32_t>(0x514F4331);
+}
+
+bool LoadHelysQaMissileRecord(uint32_t saveNum)
+{
+    LoadHelper file(OpenSaveArchive(saveNum), "qa-missile");
+    if (!file.IsValid()) return false;
+    const auto count = Missiles.size();
+    LoadMissile(&file);
+    if (Missiles.size() != count + 1) return false;
+    const auto &missile = Missiles.back();
+    const bool success = missile._midam == 6000000000LL && missile.helysOverchargeStep == 37
+        && file.IsValid(sizeof(uint32_t)) && file.NextLE<uint32_t>() == 0x514F4331 && !file.IsValid();
+    Missiles.pop_back();
+    return success;
 }
 
 bool LoadHelysQaPlayerRecord(uint32_t saveNum, Player &player)
