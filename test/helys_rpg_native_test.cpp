@@ -33,15 +33,22 @@ static void Require(bool result, const char *description)
 
 int main(int argc, char **argv)
 {
+    std::cout << std::unitbuf; // Flush checkpoints even if a native call faults.
+    std::cout << "[QA] begin isolated native RPG test\n";
     Require(argc==2,"pass a new isolated temporary save directory");
     const std::filesystem::path saveDir(argv[1]);
     Require(std::filesystem::is_directory(saveDir) && std::filesystem::is_empty(saveDir),"save directory exists and is empty");
     HeadlessMode = true; // Disable error dialogs only.
     gbVanilla = gbIsSpawn = gbIsMultiplayer = gbIsHellfire = false;
+    std::cout << "[QA] load core archives\n";
     LoadCoreArchives();
+    std::cout << "[QA] load spell data\n";
     LoadSpellData();
+    std::cout << "[QA] load player data\n";
     LoadPlayerDataFiles();
+    std::cout << "[QA] load item data\n";
     LoadItemData();
+    std::cout << "[QA] initialize player fixtures\n";
     Players.resize(2);
     MyPlayer = &Players[0];
     Player &player = Players[1];
@@ -63,13 +70,16 @@ int main(int argc, char **argv)
     Require(player.DepositInfiniteBottle(6000000000LL),"wide Bottle deposit");
 
     PlayerPack packed{};
+    std::cout << "[QA] pack player\n";
     PackPlayer(packed,player);
+    std::cout << "[QA] unpack player\n";
     UnPackPlayer(packed,player);
     Require(player._pExperience == 5000000000ULL,"wide XP native roundtrip");
     Require(player.infiniteBottleEnergy == 6000000000LL,"wide Bottle native roundtrip");
     Require(player.HasInfiniteBottle(),"Bottle item native roundtrip");
     Require(player.helysDefense.cooldownMs == 43210,"defense cooldown native roundtrip");
     Require(player.GetResourceValues() == ResourceValues{3200,6400,3200,6400,640,1280,640,1280},"base/current pool native roundtrip");
+    std::cout << "[QA] use Infinite Bottle\n";
     player.UseInfiniteBottle();
     Require(player._pHitPoints==6400 && player._pMana==1280,"native Bottle fills both pools");
     Require(player.infiniteBottleEnergy==6000000000LL-3840,"native Bottle exact debit");
@@ -80,6 +90,7 @@ int main(int argc, char **argv)
     std::cout << "HELYS RPG native packed hero + Bottle roundtrip PASS\n";
 
     // Use real archive APIs instead of testing only the in-memory envelope.
+    std::cout << "[QA] prepare isolated save archive\n";
     paths::SetPrefPath(saveDir.string());
     gSaveNumber=0;
     const auto gunMapping=ItemMappingIdsToIndices.find(20003);
@@ -99,12 +110,14 @@ int main(int argc, char **argv)
     player.helysDefense.cooldownMs=32100;
     MyPlayer=&player;
     MyPlayerId=1;
+    std::cout << "[QA] write hero archive\n";
     pfile_write_hero(false);
     MyPlayer=&Players[0];
     MyPlayerId=0;
 
     // A fresh object ensures none of the sentinel values survive from memory.
     player={};
+    std::cout << "[QA] read hero archive / inventory\n";
     pfile_read_player_from_save(gSaveNumber,player);
     Require(player._pExperience==5000000000ULL,"actual hero archive wide XP");
     Require(player.infiniteBottleEnergy==6000000000LL-3840,"actual hero archive wide Bottle reserve");
@@ -137,18 +150,23 @@ int main(int argc, char **argv)
 #else
         SaveWriter recordWriter((saveDir/"single_1.sv").string(),false);
 #endif
+        std::cout << "[QA] write full player record\n";
         SaveHelysQaPlayerRecord(recordWriter,player);
+        std::cout << "[QA] write missile record\n";
         SaveHelysQaMissileRecord(recordWriter);
     }
     player={};
+    std::cout << "[QA] read full player record\n";
     Require(LoadHelysQaPlayerRecord(1,player),"full player record exact byte consumption");
     Require(player._pExperience==5000000000ULL && player.infiniteBottleEnergy==6000000000LL-3840,"full player record wide XP and reserve");
     Require(player.helysDefense.cooldownMs==23456 && player.HasInfiniteBottle(),"full player record defense and Bottle");
     Require(player.GetResourceValues()==ResourceValues{3200,6400,3200,6400,640,1280,640,1280},"full player record resource pools");
     requireWideItem();
     std::cout << "HELYS RPG full game-player record roundtrip PASS\n";
+    std::cout << "[QA] read missile record\n";
     Require(LoadHelysQaMissileRecord(1),"missile record wide damage and paid overcharge snapshot");
     MyPlayer = &player;
+    std::cout << "[QA] test native Overcharge prices and debit\n";
     GetOptions().Gameplay.helysOvercharge.SetValue(50);
     Require(player.GetOverchargeStep()==50,"native stored slider");
     Require(Players[0].GetOverchargeStep()==10,"nonlocal slider isolation");

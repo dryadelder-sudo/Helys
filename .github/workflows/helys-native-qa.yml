@@ -18,7 +18,7 @@ jobs:
       - name: Install Linux development dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++-14 libsdl2-dev libsodium-dev libpng-dev libbz2-dev
+          sudo apt-get install -y cmake ninja-build g++-14 gdb libsdl2-dev libsodium-dev libpng-dev libbz2-dev
       - name: Verify native contracts
         run: |
           set -eu
@@ -45,4 +45,11 @@ jobs:
       - name: Native packed hero, Bottle and actual save archive roundtrip
         run: |
           save_dir="$(mktemp -d)"
-          ./build/helys_rpg_native_test "$save_dir"
+          # One execution, with the original exit code and a backtrace on a crash.
+          # The isolated save directory is unchanged; do not skip assertions.
+          gdb --batch --return-child-result \
+            -ex 'set pagination off' \
+            -ex 'set confirm off' \
+            -ex 'run' \
+            -ex 'python if gdb.selected_inferior().threads(): gdb.execute("thread apply all bt")' \
+            --args ./build/helys_rpg_native_test "$save_dir"
