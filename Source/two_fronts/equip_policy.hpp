@@ -65,7 +65,7 @@ enum class PairPolicy : uint8_t { NativeRules, Reject, HelysOverride };
 // Pure approved target policy, not a feature enable. Mixed native melee/
 // firearm pairs defer to native decisions; no unrelated equipment changes.
 constexpr PairPolicy HelysPairPolicy(EquipClass cls, EquipItem left, EquipItem right,
-    int dexterity = 0, int vitality = 0)
+    int64_t dexterity = 0, int64_t vitality = 0)
 {
     if (!HelysClassAllows(cls, left) || !HelysClassAllows(cls, right))
         return PairPolicy::Reject;

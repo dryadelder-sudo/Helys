@@ -66,9 +66,10 @@ constexpr HorizonActorPlacement HorizonActorAnchor(HorizonVisualState state, uns
     }
     const unsigned side = oppositeHand ? (direction + 4) % 8 : direction;
     // Native shield reference (south-facing idle): screen-left, centered
-    // around 32 pixels above the feet. Side/back views retain the same hand.
-    constexpr int ArmX[8] = { -11, -12, -9, -6, 11, 12, 9, 6 };
-    constexpr int ArmY[8] = { -15, -13, -13, -16, -18, -17, -15, -14 };
+    // above the feet. R20's real eight-direction comparison showed the
+    // compact field was 10–14px too low and too far inside the torso in profile.
+    constexpr int ArmX[8] = { -13, -13, -15, -12, 14, 14, 15, 9 };
+    constexpr int ArmY[8] = { -25, -24, -23, -26, -28, -27, -25, -25 };
     return { ArmX[side], ArmY[side], side >= 2 && side <= 4 };
 }
 

@@ -809,6 +809,17 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 		return;
 	}
 
+    // HUD view button consumes its own press/release before a weapon or movement input.
+    static bool viewModeMouseOwned = false;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+        fp::SelectViewModeAt({ SDLC_EventButtonIntX(event), SDLC_EventButtonIntY(event) })) {
+        viewModeMouseOwned = true;
+        return;
+    }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT && viewModeMouseOwned) {
+        viewModeMouseOwned = false;
+        return;
+    }
 	if (fp::HandleEvent(event)) {
 		return;
 	}

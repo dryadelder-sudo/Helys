@@ -458,7 +458,7 @@ void ScrollSmithBuy(int idx)
 
 uint32_t TotalPlayerGold()
 {
-	return MyPlayer->_pGold + Stash.gold;
+	return static_cast<uint32_t>(MyPlayer->_pGold) + static_cast<uint32_t>(Stash.gold);
 }
 
 void StartSmithBuy()

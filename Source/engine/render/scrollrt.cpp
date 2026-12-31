@@ -1922,6 +1922,7 @@ void DrawAndBlit()
 	if ((*GetOptions().Gameplay.showMultiplayerPartyInfo != PartyPortraits::Disabled) && PartySidePanelOpen)
 		DrawPartyMemberInfoPanel(out);
 
+	fp::DrawViewModeButtons(out);
 	DrawCursor(out);
 
 	DrawFPS(out);

@@ -119,7 +119,11 @@ constexpr Stat DamageWithBonuses(Stat base, Stat percent, Stat flat, Stat attrib
 }
 constexpr Stat Percent(Stat value, Stat rating) { return Scale(value, rating, 100).value; }
 // Helys single-player progression and combat policy.
-constexpr Stat BaseAttributeCap = 2000;
+constexpr Stat BaseAttributeCap = 6'000'000'000LL;
+// Native packed item wValue is uint16_t. Keep stack and inventory sums
+// lossless in both native pack and the wider save format.
+constexpr int HelysGoldStackCap = 65535;
+static_assert(static_cast<Stat>(HelysGoldStackCap) * 40 < std::numeric_limits<int>::max());
 constexpr Level TechnicalLevelCap = 2147483647;
 constexpr Experience NormalClearExperience = 2279920;
 constexpr Experience PostNormalLevelCost = NormalClearExperience * 3 / 25;
@@ -159,15 +163,24 @@ constexpr Experience FixedMonsterExperience(Experience base, unsigned difficulty
 {
     return MultiplyExperience(MultiplyExperience(base, DifficultyStatMultiplier(difficulty)), unique ? 2 : 1);
 }
+// Above 100 DEX every hit crits. Each completed 100-DEX tier doubles
+// the previous multiplier; the remainder interpolates linearly. There is
+// no gameplay cap, only signed 64-bit saturation (including huge DEX).
 constexpr Stat CriticalPercent(Stat dex, unsigned roll)
 {
     if (dex < 100) return static_cast<Stat>(roll % 100) < Positive(dex) ? 200 : 100;
-    if (dex >= 525) return 4000;
-    return (1LL << (dex / 100)) * (100 + dex % 100);
+    const Stat tiers = dex / 100;
+    if (tiers >= 63) return MaxStat;
+    return Multiply(Stat { 1 } << tiers, 100 + dex % 100);
 }
 constexpr Stat CriticalDamage(Stat damage, Stat dex, unsigned roll)
 {
-    return Percent(damage, CriticalPercent(dex, roll));
+    damage = Positive(damage);
+    if (damage == 0) return 0;
+    if (dex < 100) return Percent(damage, CriticalPercent(dex, roll));
+    const Stat tiers = dex / 100;
+    if (tiers >= 63) return MaxStat;
+    return Percent(Multiply(damage, Stat { 1 } << tiers), 100 + dex % 100);
 }
 // Exact floor(damage*100/(100+armor)), including full-width armor.
 constexpr Stat ArmorMitigate(Stat damage, Stat armor)

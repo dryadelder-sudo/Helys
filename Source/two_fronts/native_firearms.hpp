@@ -16,7 +16,7 @@ constexpr EquipKind FirearmKind(StarterItem item)
     return IsGatling(item) ? EquipKind::Gatling : IsSniper(item) ? EquipKind::Sniper : EquipKind::Pistol;
 }
 constexpr PairPolicy NativeFirearmPair(EquipClass cls, EquipItem left, EquipItem right,
-    int str, int dex, int mag, int vit)
+    int64_t str, int64_t dex, int64_t mag, int64_t vit)
 {
     if (!HelysClassAllows(cls, left) || !HelysClassAllows(cls, right)) return PairPolicy::Reject;
     if (IsFirearm(left.kind) && IsFirearm(right.kind) &&

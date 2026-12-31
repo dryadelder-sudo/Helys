@@ -59,7 +59,7 @@ constexpr int MarineAttributeGain(int level, int base)
     return floorGain > delta ? floorGain : delta;
 }
 
-constexpr bool MarineHeavyShieldTalent(int dexterity, int vitality)
+constexpr bool MarineHeavyShieldTalent(int64_t dexterity, int64_t vitality)
 {
     return dexterity >= 200 && vitality >= 200;
 }

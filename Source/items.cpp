@@ -48,6 +48,7 @@
 #include "engine/world_tile.hpp"
 #include "function_ref.hpp"
 #include "game_mode.hpp"
+#include "two_fronts/rpg_rules.hpp"
 #include "headless_mode.hpp"
 #include "inv.h"
 #include "inv_iterators.hpp"
@@ -2945,6 +2946,10 @@ void CalcPlrAuricBonus(Player &player)
 
 {
 	if (&player == MyPlayer) {
+        if (HelysRpgMode()) {
+            MaxGold = two_fronts::rpg::HelysGoldStackCap;
+            return;
+        }
 		if (player.InvBody[INVLOC_AMULET].isEmpty() || player.InvBody[INVLOC_AMULET].IDidx != IDI_AURIC) {
 			const int half = MaxGold;
 			MaxGold = GOLD_MAX_LIMIT;

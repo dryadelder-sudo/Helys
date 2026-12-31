@@ -18,6 +18,7 @@
 #include "engine/render/scrollrt.h"
 #include "game_mode.hpp"
 #include "fp/fp_controls.hpp"
+#include "fp/fp_view.hpp"
 #include "gmenu.h"
 #include "inv.h"
 #include "panels/spell_book.hpp"
@@ -39,6 +40,8 @@ using SdlEventType = uint8_t;
 #endif
 
 VirtualGamepadEventHandler Handler(&VirtualGamepadState);
+bool ViewModeFingerOwned = false;
+SDL_FingerID ViewModeFinger {};
 
 Point ScaleToScreenCoordinates(float x, float y)
 {
@@ -199,6 +202,7 @@ bool HandleTouchEvent(const SDL_Event &event)
 #endif
 	) {
         fp::ResetTouchLook();
+        ViewModeFingerOwned = false;
 #ifdef __ANDROID__
         if (!IsDeactivateEvent(event)) {
             const bool active = VirtualGamepadState.isActive;
@@ -228,6 +232,16 @@ bool HandleTouchEvent(const SDL_Event &event)
     }
 #endif
 
+    // The mode buttons are independent of joystick and camera-look contacts.
+    if (IsFingerDown(event) && !ViewModeFingerOwned && fp::SelectViewModeAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
+        ViewModeFinger = FingerId(event.tfinger);
+        ViewModeFingerOwned = true;
+        return true;
+    }
+    if (ViewModeFingerOwned && (IsFingerUp(event) || IsFingerMotion(event)) && FingerId(event.tfinger) == ViewModeFinger) {
+        if (IsFingerUp(event)) ViewModeFingerOwned = false;
+        return true;
+    }
     // The joystick and HUD get first refusal, including their captured finger's motion/up.
 	if (Handler.Handle(event)) {
 		return false;

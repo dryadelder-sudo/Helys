@@ -16,10 +16,13 @@ int main()
         assert(HorizonDirectionalFrame(HorizonVisualState::Standby, direction) == direction * 2);
         assert(HorizonDirectionalFrame(HorizonVisualState::Block, direction) == direction * 2 + 1);
     }
-    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).x == -11);
-    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0, true).x == 11);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).x == -13);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0, true).x == 14);
     static_assert(!HorizonActorAnchor(HorizonVisualState::Standby, 6).behind);
     static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 2).behind);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).y == -25);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 2).x == -15);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 6).x == 15);
     constexpr auto empty = HorizonPoseCorrection(10, 10, [](int, int) { return false; });
     constexpr auto first = HorizonPoseCorrection(10, 10, [](int x, int y) { return x == 8 && y == 9; });
     constexpr auto second = HorizonPoseCorrection(10, 10, [](int x, int y) { return x == 11 && y == 12; });

@@ -102,14 +102,20 @@ int main()
 #endif
 
     using namespace devilution::two_fronts::rpg;
-    static_assert(BaseAttributeCap == 2000);
+    static_assert(BaseAttributeCap == 6000000000LL);
     static_assert(DifficultyHpMultiplier(7) == 16384);
     static_assert(DifficultyStatMultiplier(1) == 3 && DifficultyStatMultiplier(7) == 192);
     static_assert(FixedMonsterExperience(31666, 7, false) == 6079872);
     static_assert(CriticalPercent(1,0) == 200 && CriticalPercent(1,1) == 100);
     static_assert(CriticalPercent(100,99) == 200 && CriticalPercent(150,0) == 300);
     static_assert(CriticalPercent(524,99) == 3968 && CriticalPercent(525,99) == 4000);
-    static_assert(CriticalDamage(1000,MaxStat,99) == 40000);
+    static_assert(CriticalPercent(526,99) == 4032);
+    static_assert(CriticalPercent(1000,99) == 102400);
+    static_assert(CriticalDamage(1000,1000,99) == 1024000);
+    static_assert(CriticalDamage(1,5600,99) == (Stat{1} << 56));
+    static_assert(CriticalDamage(1000,MaxStat,99) == MaxStat);
+    static_assert(CriticalDamage(0,MaxStat,99) == 0);
+    static_assert(HelysGoldStackCap == 65535);
     static_assert(CriticalDamage(MaxStat,MaxStat,99) == MaxStat);
     static_assert(ArmorMitigate(1000,100) == 500);
     static_assert(ArmorMitigate(MaxStat,MaxStat) == 99);

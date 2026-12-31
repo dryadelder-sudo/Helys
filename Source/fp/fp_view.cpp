@@ -29,6 +29,10 @@
 #include "fp/fp_dungeon.hpp"
 #include "fp/fp_hell.hpp"
 #include "cursor.h"
+#include "automap.h"
+#include "diablo.h"
+#include "gmenu.h"
+#include "utils/display.h"
 #include "engine/demomode.h"
 #include "items.h"
 #include "monster.h"
@@ -1115,6 +1119,56 @@ void ToggleFirstPerson()
 		ResetViewState();
 	else
 		ReleaseInput();
+}
+
+namespace {
+constexpr int ViewButtonWidth = 52;
+constexpr int ViewButtonHeight = 24;
+constexpr int ViewButtonY = 5;
+constexpr int ViewButtonGap = 4;
+constexpr int ViewButtonGroupWidth = 2 * ViewButtonWidth + ViewButtonGap;
+
+bool ShowViewModeButtons()
+{
+    return gbRunGame && MyPlayer != nullptr && !IsPlayerInStore() && !gmenu_is_active() && !AutomapActive;
+}
+
+Rectangle ViewButtonRect(int width, bool firstPerson)
+{
+    return { { (width - ViewButtonGroupWidth) / 2 + (firstPerson ? ViewButtonWidth + ViewButtonGap : 0), ViewButtonY }, { ViewButtonWidth, ViewButtonHeight } };
+}
+} // namespace
+
+bool SelectViewModeAt(Point position)
+{
+    if (!ShowViewModeButtons())
+        return false;
+    for (const bool firstPerson : { false, true }) {
+        if (!ViewButtonRect(gnScreenWidth, firstPerson).contains(position))
+            continue;
+        if (firstPerson != (FirstPersonActive || ActivationPending))
+            ToggleFirstPerson();
+        return true;
+    }
+    return false;
+}
+
+void DrawViewModeButtons(const Surface &out)
+{
+    if (!ShowViewModeButtons() || out.w() < ViewButtonGroupWidth || out.h() < ViewButtonY + ViewButtonHeight)
+        return;
+    for (const bool firstPerson : { false, true }) {
+        const Rectangle rect = ViewButtonRect(out.w(), firstPerson);
+        const bool active = firstPerson == (FirstPersonActive || ActivationPending);
+        for (int y = 0; y < rect.size.height; ++y) {
+            for (int x = 0; x < rect.size.width; ++x) {
+                const bool edge = x == 0 || y == 0 || x == rect.size.width - 1 || y == rect.size.height - 1;
+                *out.at(rect.position.x + x, rect.position.y + y) = edge ? static_cast<uint8_t>(active ? PAL16_BLUE + 14 : PAL16_BLUE + 5) : 0;
+            }
+        }
+        DrawString(out, firstPerson ? "FPS" : "2D", rect,
+            { .flags = UiFlags::AlignCenter | UiFlags::VerticalCenter | (active ? UiFlags::ColorWhitegold : UiFlags::ColorWhite) });
+    }
 }
 
 void UpdateFirstPersonActivation()

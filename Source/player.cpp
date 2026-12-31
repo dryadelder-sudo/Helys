@@ -1794,10 +1794,7 @@ void ValidatePlayer()
 	int gt = 0;
 	for (int i = 0; i < myPlayer._pNumInv; i++) {
 		if (myPlayer.InvList[i]._itype == ItemType::Gold) {
-			int maxGold = GOLD_MAX_LIMIT;
-			if (gbIsHellfire) {
-				maxGold *= 2;
-			}
+			const int maxGold = HelysRpgMode() ? two_fronts::rpg::HelysGoldStackCap : GOLD_MAX_LIMIT * (gbIsHellfire ? 2 : 1);
 			if (myPlayer.InvList[i]._ivalue > maxGold) {
 				myPlayer.InvList[i]._ivalue = maxGold;
 			}
