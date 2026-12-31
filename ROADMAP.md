@@ -28,3 +28,9 @@
 - Approved controls follow [docs/CONTROLS.md](docs/CONTROLS.md); next feature implementation after current RPG native QA, verify real UI/camera/input across supported views.
 
 - R14 control implementation is in WIP `4c112198f743055b9d22ceaf17895e600ae3e2ab`; next native CPU QA then headless capture/runtime verification of actual platform UI. R13 CPU QA #12 passed. 3D ISO remains planned.
+
+## Next release — maintainer feedback and HUD requirements (2026-12-31)
+- Android device screenshot shows FPS weapon models positioned too low and partially behind the HUD. Maintainer accepts this for current release (unobstructed view); reports shield works nicely. Next release: correct camera-relative model placement/rotation and apply authorized weapon/shield textures; validate real headless frames across aspect ratios and Android overlay, preserving working block behavior. Device build SHA not independently identified from screenshot; no general acceptance claim.
+- Gatling motor/rotation and manual on/off have not yet been tested by maintainer; keep implemented behavior, verify both per-hand manual toggles, automatic spin-up and fire before deciding on corrections.
+- **Mana Overcharge slider must be directly in the in-game HUD**, accessible during play without opening a menu, on Android and Windows (touch, mouse and controller access). Use the existing shared persisted overcharge value and approved 1.0x–5.0x damage range, 0.1x steps; do not change resource formulas or introduce a second setting. Exact widget position/layout remains to be determined so it does not obscure combat/controls. Existing menu-only UI is insufficient.
+- Add separate DEV Godlike-only item spawner icon (no Tamed items). No new build or implementation dispatched for this planning update; next release requires explicit authorization.
