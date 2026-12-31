@@ -1,5 +1,8 @@
 # Pokračuj — Helys
 
+## Windows R26 dispatch — 2026-12-31
+Windows #2 [52959925986](https://github.com/dryadelder-sudo/Helys/actions/runs/52959925986) SUCCESS after 33m19s, source `a99bb98aac32df76ee2f430096139c5106ed4f54`; candidate artifact 18328614193 (19.1 MB), archive SHA256 `4c9d003c3bae7f9dc7eb5acbd7014adc27c0cd4722b929843d719dfdf27b0c93`; source kit 18329991159 (156 MB), SHA256 `46111d07379939997362aeae32c9fd8ad77ee574b5b2722a0716a2d961cbc279`. UI-observed CI success, not independently downloaded/rehashed or device-tested. Maintainer requested fresh Windows build with R26 Bottle fixes. Shared code already committed; Windows #3 [52964614047](https://github.com/dryadelder-sudo/Helys/actions/runs/52964614047) dispatched once on main at `454723ffe4292f8e361a339208ab11c689f03756` (same R26 game source as Android #6, docs-only changes since). GitHub confirmed queued. No cancellation, duplicate build, or further polling; no new Android dispatch. Device QA pending.
+
 ## Next release — maintainer feedback and HUD requirements (2026-12-31)
 - Android device screenshot shows FPS weapon models positioned too low and partially behind the HUD. Maintainer accepts this for current release (unobstructed view); reports shield works nicely. Next release: correct camera-relative model placement/rotation and apply authorized weapon/shield textures; validate real headless frames across aspect ratios and Android overlay, preserving working block behavior. Device build SHA not independently identified from screenshot; no general acceptance claim.
 - Gatling motor/rotation and manual on/off have not yet been tested by maintainer; keep implemented behavior, verify both per-hand manual toggles, automatic spin-up and fire before deciding on corrections.
