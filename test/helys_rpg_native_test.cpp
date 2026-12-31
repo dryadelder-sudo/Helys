@@ -5,6 +5,7 @@
 #include <iostream>
 
 #include "engine/assets.hpp"
+#include "controls/plrctrls.h"
 #include "game_mode.hpp"
 #include "headless_mode.hpp"
 #include "items.h"
@@ -71,6 +72,27 @@ int main(int argc, char **argv)
     player.SpdList[0]._iSeed = 123456;
     Require(player.HasInfiniteBottle(),"native Bottle recognition");
     Require(player.DepositInfiniteBottle(6000000000LL),"wide Bottle deposit");
+
+    // Real quick-use handler works with the bottle in inventory, not only in the belt.
+    Player &local = *MyPlayer;
+    local._pClass = HeroClass::Warrior;
+    local.SetResourceValues({3200,6400,3200,6400,640,1280,640,1280});
+    Require(!local.TryDepositPotion(IMISC_FULLHEAL), "no Bottle: keep ordinary pickup");
+    InitializeItem(local.InvList[0], static_cast<_item_indexes>(item->second));
+    local._pNumInv = 1;
+    Require(local.HasInfiniteBottle(), "inventory Bottle recognition");
+    Require(local.TryDepositPotion(IMISC_FULLREJUV, false) && local.infiniteBottleEnergy == 0, "potion preview is non-mutating");
+    Require(local.TryDepositPotion(IMISC_FULLREJUV) && local.infiniteBottleEnergy == 7680, "full rejuvenation deposits exact HP and mana once");
+    Require(!local.TryDepositPotion(IMISC_ELIXSTR), "elixirs remain physical items");
+    local.infiniteBottleEnergy = 640;
+    UseBeltItem(BeltItemType::Mana);
+    Require(local._pMana == 1280 && local._pHitPoints == 3200 && local.infiniteBottleEnergy == 0, "quick mana prioritizes mana from inventory Bottle");
+    local.infiniteBottleEnergy = 640;
+    UseBeltItem(BeltItemType::Healing);
+    Require(local._pHitPoints == 3840 && local.infiniteBottleEnergy == 0 && local.HasInfiniteBottle(), "quick health uses reusable Bottle");
+    local.infiniteBottleEnergy = MaxStat - 1;
+    Require(!local.TryDepositPotion(IMISC_FULLHEAL) && local.infiniteBottleEnergy == MaxStat - 1, "overflow keeps physical potion");
+    local = {};
 
     PlayerPack packed{};
     std::cout << "[QA] pack player\n";

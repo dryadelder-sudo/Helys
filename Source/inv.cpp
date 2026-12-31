@@ -1684,7 +1684,10 @@ void InvGetItem(Player &player, int ii)
 	CheckQuestItem(player, item);
 	item.updateRequiredStatsCacheForPlayer(player);
 
-	if (item._itype == ItemType::Gold && GoldAutoPlace(player, item)) {
+	if (player.TryDepositPotion(item._iMiscId)) {
+		if (MyPlayer == &player && *GetOptions().Audio.itemPickupSound)
+			PlaySFX(SfxID::GrabItem);
+	} else if (item._itype == ItemType::Gold && GoldAutoPlace(player, item)) {
 		if (MyPlayer == &player) {
 			// Non-gold items (or gold when you have a full inventory) go to the hand then provide audible feedback on
 			//  paste. To give the same feedback for auto-placed gold we play the sound effect now.
@@ -1758,7 +1761,9 @@ void AutoGetItem(Player &player, Item *itemPointer, int ii)
 	bool done;
 	bool autoEquipped = false;
 
-	if (item._itype == ItemType::Gold) {
+	if (player.TryDepositPotion(item._iMiscId)) {
+		done = true;
+	} else if (item._itype == ItemType::Gold) {
 		done = GoldAutoPlace(player, item);
 		if (!done) {
 			SetPlrHandGoldCurs(item);

@@ -316,7 +316,8 @@ struct Player {
 	two_fronts::rpg::Stat infiniteBottleEnergy = 0;
 	bool HasInfiniteBottle() const;
 	bool DepositInfiniteBottle(two_fronts::rpg::Stat energy);
-	void UseInfiniteBottle();
+	bool TryDepositPotion(item_misc_id potion, bool persistItem = true);
+	void UseInfiniteBottle(two_fronts::rpg::DamageKind priority = two_fronts::rpg::DamageKind::Physical);
 	void HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand = nullptr, bool spell = false);
     unsigned HelysResonanceCount() const;
     bool HelysAbsoluteBlock() const;

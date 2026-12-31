@@ -2326,6 +2326,11 @@ void plrctrls_after_game_logic()
 
 void UseBeltItem(BeltItemType type)
 {
+	if (MyPlayer == nullptr) return;
+	if (MyPlayer->HasInfiniteBottle() && MyPlayer->infiniteBottleEnergy > 0) {
+		MyPlayer->UseInfiniteBottle(type == BeltItemType::Healing ? two_fronts::rpg::DamageKind::Physical : two_fronts::rpg::DamageKind::Elemental);
+		return;
+	}
 	for (int i = 0; i < MaxBeltItems; i++) {
 		const Item &item = MyPlayer->SpdList[i];
 		if (item.isEmpty()) {

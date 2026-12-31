@@ -409,6 +409,9 @@ void PotionButtonRenderer::RenderPotion(RenderFunction renderFunction, const But
 
 std::optional<VirtualGamepadPotionType> PotionButtonRenderer::GetPotionType()
 {
+	const bool hasBottle = MyPlayer != nullptr && MyPlayer->HasInfiniteBottle();
+	if (hasBottle && MyPlayer->infiniteBottleEnergy > 0)
+		return GAMEPAD_FULL_REJUVENATION;
 	for (const Item &item : InspectPlayer->SpdList) {
 		if (item.isEmpty()) {
 			continue;
@@ -438,6 +441,8 @@ std::optional<VirtualGamepadPotionType> PotionButtonRenderer::GetPotionType()
 			return GAMEPAD_ARENA_POTION;
 	}
 
+	// Keep the quick-use control visible even when the reusable reserve is empty.
+	if (hasBottle) return GAMEPAD_FULL_REJUVENATION;
 	return std::nullopt;
 }
 

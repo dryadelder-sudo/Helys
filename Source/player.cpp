@@ -2290,7 +2290,37 @@ bool Player::DepositInfiniteBottle(two_fronts::rpg::Stat energy)
     return true;
 }
 
-void Player::UseInfiniteBottle()
+bool Player::TryDepositPotion(item_misc_id potion, bool persistItem)
+{
+    using namespace two_fronts::rpg;
+    if (HasInfiniteBottle()) {
+        constexpr Stat Cap = 10000 * 64;
+        Stat upper = -1;
+        switch (potion) {
+        case IMISC_HEAL: upper = Multiply(_pMaxHP, 4); break;
+        case IMISC_MANA: upper = Multiply(_pMaxMana, 4); break;
+        case IMISC_REJUV: upper = Add(Multiply(_pMaxHP, 4), Multiply(_pMaxMana, 4)); break;
+        case IMISC_FULLHEAL: upper = FullPotion(_pMaxHP, Cap); break;
+        case IMISC_FULLMANA: upper = FullPotion(_pMaxMana, Cap); break;
+        case IMISC_FULLREJUV: upper = FullRejuvenation(_pMaxHP, _pMaxMana, Cap); break;
+        default: break;
+        }
+        if (upper >= 0 && upper <= MaxStat - infiniteBottleEnergy) {
+            if (!persistItem) return true;
+            Stat amount = upper;
+            switch (potion) {
+            case IMISC_HEAL: amount = RollPartialLife(); break;
+            case IMISC_MANA: amount = RollPartialMana(); break;
+            case IMISC_REJUV: amount = Add(RollPartialLife(), RollPartialMana()); break;
+            default: break;
+            }
+            if (DepositInfiniteBottle(amount)) return true;
+        }
+    }
+    return false;
+}
+
+void Player::UseInfiniteBottle(two_fronts::rpg::DamageKind priority)
 {
     using namespace two_fronts::rpg;
     if (!HasInfiniteBottle() || _pHitPoints <= 0) return;
@@ -2298,7 +2328,7 @@ void Player::UseInfiniteBottle()
     Resources resources { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
     const auto priorHp = resources.hp.value;
     const auto priorMana = resources.mana.value;
-    UseBottle(resources, DamageKind::Physical); // HP-first when insufficient reserve
+    UseBottle(resources, priority); // manual inventory use defaults to HP-first
     const auto hpGain = resources.hp.value - priorHp;
     const auto manaGain = resources.mana.value - priorMana;
     _pHitPoints = resources.hp.value;
