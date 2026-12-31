@@ -73,6 +73,7 @@ void SelheroListSelect(size_t value);
 void SelheroListEsc();
 void SelheroLoadFocus(size_t value);
 void SelheroLoadSelect(size_t value);
+void SelheroStartGame(bool continueExistingGame);
 void SelheroNameSelect(size_t value);
 void SelheroNameEsc();
 void SelheroClassSelectorFocus(size_t value);
@@ -207,7 +208,7 @@ void SelheroListSelect(size_t value)
 		return;
 	}
 
-	SelheroLoadSelect(1);
+	SelheroStartGame(false);
 }
 
 void SelheroListEsc()
@@ -404,7 +405,7 @@ void SelheroNameSelect(size_t /*value*/)
 		AddSelHeroBackground();
 	} else {
 		if (gfnHeroCreate(&selhero_heroInfo)) {
-			SelheroLoadSelect(1);
+			SelheroStartGame(false);
 			return;
 		}
 		UiErrorOkDialog(_(/* TRANSLATORS: Error Message */ "Unable to create character."), vecSelHeroDialog);
@@ -425,9 +426,17 @@ void SelheroLoadFocus(size_t value)
 
 void SelheroLoadSelect(size_t value)
 {
+	// Only the saved-game Load/New Game dialog supplies this list.
+	if (value >= vecSelHeroDlgItems.size())
+		return;
+	SelheroStartGame(vecSelHeroDlgItems[value]->m_value == 0);
+}
+
+void SelheroStartGame(bool continueExistingGame)
+{
 	UiInitList_clear();
 	selhero_endMenu = true;
-	if (vecSelHeroDlgItems[value]->m_value == 0) {
+	if (continueExistingGame) {
 		selhero_result = SELHERO_CONTINUE;
 		return;
 	}
