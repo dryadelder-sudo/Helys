@@ -1531,7 +1531,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 	return validUniques;
 }
 
-_unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
+_unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0, bool recreateLegacyUnique = false)
 {
     if (!gbVanilla && !gbIsSpawn && !gbIsMultiplayer &&
         static_cast<size_t>(item.IDidx) < AllItemsList.size()) {
@@ -1539,7 +1539,7 @@ _unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
         const int mapping = AllItemsList[item.IDidx].iMappingId;
         const auto family = ItemFamily(mapping);
         if (family != NativeFamily::Invalid) {
-            const auto series = UniqueDropSeries(HelysUniqueRandomBelow(HelysUniqueDropDenominator, [] { return GenerateRandomNumber(); }));
+            const auto series = UniqueDropSeries(HelysUniqueRandomBelow(HelysUniqueDropDenominator, [] { return GenerateRandomNumber(); }), recreateLegacyUnique);
             const int uid = SelectNativeUniqueMapping(mapping,series);
             const auto it = UniqueItemMappingIdsToIndices.find(uid);
             return it == UniqueItemMappingIdsToIndices.end() ? UITEM_INVALID : static_cast<_unique_items>(it->second);
@@ -3502,7 +3502,7 @@ _item_indexes RndItemForMonsterLevel(int8_t monsterLevel)
 	});
 }
 
-void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t iseed, int lvl, int uper, bool onlygood, bool pregen, int uidOffset /*= 0*/, bool forceNotUnique /*= false*/)
+void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t iseed, int lvl, int uper, bool onlygood, bool pregen, int uidOffset /*= 0*/, bool forceNotUnique /*= false*/, bool recreateLegacyUnique /*= false*/)
 {
 	item._iSeed = iseed;
 	SetRndSeed(iseed);
@@ -3524,7 +3524,7 @@ void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t
 		if (iblvl != -1) {
 			_unique_items uid = UITEM_INVALID;
 			if (!forceNotUnique) {
-				uid = CheckUnique(item, iblvl, uper, uidOffset);
+				uid = CheckUnique(item, iblvl, uper, uidOffset, recreateLegacyUnique);
 			} else {
 				DiscardRandomValues(1);
 			}
@@ -3805,7 +3805,9 @@ void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t 
 	const bool pregen = (icreateinfo & CF_PREGEN) != 0;
 	auto uidOffset = static_cast<int>((item.dwBuff & CF_UIDOFFSET) >> 1);
 
-	SetupAllItems(player, item, idx, iseed, level, uper, onlygood, pregen, uidOffset, forceNotUnique);
+	// Previously saved uniques use the historical series cutoff. New rolls are a strict subset,
+	// so new uniques recreate identically as well. Non-uniques remain forceNotUnique.
+	SetupAllItems(player, item, idx, iseed, level, uper, onlygood, pregen, uidOffset, forceNotUnique, !forceNotUnique);
 	SetupItem(item);
 	gbIsHellfire = tmpIsHellfire;
 }
