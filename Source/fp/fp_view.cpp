@@ -1155,7 +1155,7 @@ void DrawViewEquipment(const Surface &out, const Player &player)
         const double fieldHeight = idle.height + (active.height-idle.height)*phase;
         const double wristX = idle.centerX + (active.centerX-idle.centerX)*phase;
         const double wristY = idle.bottomY + (active.bottomY-idle.bottomY)*phase-fieldHeight*.5;
-        const auto rig = HorizonGuardRig(phase, 1.8, 1.18);
+        const auto rig = HorizonViewGuardRig(phase, out.w(), out.h(), mirrored ? out.w()-wristX : wristX, wristY);
         const double scale = out.h()*.52;
         for (const auto hand : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT })
             if (player.HelysEquipItem(player.InvBody[hand]).kind == EquipKind::Horizon &&
@@ -1165,7 +1165,7 @@ void DrawViewEquipment(const Surface &out, const Player &player)
             WeaponScreenFace face;
             for (unsigned j=0;j<3;++j) {
                 const auto point = guard.points[j]-rig.wrist;
-                const double depth = std::max(.25, .92+point.forward);
+                const double depth = std::max(.25, HorizonViewGuardDepth+point.forward);
                 face.points[j] = { float(wristX+(mirrored ? -1. : 1.)*(-point.left*scale/depth)), float(wristY-point.z*scale/depth) };
                 face.reciprocalDepth[j] = 1./depth;
             }

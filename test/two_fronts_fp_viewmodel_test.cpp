@@ -67,4 +67,36 @@ int main() {
     unsigned triangles=0;
     EmitHorizonGuard(HorizonGuardRig(.5,1.8,1.18),[&](const HorizonGuardFace&){++triangles;});
     assert(triangles==96);
+    // Real R24 framebuffer showed a sleeve descending from the top in PM_BLOCK.
+    // In all nine poses, the mechanical arm must connect from below the field.
+    for(unsigned i=0;i<HorizonPoseCount;++i) {
+        const double phase=double(i)/(HorizonPoseCount-1);
+        for (const auto dims : {std::array<int,2>{640,352},std::array<int,2>{1920,952}}) {
+            const int w=dims[0],h=dims[1];
+            const auto idle=HorizonViewAnchor(HorizonVisualState::Standby,w,h);
+            const auto active=HorizonViewAnchor(HorizonVisualState::Block,w,h);
+            const double x=idle.centerX+(active.centerX-idle.centerX)*phase;
+            const double y=idle.bottomY+(active.bottomY-idle.bottomY)*phase
+                -(idle.height+(active.height-idle.height)*phase)*.5;
+            const auto rig=HorizonViewGuardRig(phase,w,h,x,y);
+            const auto project=[&](HorizonGuardPoint p) {
+                const double depth=HorizonViewGuardDepth+p.forward;
+                assert(depth>.25);
+                return std::array<double,2>{x-p.left*h*.52/depth,y-p.z*h*.52/depth};
+            };
+            assert(project(rig.shoulder)[1]>h && project(rig.elbow)[1]>y);
+            assert(std::abs(project(rig.shoulder)[0]-w*.10)<.01);
+            unsigned count=0;
+            EmitHorizonGuard(rig,[&](const HorizonGuardFace &f) {
+                ++count;
+                for(auto p:f.points) {
+                    const auto v=project(p);
+                    assert(v[1]>=y-h*.10);
+                    assert(std::isfinite(v[0])&&std::isfinite(v[1]));
+                }
+            });
+            assert(count==96);
+        }
+    }
+
 }

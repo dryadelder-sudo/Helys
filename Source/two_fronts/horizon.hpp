@@ -106,6 +106,24 @@ inline HorizonGuardJoints HorizonGuardRig(double pose,double bodyHeight,double f
         {-.10+.26*pose,.34-.13*pose,bodyHeight*(.54+.10*pose)},
         {anchor.forward,anchor.left,anchor.elevation+fieldHeight*.5},r};
 }
+// FPS has no visible actor shoulder: anchor the sleeve to the lower edge of
+// the camera, not the actor-local shoulder above the field. Construct the
+// same mesh from camera-local joints with a fixed screen-space shoulder and
+// elbow below the moving field. The caller mirrors the entire rig by hand.
+inline constexpr double HorizonViewGuardDepth = .92;
+inline HorizonGuardJoints HorizonViewGuardRig(double phase, int width, int height,
+    double wristX, double wristY)
+{
+    phase=HorizonGuardPhase(phase);
+    const double scale=std::max(1.,height*.52);
+    const auto joint=[&](double x,double y,double depth) {
+        return HorizonGuardPoint{depth-HorizonViewGuardDepth,
+            (wristX-x)*depth/scale,(wristY-y)*depth/scale};
+    };
+    return {joint(width*.10,height*1.15,.74),
+        joint(width*(.13+.13*phase),height*.96,.80),
+        {0.,0.,0.},.095};
+}
 struct HorizonGuardFace {std::array<HorizonGuardPoint,3> points;unsigned material;};
 // Native global palette ramps (gray, blue, gold); no source art needed.
 constexpr uint8_t HorizonGuardColor(unsigned face,bool gold) {
@@ -250,3 +268,4 @@ constexpr int HorizonManaCredit(HorizonVariant variant, int blockedDamage, int m
 }
 
 } // namespace devilution::two_fronts
+
