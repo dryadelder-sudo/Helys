@@ -12,14 +12,14 @@ namespace devilution::fp {
 /** @brief Whether the game view is rendered in first person instead of isometric. */
 [[nodiscard]] bool IsFirstPersonActive();
 
-/** @brief Switches first person on or off; in town, on as soon as its models are built (PrepareTown), the iso view playing meanwhile. */
+/** @brief Enables FPS; the ordinary 2D toggle is temporarily disabled. */
 void ToggleFirstPerson();
-/** @brief Draw and hit-test the shared 2D/FPS HUD controls. */
+/** @brief Retained hooks; the view selector is disabled while FPS-only. */
 void DrawViewModeButtons(const Surface &out);
 bool SelectViewModeAt(Point position);
 /** @brief Switches first person on once it was asked for and the town's models are built. Call once a frame. */
 void UpdateFirstPersonActivation();
-/** @brief Switches first person on as a game starts or loads, if the options say to (Start in First Person); before PrepareTown. */
+/** @brief Enables FPS as a normal game starts or loads; before PrepareTown. */
 void ApplyStartView();
 
 /**

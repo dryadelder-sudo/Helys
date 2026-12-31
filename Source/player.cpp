@@ -3980,7 +3980,7 @@ void SyncHelysFirearmEquipment(Player &player)
         }
     }
     if (player.firearmInput.SyncEquipment(ids)) {
-        for (auto &clock : player.firearmClocks) clock.CancelSpin();
+        for (auto &clock : player.firearmClocks) { clock.CancelSpin(); clock.ResetVisual(); }
         if (&player == MyPlayer) RefreshHelysZoom();
     }
 }

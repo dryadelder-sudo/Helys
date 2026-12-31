@@ -50,6 +50,9 @@
 #include "levels/gendung.h"
 #include "utils/clx_decode.hpp"
 #include "two_fronts/horizon_render.hpp"
+#include "fp/fp_weapon_model.hpp"
+#include "two_fronts/resonance.hpp"
+#include "two_fronts/native_gear.hpp"
 #include "utils/str_cat.hpp"
 
 namespace devilution::fp {
@@ -1075,6 +1078,106 @@ void DrawEntities(const Surface &out, const Projection &proj, const std::vector<
 	}
 }
 
+// Camera-local equipment; the world depth buffer and hitscan stay untouched.
+void DrawViewEquipment(const Surface &out, const Player &player)
+{
+    using namespace two_fronts;
+    using namespace first_person;
+    if (player._pmode == PM_DEATH || player.hasNoLife() || out.w() <= 0 || out.h() <= 0)
+        return;
+    static const auto models = [] {
+        std::array<WeaponModel, 3> result;
+        constexpr const char *paths[] = { "two_fronts/models/pistol.hwm", "two_fronts/models/sniper.hwm", "two_fronts/models/minigun.hwm" };
+        for (unsigned i = 0; i < result.size(); ++i) {
+            const auto asset = LoadAsset(paths[i]);
+            if (!asset || !ParseWeaponModel(reinterpret_cast<const uint8_t *>(asset->data.get()), asset->size, result[i]))
+                LogInfo("Helys FPS model unavailable: {}", paths[i]);
+        }
+        return result;
+    }();
+    const std::array<StarterItem, 2> equipped { player.EquippedFirearm(INVLOC_HAND_LEFT), player.EquippedFirearm(INVLOC_HAND_RIGHT) };
+    const bool dual = FindFirearm(equipped[0]) && FindFirearm(equipped[1]);
+    const bool zoom = HelysSniperZoomActive() && !dual;
+    const double progress = double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction;
+    const double bob = player.isWalking() ? std::sin(progress * 6.28318530718) * out.h() * .008 : 0.;
+    static std::vector<float> equipmentDepth;
+    equipmentDepth.assign(size_t(out.w()) * out.h(), 0.0F);
+    NearestColor.Prepare();
+    constexpr std::array<std::array<int,3>,5> tints {{ {{124,128,134}}, {{92,135,150}}, {{91,163,116}}, {{162,120,183}}, {{84,102,183}} }};
+    static const auto identity = [] {
+        std::array<uint8_t,256> result {};
+        for (unsigned i=0;i<result.size();++i) result[i]=static_cast<uint8_t>(i);
+        return result;
+    }();
+    // Native inventory's main hand (slot LEFT) appears on the viewer's right.
+    for (unsigned i=0;i<2;++i) {
+        const auto hand = i==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
+        const auto &item = player.InvBody[hand];
+        if (item.isEmpty() || !item._iStatFlag || !player.CanUseItem(item)) continue;
+        const auto id = equipped[i];
+        if (player.HelysEquipItem(item).kind == EquipKind::Horizon) continue;
+        const bool mirror = i==1;
+        if (FindFirearm(id) && !models[Family(id)].faces.empty()) {
+            const unsigned family = Family(id);
+            const auto &clock = player.firearmClocks[i];
+            const double age = clock.ShotAgeMs(id);
+            const double recoil = age < 180.0 ? (family==0 ? .19 : family==1 ? .13 : .045) * std::sin(3.14159265359 * std::pow(age / 180.0, .45)) : 0.;
+            auto faces = ProjectWeaponModel(models[family], family, out.w(), out.h(), bob, clock.RotorMilliradians(id)/1000.0, zoom, recoil, mirror);
+            const auto &tint = tints[AudioTier(id)];
+            for (auto &face : faces) {
+                if (dual) for (auto &point : face.points) {
+                    point[0] = point[0] * .72F + out.w() * .14F;
+                    point[1] = point[1] * .72F + out.h() * .28F;
+                }
+                const double k = .44 + .10 * face.shade;
+                const auto color = NearestColor(std::clamp(int(tint[0]*k),0,255), std::clamp(int(tint[1]*k),0,255), std::clamp(int(tint[2]*k),0,255));
+                RasterWeaponFace(out, face, color, equipmentDepth);
+            }
+            continue;
+        }
+        // Native equipment and a missing HWM use the already-equipped runtime
+        // CLX as fallback; no native game assets are bundled or reconstructed.
+        const bool shield = item._itype == ItemType::Shield;
+        const double block = shield ? HorizonBlockPose(player._pmode == PM_BLOCK, progress) : 0.;
+        const double swing = !shield && (player._pmode==PM_ATTACK || player._pmode==PM_RATTACK) ? std::sin(progress*3.14159265359) : 0.;
+        const double center = shield ? .20 + .23*block : .22 + .12*swing;
+        const int centerX = int(out.w()*(mirror ? center : 1.-center));
+        const int height = int(out.h()*(shield ? .48+.26*block : .60));
+        const int bottom = int(out.h()*(1.07-.09*(block+swing))+bob);
+        DrawScaledHorizon(out, GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM), identity.data(), centerX, bottom, height);
+    }
+    bool gold = false;
+    if (player.HasEquippedHorizon()) {
+        const double phase = HorizonGuardPhase(HorizonBlockPose(player._pmode == PM_BLOCK, progress));
+        const bool mirrored = HorizonOppositeHand(player);
+        const auto idle = HorizonViewAnchor(HorizonVisualState::Standby, out.w(), out.h(), mirrored);
+        const auto active = HorizonViewAnchor(HorizonVisualState::Block, out.w(), out.h(), mirrored);
+        const double fieldHeight = idle.height + (active.height-idle.height)*phase;
+        const double wristX = idle.centerX + (active.centerX-idle.centerX)*phase;
+        const double wristY = idle.bottomY + (active.bottomY-idle.bottomY)*phase-fieldHeight*.5;
+        const auto rig = HorizonGuardRig(phase, 1.8, 1.18);
+        const double scale = out.h()*.52;
+        for (const auto hand : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT })
+            if (player.HelysEquipItem(player.InvBody[hand]).kind == EquipKind::Horizon &&
+                two_fronts::EquippedHorizonVariant(player.InvBody[hand]) == HorizonVariant::Event)
+                gold = true;
+        EmitHorizonGuard(rig, [&](const HorizonGuardFace &guard) {
+            WeaponScreenFace face;
+            for (unsigned j=0;j<3;++j) {
+                const auto point = guard.points[j]-rig.wrist;
+                const double depth = std::max(.25, .92+point.forward);
+                face.points[j] = { float(wristX+(mirrored ? -1. : 1.)*(-point.left*scale/depth)), float(wristY-point.z*scale/depth) };
+                face.reciprocalDepth[j] = 1./depth;
+            }
+            const auto v = guard.material;
+            const auto color = v==4 ? (gold ? NearestColor(230,173,42) : NearestColor(30,203,230)) :
+                NearestColor(56+int(v)*24,62+int(v)*24,68+int(v)*24);
+            RasterWeaponFace(out, face, color, equipmentDepth);
+        });
+    }
+    DrawHorizonFirstPerson(out, player, gold);
+}
+
 void DrawCrosshair(const Surface &out)
 {
 	const int cx = out.w() / 2;
@@ -1106,88 +1209,43 @@ bool IsFirstPersonActive()
 
 void ToggleFirstPerson()
 {
-	if (ActivationPending) {
-		ActivationPending = false; // pressed again before it came on: it stays off
-		return;
-	}
-	if (!FirstPersonActive && IsTownBuilding()) {
-		ActivationPending = true;
-		return;
-	}
-	FirstPersonActive = !FirstPersonActive;
-	if (FirstPersonActive)
-		ResetViewState();
-	else
-		ReleaseInput();
-}
-
-namespace {
-constexpr int ViewButtonWidth = 52;
-constexpr int ViewButtonHeight = 24;
-constexpr int ViewButtonY = 5;
-constexpr int ViewButtonGap = 4;
-constexpr int ViewButtonGroupWidth = 2 * ViewButtonWidth + ViewButtonGap;
-
-bool ShowViewModeButtons()
-{
-    return gbRunGame && MyPlayer != nullptr && !IsPlayerInStore() && !gmenu_is_active() && !AutomapActive;
-}
-
-Rectangle ViewButtonRect(int width, bool firstPerson)
-{
-    return { { (width - ViewButtonGroupWidth) / 2 + (firstPerson ? ViewButtonWidth + ViewButtonGap : 0), ViewButtonY }, { ViewButtonWidth, ViewButtonHeight } };
-}
-} // namespace
-
-bool SelectViewModeAt(Point position)
-{
-    if (!ShowViewModeButtons())
-        return false;
-    for (const bool firstPerson : { false, true }) {
-        if (!ViewButtonRect(gnScreenWidth, firstPerson).contains(position))
-            continue;
-        if (firstPerson != (FirstPersonActive || ActivationPending))
-            ToggleFirstPerson();
-        return true;
+    // Temporarily FPS-only in normal play; non-game demo path remains intact.
+    if (demo::IsRunning() || demo::IsRecording() || FirstPersonActive)
+        return;
+    if (IsTownBuilding()) {
+        ActivationPending = true;
+        return;
     }
+    FirstPersonActive = true;
+    ResetViewState();
+}
+
+bool SelectViewModeAt(Point)
+{
     return false;
 }
 
-void DrawViewModeButtons(const Surface &out)
+void DrawViewModeButtons(const Surface &)
 {
-    if (!ShowViewModeButtons() || out.w() < ViewButtonGroupWidth || out.h() < ViewButtonY + ViewButtonHeight)
-        return;
-    for (const bool firstPerson : { false, true }) {
-        const Rectangle rect = ViewButtonRect(out.w(), firstPerson);
-        const bool active = firstPerson == (FirstPersonActive || ActivationPending);
-        for (int y = 0; y < rect.size.height; ++y) {
-            for (int x = 0; x < rect.size.width; ++x) {
-                const bool edge = x == 0 || y == 0 || x == rect.size.width - 1 || y == rect.size.height - 1;
-                *out.at(rect.position.x + x, rect.position.y + y) = edge ? static_cast<uint8_t>(active ? PAL16_BLUE + 14 : PAL16_BLUE + 5) : 0;
-            }
-        }
-        DrawString(out, firstPerson ? "FPS" : "2D", rect,
-            { .flags = UiFlags::AlignCenter | UiFlags::VerticalCenter | (active ? UiFlags::ColorWhitegold : UiFlags::ColorWhite) });
-    }
+    // The disabled 2D and redundant FPS selector are not interactive.
 }
 
 void UpdateFirstPersonActivation()
 {
-	if (ActivationPending && !IsTownBuilding()) {
-		ActivationPending = false;
-		FinishTownBuild();
-		ToggleFirstPerson();
-	}
+    if (ActivationPending && !IsTownBuilding()) {
+        ActivationPending = false;
+        FinishTownBuild();
+        ToggleFirstPerson();
+    }
 }
 
 void ApplyStartView()
 {
-	// Not for a demo: it records and replays the original view's clicks.
-	if (FirstPersonActive || !*GetOptions().Gameplay.startInFirstPerson || demo::IsRunning() || demo::IsRecording())
-		return;
-	ActivationPending = false;
-	FirstPersonActive = true;
-	ResetViewState();
+    if (FirstPersonActive || demo::IsRunning() || demo::IsRecording())
+        return;
+    ActivationPending = false;
+    FirstPersonActive = true;
+    ResetViewState();
 }
 
 void DrawFirstPersonView(const Surface &out)
@@ -1246,7 +1304,7 @@ void DrawFirstPersonView(const Surface &out)
 	lap(2);
 	DrawEntities(out, proj, zBuffer, &depthBuffer);
 	if (MyPlayer != nullptr)
-		two_fronts::DrawHorizonFirstPerson(out, *MyPlayer);
+		DrawViewEquipment(out, *MyPlayer);
 	lap(3);
 	if (timePhases) {
 		for (size_t i = 0; i < phase.size(); i++)
