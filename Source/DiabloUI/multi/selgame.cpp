@@ -32,6 +32,7 @@
 #include "multi.h"
 #include "options.h"
 #include "storm/storm_net.hpp"
+#include "two_fronts/rpg_rules.hpp"
 #include "utils/format.hpp"
 #include "utils/language.h"
 #include "utils/str_cat.hpp"
@@ -340,7 +341,15 @@ void selgame_GameSelection_Select(size_t value)
 		vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Nightmare"), DIFF_NIGHTMARE));
 		vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Hell"), DIFF_HELL));
 
-		vecSelGameDialog.push_back(std::make_unique<UiList>(vecSelGameDlgItems, vecSelGameDlgItems.size(), uiPosition.x + 300, (uiPosition.y + 282), 295, 26, UiFlags::AlignCenter | UiFlags::FontSize24 | UiFlags::ColorUiGold));
+		const bool extended = !selhero_isMultiPlayer && !gbVanilla && !gbIsSpawn;
+        if (extended) {
+            vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Inferno"), DIFF_INFERNO));
+            vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Abyss"), DIFF_ABYSS));
+            vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Cataclysm"), DIFF_CATACLYSM));
+            vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Apocalypse"), DIFF_APOCALYPSE));
+            vecSelGameDlgItems.push_back(std::make_unique<UiListItem>(_("Helys"), DIFF_HELYS));
+        }
+        vecSelGameDialog.push_back(std::make_unique<UiList>(vecSelGameDlgItems, vecSelGameDlgItems.size(), uiPosition.x + 300, uiPosition.y + (extended ? 254 : 282), 295, extended ? 20 : 26, UiFlags::AlignCenter | (extended ? UiFlags::FontSize12 : UiFlags::FontSize24) | UiFlags::ColorUiGold));
 
 		const SDL_Rect rect5 = { (Sint16)(uiPosition.x + 299), (Sint16)(uiPosition.y + 427), 140, 35 };
 		vecSelGameDialog.push_back(std::make_unique<UiArtTextButton>(_("OK"), &UiFocusNavigationSelect, rect5, UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::FontSize30 | UiFlags::ColorUiGold));
@@ -408,7 +417,16 @@ void selgame_Diff_Focus(size_t value)
 		CopyUtf8(selgame_Label, _("Hell"), sizeof(selgame_Label));
 		CopyUtf8(selgame_Description, _("Hell Difficulty\nThe most powerful of the underworld's creatures lurk at the gateway into Hell. Only the most experienced characters should venture in this realm."), sizeof(selgame_Description));
 		break;
+	default: break;
 	}
+	if (!selhero_isMultiPlayer && !gbVanilla && !gbIsSpawn) {
+        const auto difficulty = static_cast<unsigned>(vecSelGameDlgItems[value]->m_value);
+        const char *names[] = {"Normal","Nightmare","Hell","Inferno","Abyss","Cataclysm","Apocalypse","Helys"};
+        if (difficulty < two_fronts::rpg::FixedDifficultyCount) {
+            CopyUtf8(selgame_Label, _(names[difficulty]), sizeof(selgame_Label));
+            CopyUtf8(selgame_Description, FormatRuntime(_("Monster HP: {}x\nDamage, armor, level and XP: {}x"), two_fronts::rpg::DifficultyHpMultiplier(difficulty), two_fronts::rpg::DifficultyStatMultiplier(difficulty)), sizeof(selgame_Description));
+        }
+    }
 	CopyUtf8(selgame_Description, WordWrapString(selgame_Description, DESCRIPTION_WIDTH), sizeof(selgame_Description));
 }
 

@@ -1,3 +1,4 @@
+#include "player.h"
 /**
  * @file cursor.cpp
  *
@@ -272,7 +273,7 @@ bool TrySelectPixelBased(Point tile)
 		const Point renderPosition = GetScreenPosition(renderingTile) + renderingOffset;
 		Point spriteTopLeft = renderPosition - Displacement { 0, sprite.height() };
 		Size spriteSize = { sprite.width(), sprite.height() };
-		if (*GetOptions().Graphics.zoom) {
+		if (HelysWorldZoomed()) {
 			spriteSize *= 2;
 			spriteTopLeft *= 2;
 		}
@@ -280,7 +281,7 @@ bool TrySelectPixelBased(Point tile)
 		if (!spriteCoords.contains(MousePosition))
 			return false;
 		Point pointInSprite = Point { 0, 0 } + (MousePosition - spriteCoords.position);
-		if (*GetOptions().Graphics.zoom)
+		if (HelysWorldZoomed())
 			pointInSprite /= 2;
 		return IsPointWithinClx(pointInSprite, sprite);
 	};
@@ -709,7 +710,7 @@ void AlterMousePositionViaScrolling(Point &screenPosition, Rectangle mainPanel)
  */
 void AlterMousePositionViaZoom(Point &screenPosition)
 {
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		screenPosition.x /= 2;
 		screenPosition.y /= 2;
 	}
@@ -765,7 +766,7 @@ Point ConvertToTileGrid(Point &screenPosition)
 		currentTile.y++;
 	}
 
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		screenPosition.y -= TILE_HEIGHT / 4;
 	}
 

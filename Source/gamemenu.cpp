@@ -5,6 +5,10 @@
  */
 #include "gamemenu.h"
 
+#include <array>
+#include <cstdio>
+#include "two_fronts/overcharge.hpp"
+
 #ifdef USE_SDL3
 #include <SDL3/SDL_timer.h>
 #endif
@@ -44,6 +48,8 @@ void GamemenuMusicVolume(bool bActivate);
 void GamemenuSoundVolume(bool bActivate);
 void GamemenuBrightness(bool bActivate);
 void GamemenuSpeed(bool bActivate);
+void GamemenuOvercharge(bool bActivate);
+void GamemenuCombat(bool bActivate);
 
 /** Contains the game menu items of the single player menu. */
 TMenuItem sgSingleMenu[] = {
@@ -73,10 +79,17 @@ TMenuItem sgOptionsMenu[] = {
 	{ GMENU_ENABLED | GMENU_SLIDER, nullptr,             &GamemenuMusicVolume  },
 	{ GMENU_ENABLED | GMENU_SLIDER, nullptr,             &GamemenuSoundVolume  },
 	{ GMENU_ENABLED | GMENU_SLIDER, N_("Gamma"),         &GamemenuBrightness   },
-	{ GMENU_ENABLED | GMENU_SLIDER, N_("Speed"),         &GamemenuSpeed        },
+	{ GMENU_ENABLED               , N_("Combat / Speed"), &GamemenuCombat },
 	{ GMENU_ENABLED               , N_("Previous Menu"), &GamemenuPrevious     },
 	{ GMENU_ENABLED               , nullptr,             nullptr               },
 	// clang-format on
+};
+// Keep the options menu within the original five-row viewport at 480p.
+TMenuItem sgCombatMenu[] = {
+    { GMENU_ENABLED | GMENU_SLIDER, N_("Speed"), &GamemenuSpeed },
+    { GMENU_ENABLED | GMENU_SLIDER, N_("Overcharge"), &GamemenuOvercharge },
+    { GMENU_ENABLED, N_("Previous Menu"), &GamemenuOptions },
+    { GMENU_ENABLED, nullptr, nullptr },
 };
 /** Specifies the menu names for music enabled and disabled. */
 const char *const MusicToggleNames[] = {
@@ -158,23 +171,23 @@ void GamemenuGetBrightness()
 void GamemenuGetSpeed()
 {
 	if (gbIsMultiplayer) {
-		sgOptionsMenu[3].removeFlags(GMENU_ENABLED | GMENU_SLIDER);
+		sgCombatMenu[0].removeFlags(GMENU_ENABLED | GMENU_SLIDER);
 		if (sgGameInitInfo.nTickRate >= 50)
-			sgOptionsMenu[3].pszStr = _("Speed: Fastest").data();
+			sgCombatMenu[0].pszStr = _("Speed: Fastest").data();
 		else if (sgGameInitInfo.nTickRate >= 40)
-			sgOptionsMenu[3].pszStr = _("Speed: Faster").data();
+			sgCombatMenu[0].pszStr = _("Speed: Faster").data();
 		else if (sgGameInitInfo.nTickRate >= 30)
-			sgOptionsMenu[3].pszStr = _("Speed: Fast").data();
+			sgCombatMenu[0].pszStr = _("Speed: Fast").data();
 		else if (sgGameInitInfo.nTickRate == 20)
-			sgOptionsMenu[3].pszStr = _("Speed: Normal").data();
+			sgCombatMenu[0].pszStr = _("Speed: Normal").data();
 		return;
 	}
 
-	sgOptionsMenu[3].addFlags(GMENU_ENABLED | GMENU_SLIDER);
+	sgCombatMenu[0].addFlags(GMENU_ENABLED | GMENU_SLIDER);
 
-	sgOptionsMenu[3].pszStr = _("Speed").data();
-	gmenu_slider_steps(&sgOptionsMenu[3], 46);
-	gmenu_slider_set(&sgOptionsMenu[3], 20, 50, sgGameInitInfo.nTickRate);
+	sgCombatMenu[0].pszStr = _("Speed").data();
+	gmenu_slider_steps(&sgCombatMenu[0], 46);
+	gmenu_slider_set(&sgCombatMenu[0], 20, 50, sgGameInitInfo.nTickRate);
 }
 
 int GamemenuSliderBrightness()
@@ -182,12 +195,43 @@ int GamemenuSliderBrightness()
 	return gmenu_slider_get(&sgOptionsMenu[2], 0, 100);
 }
 
+std::array<char, 24> OverchargeLabel {};
+void GamemenuGetOvercharge()
+{
+    auto &item = sgCombatMenu[1];
+    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) {
+        item.removeFlags(GMENU_ENABLED | GMENU_SLIDER);
+        item.pszStr = N_("Overcharge");
+        return;
+    }
+    const auto step = two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge);
+    item.addFlags(GMENU_ENABLED | GMENU_SLIDER);
+    gmenu_slider_steps(&item, 40);
+    gmenu_slider_set(&item, 10, 50, step);
+    std::snprintf(OverchargeLabel.data(), OverchargeLabel.size(), "OC %d.%dx", step/10, step%10);
+    item.pszStr = OverchargeLabel.data();
+}
+void GamemenuOvercharge(bool bActivate)
+{
+    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) return;
+    const auto step = bActivate ? (*GetOptions().Gameplay.helysOvercharge == 10 ? 50 : 10) : two_fronts::overcharge::Clamp(gmenu_slider_get(&sgCombatMenu[1], 10, 50));
+    GetOptions().Gameplay.helysOvercharge.SetValue(step);
+    GamemenuGetOvercharge();
+}
+
+void GamemenuCombat(bool bActivate)
+{
+    if (!bActivate) return;
+    GamemenuGetSpeed();
+    GamemenuGetOvercharge();
+    gmenu_set_items(sgCombatMenu, nullptr);
+}
+
 void GamemenuOptions(bool /*bActivate*/)
 {
 	GamemenuGetMusic();
 	GamemenuGetSound();
 	GamemenuGetBrightness();
-	GamemenuGetSpeed();
 	gmenu_set_items(sgOptionsMenu, nullptr);
 }
 
@@ -268,9 +312,9 @@ void GamemenuSpeed(bool bActivate)
 			sgGameInitInfo.nTickRate = 20;
 		else
 			sgGameInitInfo.nTickRate = 50;
-		gmenu_slider_set(&sgOptionsMenu[3], 20, 50, sgGameInitInfo.nTickRate);
+		gmenu_slider_set(&sgCombatMenu[0], 20, 50, sgGameInitInfo.nTickRate);
 	} else {
-		sgGameInitInfo.nTickRate = gmenu_slider_get(&sgOptionsMenu[3], 20, 50);
+		sgGameInitInfo.nTickRate = gmenu_slider_get(&sgCombatMenu[0], 20, 50);
 	}
 
 	GetOptions().Gameplay.tickRate.SetValue(sgGameInitInfo.nTickRate);

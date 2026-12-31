@@ -1,0 +1,7 @@
+# RPG64 / Infinite Bottle R4 — native source candidate
+
+Previous R3: 3682c363589eae281c42d851371a6cde3515cf51; CPU QA #4 completed successfully (11 contracts and full native compile): https://github.com/dryadelder-sudo/Helys/actions/runs/52716955364. No game runtime test.
+
+R4 widens native player primary stats, unallocated points, equipment combat affixes, hit/block/armor calculations, direct melee/ranged/firearm damage, projectile transport, monster HP/damage/armor, level storage (uint32, data table budget 1,000,000) and signed arithmetic. New HRP3/HIR2 records extend old resource records, and marker-tagged monster/missile fields extend native saves; older records use legacy values. Network mirrors remain legacy-width, not a wide multiplayer protocol. Existing gameplay stat/HP/mana caps and experience curve are not intentionally changed. Monster difficulty scaling no longer intentionally wraps through uint8.
+
+Native compile and game save roundtrip still require validation. Formula/save-contract tests do not establish native integration. Remaining: actual spell damage/penetration and all leech eligibility, Phase Through runtime with agreed timing, full unique catalog effects, remaining narrowed paths and save/load migration validation. Do not mark RPG64/Bottle complete. No headless/MPQ, Overcharge, Vulkan, Android or Windows release. Next: read exact R4 compile result, fix actual compiler failures, complete the remaining native implementation, then only upon explicit authorization run game runtime.

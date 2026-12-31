@@ -38,6 +38,13 @@ void RemoveEmptyInventory(Player &player);
 std::expected<void, std::string> LoadGame(bool firstflag);
 void SaveHotkeys(SaveWriter &saveWriter, const Player &player);
 void SaveHeroItems(SaveWriter &saveWriter, Player &player);
+#ifdef HELYS_NATIVE_RPG_QA
+// Exercise the actual game-player record without constructing a world or renderer.
+void SaveHelysQaPlayerRecord(SaveWriter &writer, const Player &player);
+bool LoadHelysQaPlayerRecord(uint32_t saveNum, Player &player);
+void SaveHelysQaMissileRecord(SaveWriter &writer);
+bool LoadHelysQaMissileRecord(uint32_t saveNum);
+#endif
 void SaveGameData(SaveWriter &saveWriter);
 void SaveGame();
 void SaveLevel(SaveWriter &saveWriter);

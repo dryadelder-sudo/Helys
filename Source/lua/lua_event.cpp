@@ -1,6 +1,8 @@
 #include "lua/lua_event.hpp"
 
+#include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -74,16 +76,20 @@ void StoreOpened(std::string_view name)
 	CallLuaEvent("StoreOpened", name);
 }
 
-void OnMonsterTakeDamage(const Monster *monster, int damage, int damageType)
+void OnMonsterTakeDamage(const Monster *monster, int64_t damage, int damageType)
 {
 	CallLuaEvent("OnMonsterTakeDamage", monster, damage, damageType);
 }
 
-void OnPlayerGainExperience(const Player *player, uint32_t exp)
+void OnPlayerGainExperience(const Player *player, uint64_t exp)
 {
-	CallLuaEvent("OnPlayerGainExperience", player, exp);
+    // Lua integer is signed; larger uint64 values are passed as exact decimal strings, never rounded.
+    if (exp <= static_cast<uint64_t>(std::numeric_limits<lua_Integer>::max()))
+        CallLuaEvent("OnPlayerGainExperience", player, static_cast<lua_Integer>(exp));
+    else
+        CallLuaEvent("OnPlayerGainExperience", player, std::to_string(exp));
 }
-void OnPlayerTakeDamage(const Player *player, int damage, int damageType)
+void OnPlayerTakeDamage(const Player *player, int64_t damage, int damageType)
 {
 	CallLuaEvent("OnPlayerTakeDamage", player, damage, damageType);
 }

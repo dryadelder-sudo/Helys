@@ -18,21 +18,66 @@ jobs:
       - name: Install Linux development dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++-14 libsdl2-dev libsodium-dev libpng-dev libbz2-dev
+          sudo apt-get install -y cmake ninja-build g++-14 gdb libsdl2-dev libsodium-dev libpng-dev libbz2-dev
       - name: Verify native contracts
         run: |
           set -eu
           mkdir -p /tmp/helys-tests
-          for name in class_menu class mk1_scale native_binding_plan sono_laser native_firearms dual_fire firearm_trace equip_policy; do
+          for name in class_menu class mk1_scale native_binding_plan sono_laser native_firearms dual_fire firearm_trace equip_policy resonance horizon; do
             g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource "test/two_fronts_${name}_test.cpp" -o "/tmp/helys-tests/$name"
             "/tmp/helys-tests/$name"
           done
+          g++-14 -std=c++20 -Wall -Wextra -Werror -fsanitize=undefined -ISource test/two_fronts_rpg_rules_test.cpp -o /tmp/helys-tests/rpg_rules
+          /tmp/helys-tests/rpg_rules
+          g++-14 -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -ISource test/two_fronts_rpg_save_test.cpp -o /tmp/helys-tests/rpg_save
+          /tmp/helys-tests/rpg_save
+          g++-14 -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -ISource test/two_fronts_overcharge_test.cpp -o /tmp/helys-tests/overcharge
+          /tmp/helys-tests/overcharge
       - name: Configure CPU development target
         run: >-
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DDEBUG=ON -DBUILD_TESTING=OFF -DNONET=ON
+          -DDEBUG=ON -DBUILD_TESTING=OFF -DNONET=ON -DHELYS_NATIVE_RPG_QA=ON
           -DDEVILUTIONX_SYSTEM_LUA=OFF -DDEVILUTIONX_STATIC_LUA=ON
           -DDEVILUTIONX_DISABLE_EXCEPTIONS=ON -DDEVILUTIONX_DISABLE_RTTI=ON
       - name: Compile native CPU target
-        run: cmake --build build --parallel 2
+        run: cmake --build build --parallel 2 -- -k 0
+      - name: Native packed hero, Bottle and actual save archive roundtrip
+        run: |
+          save_dir="$(mktemp -d)"
+          # One execution, with the original exit code and a backtrace on a crash.
+          # The isolated save directory is unchanged; do not skip assertions.
+          gdb --batch --return-child-result \
+            -ex 'set pagination off' \
+            -ex 'set confirm off' \
+            -ex 'run' \
+            -ex 'python if gdb.selected_inferior().threads(): gdb.execute("thread apply all bt")' \
+            --args ./build/helys_rpg_native_test "$save_dir"
+      - name: Package isolated CPU renderer for local QA (no game data)
+        run: |
+          set -eu
+          staging="$(mktemp -d)"
+          cp build/devilutionx "$staging/devilutionx"
+          strip --strip-debug "$staging/devilutionx"
+          test -d build/assets
+          cp -a build/assets "$staging/assets"
+          if test -d build/mods; then cp -a build/mods "$staging/mods"; fi
+          cp LICENSE.md "$staging/LICENSE.md"
+          mkdir -p "$staging/fp-tools/selftest"
+          cp fp-tools/selftest/headless.sh "$staging/fp-tools/selftest/"
+          # Only compiled program and repository-supplied assets; no user archives or saves.
+          if find "$staging" -type f \( -iname 'diabdat.mpq' -o -iname 'hellfire.mpq' -o -iname 'hfmonk.mpq' -o -iname 'hfvoice.mpq' -o -iname 'hfmusic.mpq' -o -iname '*.sv' \) | grep -q .; then
+            echo "Unexpected game data or save in QA package"; exit 1
+          fi
+          git rev-parse HEAD > "$staging/SOURCE_SHA"
+          ldd "$staging/devilutionx" > "$staging/RUNTIME_LIBRARIES"
+          tar -C "$staging" -czf helys-cpu-qa.tar.gz .
+          sha256sum helys-cpu-qa.tar.gz > helys-cpu-qa.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: helys-cpu-qa-${{ github.sha }}
+          path: |
+            helys-cpu-qa.tar.gz
+            helys-cpu-qa.tar.gz.sha256
+          retention-days: 7
+          if-no-files-found: error

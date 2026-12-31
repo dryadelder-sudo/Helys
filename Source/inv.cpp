@@ -2190,6 +2190,11 @@ bool UseInvItem(int cii)
 
 	CloseGoldDrop();
 
+	if (item->_iMiscId == IMISC_INFINITE_BOTTLE) {
+		player.UseInfiniteBottle();
+		return true; // reusable, never remove the item
+	}
+
 	if (item->isScroll() && leveltype == DTYPE_TOWN && !GetSpellData(item->_iSpell).isAllowedInTown()) {
 		return true;
 	}

@@ -45,6 +45,7 @@ extern DVL_API_FOR_TEST bool gbIsSpawn;
 extern DVL_API_FOR_TEST bool gbIsHellfire;
 /** Indicate if we want vanilla savefiles */
 extern DVL_API_FOR_TEST bool gbVanilla;
+inline bool HelysRpgMode() { return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer; }
 /** Whether the Hellfire mode is required (forced). */
 extern bool forceHellfire;
 

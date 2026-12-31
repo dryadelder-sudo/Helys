@@ -14,6 +14,7 @@
 #include "engine/render/clx_render.hpp"
 #include "engine/render/primitive_render.hpp"
 #include "game_mode.hpp"
+#include "two_fronts/rpg_rules.hpp"
 #include "options.h"
 #include "utils/language.h"
 #include "utils/str_cat.hpp"
@@ -94,10 +95,10 @@ void DrawMonsterHealthBar(const Surface &out)
 
 	const int border = 3;
 
-	int multiplier = 0;
-	int currLife = monster.hitPoints;
+	int64_t multiplier = 0;
+	auto currLife = monster.hitPoints;
 	// lifestealing monsters can reach HP exceeding their max
-	if (monster.hitPoints > monster.maxHitPoints) {
+	if (monster.maxHitPoints > 0 && monster.hitPoints > monster.maxHitPoints) {
 		multiplier = monster.hitPoints / monster.maxHitPoints;
 		currLife = monster.hitPoints - monster.maxHitPoints * multiplier;
 		if (currLife == 0 && multiplier > 0) {
@@ -108,7 +109,7 @@ void DrawMonsterHealthBar(const Surface &out)
 
 	RenderClxSprite(out, (*healthBox)[0], position);
 	DrawHalfTransparentRectTo(out, position.x + border, position.y + border, width - (border * 2), height - (border * 2));
-	const int barProgress = (barWidth * currLife) / monster.maxHitPoints;
+	const int barProgress = two_fronts::rpg::Gauge(currLife, monster.maxHitPoints, barWidth);
 	if (barProgress != 0) {
 		RenderClxSprite(
 		    out.subregion(position.x + border + 1, position.y + border + 1, barProgress, height - (border * 2) - 2),

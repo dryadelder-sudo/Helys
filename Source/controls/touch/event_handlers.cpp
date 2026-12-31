@@ -1,3 +1,4 @@
+#include "player.h"
 #include "controls/touch/event_handlers.h"
 
 #ifdef USE_SDL3
@@ -10,12 +11,14 @@
 #include "automap.h"
 #include "control/control.hpp"
 #include "controls/plrctrls.h"
+#include "controls/control_mode.hpp"
 #include "cursor.h"
 #include "diablo.h"
 #include "engine/render/primitive_render.hpp"
 #include "engine/render/scrollrt.h"
 #include "game_mode.hpp"
 #include "fp/fp_controls.hpp"
+#include "fp/fp_view.hpp"
 #include "gmenu.h"
 #include "inv.h"
 #include "panels/spell_book.hpp"
@@ -37,6 +40,8 @@ using SdlEventType = uint8_t;
 #endif
 
 VirtualGamepadEventHandler Handler(&VirtualGamepadState);
+bool ViewModeFingerOwned = false;
+SDL_FingerID ViewModeFinger {};
 
 Point ScaleToScreenCoordinates(float x, float y)
 {
@@ -196,10 +201,48 @@ bool HandleTouchEvent(const SDL_Event &event)
 	    || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
 #endif
 	) {
-		fp::ResetTouchLook();
-	}
+        fp::ResetTouchLook();
+        ViewModeFingerOwned = false;
+#ifdef __ANDROID__
+        if (!IsDeactivateEvent(event)) {
+            const bool active = VirtualGamepadState.isActive;
+            DeactivateVirtualGamepad();
+            if (active) ActivateVirtualGamepad();
+            fp::ReleaseInput();
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+        }
+#endif
+    }
 
-	// The joystick and HUD get first refusal, including their captured finger's motion/up.
+#ifdef __ANDROID__
+    // A real finger-down can switch back from a physical device. Clear old
+    // held weapon triggers before the new touch handler claims the contact.
+    if (ControlDevice != ControlTypes::VirtualGamepad) {
+        if (IsFingerDown(event)) {
+            ClearHelysFirearmInput();
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+            DetectInputMethod(event, { ControllerButton_NONE, false });
+        } else if (IsFingerUp(event) || IsFingerMotion(event)) {
+            // A stale finger from the previous touch session cannot steal
+            // input mode back from the physical mouse or keyboard.
+            return true;
+        }
+    }
+#endif
+
+    // The mode buttons are independent of joystick and camera-look contacts.
+    if (IsFingerDown(event) && !ViewModeFingerOwned && fp::SelectViewModeAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
+        ViewModeFinger = FingerId(event.tfinger);
+        ViewModeFingerOwned = true;
+        return true;
+    }
+    if (ViewModeFingerOwned && (IsFingerUp(event) || IsFingerMotion(event)) && FingerId(event.tfinger) == ViewModeFinger) {
+        if (IsFingerUp(event)) ViewModeFingerOwned = false;
+        return true;
+    }
+    // The joystick and HUD get first refusal, including their captured finger's motion/up.
 	if (Handler.Handle(event)) {
 		return false;
 	}
@@ -244,6 +287,14 @@ void DeactivateTouchEventHandlers()
 
 bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 {
+    // Reset edge flags even when a different finger/button owns this event.
+    auto &pad = VirtualGamepadState;
+    for (auto *button : {&pad.primaryActionButton,&pad.secondaryActionButton,&pad.spellActionButton,&pad.cancelButton,&pad.healthButton,&pad.manaButton})
+        button->didStateChange = false;
+    if (IsDeactivateEvent(event)) {
+        helysZoomTouch[0] = helysZoomTouch[1] = false;
+        ClearHelysFirearmInput();
+    }
 	if (!IsDeactivateEvent(event)) {
 		if (!VirtualGamepadState.isActive || (!IsFingerDown(event) && !IsFingerUp(event) && !IsFingerMotion(event))) {
 			VirtualGamepadState.primaryActionButton.didStateChange = false;
@@ -271,6 +322,23 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 
 	if (leveltype != DTYPE_TOWN && standButtonEventHandler.Handle(event))
 		return true;
+
+    for (unsigned i=0;i<2;++i) {
+        auto &handler = i==0 ? helysLeftContextHandler : helysRightContextHandler;
+        if (!handler.Handle(event)) continue;
+        if (IsFingerDown(event)) {
+            switch (HelysTouchSlot(i)) {
+            case HelysTouchAction::LeftMotor: ToggleHelysMotor(0); break;
+            case HelysTouchAction::RightMotor: ToggleHelysMotor(1); break;
+            case HelysTouchAction::Zoom: helysZoomTouch[i] = SetHelysFirearmButton(true,true); break;
+            default: break;
+            }
+        } else if (helysZoomTouch[i] && (IsFingerUp(event) || !pad.helysContextButtons[i].isHeld)) {
+            SetHelysFirearmButton(true,false);
+            helysZoomTouch[i] = false;
+        }
+        return true;
+    }
 
 	if (primaryActionButtonEventHandler.Handle(event))
 		return true;
@@ -355,7 +423,7 @@ bool VirtualButtonEventHandler::Handle(const SDL_Event &event)
 		return false;
 	}
 
-	if (!virtualButton->isUsable()) {
+	if (!virtualButton->isUsable() && !isActive) {
 		virtualButton->didStateChange = virtualButton->isHeld;
 		virtualButton->isHeld = false;
 		return false;

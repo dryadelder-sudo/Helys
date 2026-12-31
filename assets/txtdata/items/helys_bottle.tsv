@@ -1,0 +1,2 @@
+id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
+IDI_HELYS_INFINITE_BOTTLE	0	Misc	Unequippable	POTION_OF_FULL_REJUVENATION	Misc	NONE	Infinite Bottle	Bottle	0	0	0	0	0	0	0	0	0		INFINITE_BOTTLE	Null	true	0

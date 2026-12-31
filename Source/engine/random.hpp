@@ -404,5 +404,18 @@ inline int32_t RandomIntBetween(int32_t min, int32_t max, bool halfOpen = false)
 {
 	return RandomIntLessThan(max - min + (halfOpen ? 0 : 1)) + min;
 }
+inline int64_t RandomStatBetween(int64_t minimum, int64_t maximum)
+{
+    minimum=std::max<int64_t>(0, minimum);
+    maximum=std::max(minimum, maximum);
+    const uint64_t width=static_cast<uint64_t>(maximum-minimum)+1;
+    if (maximum<=INT32_MAX && width<=INT32_MAX)
+        return RandomIntBetween(static_cast<int32_t>(minimum),static_cast<int32_t>(maximum));
+    const uint64_t threshold=(uint64_t{0}-width)%width;
+    uint64_t draw;
+    do { const uint64_t hi=GenerateRandomNumber(); draw=(hi<<32)|GenerateRandomNumber(); } while(draw<threshold);
+    return minimum+static_cast<int64_t>(draw%width);
+}
+
 
 } // namespace devilution

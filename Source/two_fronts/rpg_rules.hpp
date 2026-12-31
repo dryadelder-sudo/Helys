@@ -13,8 +13,67 @@ using Stat = std::int64_t;
 using Experience = std::uint64_t;
 using Level = std::uint32_t;
 constexpr Stat MaxStat = std::numeric_limits<Stat>::max();
+constexpr Experience MaxExperience = std::numeric_limits<Experience>::max();
+// Exact floor(xp * max(0, 10 + delta) / 10), saturated at uint64.
+constexpr Experience ScaleExperience(Experience xp, int delta)
+{
+    const auto factor = static_cast<Experience>(std::max<std::int64_t>(0, 10 + static_cast<std::int64_t>(delta)));
+    const auto whole = factor != 0 && xp / 10 > MaxExperience / factor ? MaxExperience : (xp / 10) * factor;
+    const auto remainder = ((xp % 10) * factor) / 10;
+    return remainder > MaxExperience - whole ? MaxExperience : whole + remainder;
+}
+constexpr Experience GainExperience(Experience current, Experience amount, Experience cap)
+{
+    current = std::min(current, cap);
+    return current + std::min(amount, cap - current);
+}
+// Monster rewards are unsigned through table loading, difficulty bonuses,
+// unique bonuses and party distribution. Never wrap to a smaller reward.
+constexpr Experience MultiplyExperience(Experience value, Experience factor)
+{
+    return factor != 0 && value > MaxExperience / factor ? MaxExperience : value * factor;
+}
+constexpr Experience MonsterExperience(Experience base, unsigned difficultyMultiplier, bool unique)
+{
+    if (difficultyMultiplier > 1)
+        base = MultiplyExperience(GainExperience(base, 1000, MaxExperience), difficultyMultiplier);
+    return unique ? MultiplyExperience(base, 2) : base;
+}
 constexpr std::uint32_t PercentScale = 100000;
 
+constexpr Stat MinStat = std::numeric_limits<Stat>::min();
+constexpr Stat SignedAdd(Stat a, Stat b)
+{
+    if (b > 0 && a > MaxStat - b) return MaxStat;
+    if (b < 0 && a < MinStat - b) return MinStat;
+    return a + b;
+}
+constexpr Stat SignedSub(Stat a, Stat b)
+{
+    if (b > 0 && a < MinStat + b) return MinStat;
+    if (b < 0 && a > MaxStat + b) return MaxStat;
+    return a - b;
+}
+// Exact bounded gauge, without multiplying a potentially INT64_MAX resource
+// by the display width. Search integer pixel thresholds instead.
+constexpr int Gauge(Stat value, Stat maximum, int width, bool nearest = false)
+{
+    if (maximum <= 0 || value <= 0 || width <= 0) return 0;
+    if (value >= maximum) return width;
+    const auto divisor = static_cast<std::uint64_t>(width) * (nearest ? 2 : 1);
+    const auto m = static_cast<std::uint64_t>(maximum);
+    const auto v = static_cast<std::uint64_t>(value);
+    unsigned low = 0, high = static_cast<unsigned>(width);
+    while (low < high) {
+        const unsigned mid = low + (high - low + 1U) / 2U;
+        const auto numerator = static_cast<std::uint64_t>(mid) * (nearest ? 2 : 1) - (nearest ? 1 : 0);
+        const auto remainder = (m % divisor) * numerator;
+        const auto threshold = (m / divisor) * numerator + remainder / divisor + (remainder % divisor != 0);
+        if (v >= threshold) low = mid;
+        else high = mid - 1U;
+    }
+    return static_cast<int>(low);
+}
 constexpr Stat Positive(Stat x) { return std::max<Stat>(0, x); }
 constexpr Stat Add(Stat a, Stat b)
 {
@@ -40,7 +99,104 @@ constexpr Scaled Scale(Stat a, Stat b, std::uint32_t divisor, std::uint32_t carr
     const Stat whole = Add(Add(Multiply(a / divisor, b), Multiply(static_cast<Stat>(r), b / divisor)), static_cast<Stat>(f / divisor));
     return {whole, whole == MaxStat ? 0U : static_cast<std::uint32_t>(f % divisor)};
 }
+// Signed exact multiply/divide, including negative affixes and INT64_MIN.
+constexpr Stat SignedScale(Stat a, Stat b, std::uint32_t divisor = 1)
+{
+    if (divisor == 0) return 0;
+    const bool negative = (a < 0) != (b < 0);
+    const auto magnitude = [](Stat v) -> std::uint64_t { return v < 0 ? std::uint64_t(0) - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v); };
+    const auto x = magnitude(a), y = magnitude(b);
+    const auto cap = static_cast<std::uint64_t>(MaxStat) + (negative ? 1 : 0);
+    const auto mul = [cap](std::uint64_t u, std::uint64_t v) { return u != 0 && v > cap / u ? cap : u * v; };
+    const auto add = [cap](std::uint64_t u, std::uint64_t v) { return v > cap - u ? cap : u + v; };
+    const auto result = add(add(mul(x / divisor, y), mul(x % divisor, y / divisor)), (x % divisor) * (y % divisor) / divisor);
+    if (!negative) return static_cast<Stat>(result);
+    return result == static_cast<std::uint64_t>(MaxStat) + 1 ? MinStat : -static_cast<Stat>(result);
+}
+constexpr Stat DamageWithBonuses(Stat base, Stat percent, Stat flat, Stat attribute)
+{
+    return Positive(SignedAdd(SignedAdd(SignedAdd(base, SignedScale(base, percent, 100)), flat), attribute));
+}
 constexpr Stat Percent(Stat value, Stat rating) { return Scale(value, rating, 100).value; }
+// Helys single-player progression and combat policy.
+constexpr Stat BaseAttributeCap = 6'000'000'000LL;
+// Native packed item wValue is uint16_t. Keep stack and inventory sums
+// lossless in both native pack and the wider save format.
+constexpr int HelysGoldStackCap = 65535;
+static_assert(static_cast<Stat>(HelysGoldStackCap) * 40 < std::numeric_limits<int>::max());
+constexpr Level TechnicalLevelCap = 2147483647;
+constexpr Experience NormalClearExperience = 2279920;
+constexpr Experience PostNormalLevelCost = NormalClearExperience * 3 / 25;
+constexpr Experience ExperienceForLevel(Level level)
+{
+    if (level <= 1) return 0;
+    if (level <= 25) {
+        const auto n = static_cast<Experience>(level - 1);
+        return NormalClearExperience * n * n * n / (24 * 24 * 24);
+    }
+    return NormalClearExperience + (static_cast<Experience>(level) - 25) * PostNormalLevelCost;
+}
+constexpr Level LevelForExperience(Experience xp)
+{
+    if (xp >= NormalClearExperience) {
+        const auto extra = (xp - NormalClearExperience) / PostNormalLevelCost;
+        return static_cast<Level>(25 + std::min<Experience>(extra, TechnicalLevelCap - 25));
+    }
+    Level lo = 1, hi = 25;
+    while (lo < hi) {
+        const auto mid = lo + (hi - lo + 1) / 2;
+        if (xp >= ExperienceForLevel(mid)) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
+}
+constexpr unsigned FixedDifficultyCount = 8;
+constexpr Stat DifficultyStatMultiplier(unsigned difficulty)
+{
+    return difficulty == 0 ? 1 : 3 * (1LL << (std::min(difficulty, FixedDifficultyCount - 1) - 1));
+}
+constexpr Stat DifficultyHpMultiplier(unsigned difficulty)
+{
+    return 1LL << (2 * std::min(difficulty, FixedDifficultyCount - 1));
+}
+constexpr Experience FixedMonsterExperience(Experience base, unsigned difficulty, bool unique)
+{
+    return MultiplyExperience(MultiplyExperience(base, DifficultyStatMultiplier(difficulty)), unique ? 2 : 1);
+}
+// Above 100 DEX every hit crits. Each completed 100-DEX tier doubles
+// the previous multiplier; the remainder interpolates linearly. There is
+// no gameplay cap, only signed 64-bit saturation (including huge DEX).
+constexpr Stat CriticalPercent(Stat dex, unsigned roll)
+{
+    if (dex < 100) return static_cast<Stat>(roll % 100) < Positive(dex) ? 200 : 100;
+    const Stat tiers = dex / 100;
+    if (tiers >= 63) return MaxStat;
+    return Multiply(Stat { 1 } << tiers, 100 + dex % 100);
+}
+constexpr Stat CriticalDamage(Stat damage, Stat dex, unsigned roll)
+{
+    damage = Positive(damage);
+    if (damage == 0) return 0;
+    if (dex < 100) return Percent(damage, CriticalPercent(dex, roll));
+    const Stat tiers = dex / 100;
+    if (tiers >= 63) return MaxStat;
+    return Percent(Multiply(damage, Stat { 1 } << tiers), 100 + dex % 100);
+}
+// Exact floor(damage*100/(100+armor)), including full-width armor.
+constexpr Stat ArmorMitigate(Stat damage, Stat armor)
+{
+    const auto d = static_cast<std::uint64_t>(Positive(damage));
+    const auto den = static_cast<std::uint64_t>(Positive(armor)) + 100;
+    const auto rem = d % den;
+    unsigned lo = 0, hi = 99;
+    while (lo < hi) {
+        const unsigned mid = lo + (hi - lo + 1) / 2;
+        const auto threshold = (den / 100) * mid + ((den % 100) * mid + 99) / 100;
+        if (rem >= threshold) lo = mid;
+        else hi = mid - 1;
+    }
+    return static_cast<Stat>((d / den) * 100 + lo);
+}
 constexpr Stat Steal(Stat before, Stat after, Stat percent, bool eligible = true)
 {
     return eligible ? Percent(Positive(before) - std::min(Positive(before), Positive(after)), percent) : 0;

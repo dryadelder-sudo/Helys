@@ -13,7 +13,7 @@ jobs:
     environment: helys-signing
     runs-on: ubuntu-latest
     env:
-      HELYS_VERSION_NAME: "0.0"
+      HELYS_VERSION_NAME: "0.1"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

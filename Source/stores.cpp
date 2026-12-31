@@ -389,9 +389,9 @@ void PrintStoreItem(const Item &item, int l, UiFlags flags, bool cursIndent = fa
 			productLine.append(_("Indestructible"));
 	}
 
-	int8_t str = item._iMinStr;
-	uint8_t mag = item._iMinMag;
-	int8_t dex = item._iMinDex;
+	auto str = item._iMinStr;
+	auto mag = item._iMinMag;
+	auto dex = item._iMinDex;
 
 	if (str != 0 || mag != 0 || dex != 0) {
 		if (!productLine.empty())
@@ -458,7 +458,7 @@ void ScrollSmithBuy(int idx)
 
 uint32_t TotalPlayerGold()
 {
-	return MyPlayer->_pGold + Stash.gold;
+	return static_cast<uint32_t>(MyPlayer->_pGold) + static_cast<uint32_t>(Stash.gold);
 }
 
 void StartSmithBuy()
@@ -2102,6 +2102,31 @@ void DrawSelector(const Surface &out, const Rectangle &rect, std::string_view te
 bool StoreAutoPlace(Item &item, bool persistItem)
 {
 	Player &player = *MyPlayer;
+    using namespace two_fronts::rpg;
+    if (player.HasInfiniteBottle()) {
+        constexpr Stat Cap = 10000 * 64;
+        Stat upper = -1;
+        switch (item._iMiscId) {
+        case IMISC_HEAL: upper = Multiply(player._pMaxHP, 4); break;
+        case IMISC_MANA: upper = Multiply(player._pMaxMana, 4); break;
+        case IMISC_REJUV: upper = Add(Multiply(player._pMaxHP, 4), Multiply(player._pMaxMana, 4)); break;
+        case IMISC_FULLHEAL: upper = FullPotion(player._pMaxHP, Cap); break;
+        case IMISC_FULLMANA: upper = FullPotion(player._pMaxMana, Cap); break;
+        case IMISC_FULLREJUV: upper = FullRejuvenation(player._pMaxHP, player._pMaxMana, Cap); break;
+        default: break;
+        }
+        if (upper >= 0 && upper <= MaxStat - player.infiniteBottleEnergy) {
+            if (!persistItem) return true;
+            Stat amount = upper;
+            switch (item._iMiscId) {
+            case IMISC_HEAL: amount = player.RollPartialLife(); break;
+            case IMISC_MANA: amount = player.RollPartialMana(); break;
+            case IMISC_REJUV: amount = Add(player.RollPartialLife(), player.RollPartialMana()); break;
+            default: break;
+            }
+            if (player.DepositInfiniteBottle(amount)) return true;
+        }
+    }
 
 	if (AutoEquipEnabled(player, item) && AutoEquip(player, item, persistItem, true)) {
 		return true;
@@ -2887,7 +2912,7 @@ bool SmithWillBuy(const Item &item)
 
 bool WitchWillBuy(const Item &item)
 {
-	if (item.isEmpty())
+	if (item.isEmpty() || item._iMiscId == IMISC_INFINITE_BOTTLE)
 		return false;
 
 	bool rv = false;

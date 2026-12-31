@@ -186,7 +186,7 @@ void DrawManaFlaskLower(const Surface &out, bool drawFilledPortion);
 /**
  * Controls drawing of current / max values (health, mana) within the control panel.
  */
-void DrawFlaskValues(const Surface &out, Point pos, int currValue, int maxValue);
+void DrawFlaskValues(const Surface &out, Point pos, int64_t currValue, int64_t maxValue);
 
 /**
  * @brief calls on the active player object to update HP/Mana percentage variables

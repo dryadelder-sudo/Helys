@@ -1,3 +1,4 @@
+#include "player.h"
 #include "itemlabels.h"
 
 #include <algorithm>
@@ -127,7 +128,7 @@ void AddItemToLabelQueue(int id, Point position)
 
 	position.x += *labelCenterOffsets[index];
 	position.y -= TILE_HEIGHT;
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		position *= 2;
 	}
 	position.x -= nameWidth / 2;

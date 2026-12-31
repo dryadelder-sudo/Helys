@@ -34,7 +34,13 @@ int main(){
     assert(!std::getline(base,a));
     unsigned regular=0,rare=0;
     for(unsigned i=0;i<10000;++i){regular+=UniqueDropSeries(i)==UniqueSeries::Standard;rare+=UniqueDropSeries(i)==UniqueSeries::SuperRare;}
-    assert(regular==500&&rare==1);
+    assert(regular==50&&rare==1);
+    unsigned legacyRegular=0;
+    for(unsigned i=0;i<10000;++i) {
+        legacyRegular+=UniqueDropSeries(i,true)==UniqueSeries::Standard;
+        if(UniqueDropSeries(i)!=UniqueSeries::None) assert(UniqueDropSeries(i)==UniqueDropSeries(i,true));
+    }
+    assert(legacyRegular==500 && UniqueDropSeries(500,true)==UniqueSeries::Standard && UniqueDropSeries(51)==UniqueSeries::None);
     for(unsigned i=0;i<WeaponCount;++i){
         assert(std::getline(unique,b));auto y=Split(b);
         assert(y.size()==23&&y[0]==HelysStandardNames[i]&&names.insert(y[0]).second);

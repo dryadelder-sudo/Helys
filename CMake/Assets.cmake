@@ -420,6 +420,8 @@ set(devilutionx_assets
   txtdata/items/item_suffixes.tsv
   txtdata/items/itemdat.tsv
   txtdata/items/helys_firearms.tsv
+  txtdata/items/helys_defense.tsv
+  txtdata/items/helys_bottle.tsv
   txtdata/items/unique_itemdat.tsv
   txtdata/missiles/misdat.tsv
   txtdata/missiles/missile_sprites.tsv
@@ -446,6 +448,7 @@ endif()
 if(NOT USE_SDL1 AND NOT VITA)
   list(APPEND devilutionx_assets
     ui_art/button.png
+    ui_art/helys-context.png
     ui_art/directions2.png
     ui_art/directions.png
     ui_art/menu-levelup.png

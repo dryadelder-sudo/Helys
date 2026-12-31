@@ -1,3 +1,4 @@
+#include "player.h"
 /**
  * @file scrollrt.cpp
  *
@@ -71,6 +72,7 @@
 #include "qol/xpbar.h"
 #include "stores.h"
 #include "towners.h"
+#include "two_fronts/horizon_render.hpp"
 #include "utils/attributes.h"
 #include "utils/display.h"
 #include "utils/is_of.hpp"
@@ -483,19 +485,25 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 		ClxDrawOutlineSkipColorZero(out, GetPlayerOutlineColor(player.getId()), spriteBufferPosition, sprite);
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 		ClxDraw(out, spriteBufferPosition, sprite);
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
 	}
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
+	two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
+	two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }
 
@@ -1192,11 +1200,11 @@ void CalcFirstTilePosition(Point &position, Displacement &offset)
 
 	// Skip rendering parts covered by the panels
 	if (CanPanelsCoverView() && (IsLeftPanelOpen() || IsRightPanelOpen())) {
-		const int multiplier = (*GetOptions().Graphics.zoom) ? 1 : 2;
+		const int multiplier = (HelysWorldZoomed()) ? 1 : 2;
 		position += Displacement(Direction::East) * multiplier;
 		offset.deltaX += -TILE_WIDTH * multiplier / 2 / 2;
 
-		if (IsLeftPanelOpen() && !*GetOptions().Graphics.zoom) {
+		if (IsLeftPanelOpen() && !HelysWorldZoomed()) {
 			offset.deltaX += SidePanelSize.width;
 			// SidePanelSize.width accounted for in Zoom()
 		}
@@ -1234,7 +1242,7 @@ void CalcFirstTilePosition(Point &position, Displacement &offset)
 void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 {
 	// Limit rendering to the view area
-	const Surface &out = !*GetOptions().Graphics.zoom
+	const Surface &out = !HelysWorldZoomed()
 	    ? fullOut.subregionY(0, gnViewportHeight)
 	    : fullOut.subregionY(0, (gnViewportHeight + 1) / 2);
 
@@ -1243,7 +1251,7 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 
 	// Skip rendering parts covered by the panels
 	if (CanPanelsCoverView() && (IsLeftPanelOpen() || IsRightPanelOpen())) {
-		columns -= (*GetOptions().Graphics.zoom) ? 2 : 4;
+		columns -= (HelysWorldZoomed()) ? 2 : 4;
 	}
 
 	UpdateMissilesRendererData();
@@ -1287,7 +1295,7 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 	DrawTileContent(out, lightmap, position, Point {} + offset, rows, columns);
 	DrawOOB(out, lightmap, position, Point {} + offset, rows, columns);
 
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		Zoom(fullOut.subregionY(0, gnViewportHeight));
 	}
 
@@ -1346,11 +1354,11 @@ void DrawView(const Surface &out, Point startPosition)
 				continue;
 			if (megaTiles)
 				pixelCoords += Displacement { 0, TILE_HEIGHT / 2 };
-			if (*GetOptions().Graphics.zoom)
+			if (HelysWorldZoomed())
 				pixelCoords *= 2;
 			if (debugGridTextNeeded && GetDebugGridText(dunCoords, debugGridText)) {
 				Size tileSize = { TILE_WIDTH, TILE_HEIGHT };
-				if (*GetOptions().Graphics.zoom)
+				if (HelysWorldZoomed())
 					tileSize *= 2;
 				DrawString(out, debugGridText, { pixelCoords - Displacement { 0, tileSize.height }, tileSize },
 				    { .flags = UiFlags::ColorRed | UiFlags::AlignCenter | UiFlags::VerticalCenter });
@@ -1358,7 +1366,7 @@ void DrawView(const Surface &out, Point startPosition)
 			if (DebugGrid) {
 				int halfTileWidth = TILE_WIDTH / 2;
 				int halfTileHeight = TILE_HEIGHT / 2;
-				if (*GetOptions().Graphics.zoom) {
+				if (HelysWorldZoomed()) {
 					halfTileWidth *= 2;
 					halfTileHeight *= 2;
 				}
@@ -1622,7 +1630,7 @@ int RowsCoveredByPanel()
 	}
 
 	int rows = mainPanelSize.height / TILE_HEIGHT;
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		rows /= 2;
 	}
 
@@ -1637,7 +1645,7 @@ void CalcTileOffset(int *offsetX, int *offsetY)
 	int x;
 	int y;
 
-	if (!*GetOptions().Graphics.zoom) {
+	if (!HelysWorldZoomed()) {
 		x = screenWidth % TILE_WIDTH;
 		y = viewportHeight % TILE_HEIGHT;
 	} else {
@@ -1668,7 +1676,7 @@ void TilesInView(int *rcolumns, int *rrows)
 		rows++;
 	}
 
-	if (*GetOptions().Graphics.zoom) {
+	if (HelysWorldZoomed()) {
 		// Half the number of tiles, rounded up
 		if ((columns & 1) != 0) {
 			columns++;
@@ -1686,14 +1694,14 @@ void TilesInView(int *rcolumns, int *rrows)
 
 void CalcViewportGeometry()
 {
-	const int zoomFactor = *GetOptions().Graphics.zoom ? 2 : 1;
+	const int zoomFactor = HelysWorldZoomed() ? 2 : 1;
 	const int screenWidth = GetScreenWidth() / zoomFactor;
 	const int screenHeight = GetScreenHeight() / zoomFactor;
 	const int panelHeight = GetMainPanel().size.height / zoomFactor;
 	const int pixelsToPanel = screenHeight - panelHeight;
 	Point playerPosition { screenWidth / 2, pixelsToPanel / 2 };
 
-	if (*GetOptions().Graphics.zoom)
+	if (HelysWorldZoomed())
 		playerPosition.y += TILE_HEIGHT / 4;
 
 	const int tilesToTop = (playerPosition.y + TILE_HEIGHT - 1) / TILE_HEIGHT;
@@ -1914,6 +1922,7 @@ void DrawAndBlit()
 	if ((*GetOptions().Gameplay.showMultiplayerPartyInfo != PartyPortraits::Disabled) && PartySidePanelOpen)
 		DrawPartyMemberInfoPanel(out);
 
+	fp::DrawViewModeButtons(out);
 	DrawCursor(out);
 
 	DrawFPS(out);
@@ -1925,6 +1934,7 @@ void DrawAndBlit()
 
 #ifdef _DEBUG
 	DrawConsole(out);
+	fp::AutotestCaptureFrame();
 #endif
 
 	RedrawComplete();

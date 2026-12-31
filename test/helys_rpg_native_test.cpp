@@ -1,0 +1,186 @@
+// CPU-only integration test. No original MPQ, dungeon, graphics or renderer.
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <iostream>
+
+#include "engine/assets.hpp"
+#include "game_mode.hpp"
+#include "headless_mode.hpp"
+#include "items.h"
+#include "menu.h"
+#include "loadsave.h"
+#include "pfile.h"
+#include "utils/paths.h"
+#include "pack.h"
+#include "options.h"
+#include "spells.h"
+#include "player.h"
+#include "tables/itemdat.h"
+#include "tables/misdat.h"
+#include "tables/playerdat.hpp"
+#include "tables/spelldat.h"
+
+using namespace devilution;
+using namespace devilution::two_fronts::rpg;
+
+static void Require(bool result, const char *description)
+{
+    if (!result) {
+        std::cerr << "FAIL: " << description << '\n';
+        std::exit(1);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    std::cout << std::unitbuf; // Flush checkpoints even if a native call faults.
+    std::cout << "[QA] begin isolated native RPG test\n";
+    Require(argc==2,"pass a new isolated temporary save directory");
+    const std::filesystem::path saveDir(argv[1]);
+    Require(std::filesystem::is_directory(saveDir) && std::filesystem::is_empty(saveDir),"save directory exists and is empty");
+    HeadlessMode = true; // Disable error dialogs only.
+    gbVanilla = gbIsSpawn = gbIsMultiplayer = gbIsHellfire = false;
+    std::cout << "[QA] load core archives\n";
+    LoadCoreArchives();
+    std::cout << "[QA] load spell data\n";
+    LoadSpellData();
+    std::cout << "[QA] load missile metadata\n";
+    LoadMissileData(); // Real game startup prerequisite; no sprite loading in headless mode.
+    std::cout << "[QA] load player data\n";
+    LoadPlayerDataFiles();
+    std::cout << "[QA] load item data\n";
+    LoadItemData();
+    std::cout << "[QA] initialize player fixtures\n";
+    Players.resize(2);
+    MyPlayer = &Players[0];
+    Player &player = Players[1];
+    player._pClass = HeroClass::Warrior;
+    player.setLevel(1); // Not the current active level: no graphics or vision initialization.
+    player.setCharacterLevel(1);
+    player._pBaseStr = player._pStrength = 30;
+    player._pBaseDex = player._pDexterity = 20;
+    player._pBaseMag = player._pMagic = 10;
+    player._pBaseVit = player._pVitality = 25;
+    player.SetResourceValues({3200,6400,3200,6400,640,1280,640,1280});
+    player._pExperience = 5000000000ULL;
+    player.helysDefense.cooldownMs = 43210;
+    const auto item = ItemMappingIdsToIndices.find(20024);
+    Require(item != ItemMappingIdsToIndices.end(), "Bottle mapping is loaded");
+    InitializeItem(player.SpdList[0], static_cast<_item_indexes>(item->second));
+    player.SpdList[0]._iSeed = 123456;
+    Require(player.HasInfiniteBottle(),"native Bottle recognition");
+    Require(player.DepositInfiniteBottle(6000000000LL),"wide Bottle deposit");
+
+    PlayerPack packed{};
+    std::cout << "[QA] pack player\n";
+    PackPlayer(packed,player);
+    std::cout << "[QA] unpack player\n";
+    UnPackPlayer(packed,player);
+    Require(player._pExperience == 5000000000ULL,"wide XP native roundtrip");
+    Require(player.infiniteBottleEnergy == 6000000000LL,"wide Bottle native roundtrip");
+    Require(player.HasInfiniteBottle(),"Bottle item native roundtrip");
+    Require(player.helysDefense.cooldownMs == 43210,"defense cooldown native roundtrip");
+    Require(player.GetResourceValues() == ResourceValues{3200,6400,3200,6400,640,1280,640,1280},"base/current pool native roundtrip");
+    std::cout << "[QA] use Infinite Bottle\n";
+    player.UseInfiniteBottle();
+    Require(player._pHitPoints==6400 && player._pMana==1280,"native Bottle fills both pools");
+    Require(player.infiniteBottleEnergy==6000000000LL-3840,"native Bottle exact debit");
+    PackPlayer(packed,player);
+    packed.reserved3[3]=3; // Older wide hero has no defense record.
+    UnPackPlayer(packed,player);
+    Require(player.helysDefense.cooldownMs==0 && player.infiniteBottleEnergy==6000000000LL-3840,"v3 migration");
+    std::cout << "HELYS RPG native packed hero + Bottle roundtrip PASS\n";
+
+    // Use real archive APIs instead of testing only the in-memory envelope.
+    std::cout << "[QA] prepare isolated save archive\n";
+    paths::SetPrefPath(saveDir.string());
+    gSaveNumber=0;
+    const auto gunMapping=ItemMappingIdsToIndices.find(20003);
+    Require(gunMapping!=ItemMappingIdsToIndices.end(),"native firearm mapping is loaded");
+    Item &gun=player.InvList[0];
+    InitializeItem(gun,static_cast<_item_indexes>(gunMapping->second));
+    gun._iSeed=987654;
+    gun._iMinDam=5000000000LL;
+    gun._iMaxDam=6000000000LL;
+    gun._iPLFR=-4000000000LL;
+    gun._iPLMana=7000000000LL;
+    gun.helysLifeSteal=8000000000LL;
+    gun.helysArmorPenetration=9000000000LL;
+    gun.helysElementPenetration=10000000000LL;
+    player._pNumInv=1;
+    player.InvGrid[0]=1;
+    player.helysDefense.cooldownMs=32100;
+    MyPlayer=&player;
+    MyPlayerId=1;
+    std::cout << "[QA] write hero archive\n";
+    pfile_write_hero(false);
+    MyPlayer=&Players[0];
+    MyPlayerId=0;
+
+    // A fresh object ensures none of the sentinel values survive from memory.
+    player={};
+    std::cout << "[QA] read hero archive / inventory\n";
+    pfile_read_player_from_save(gSaveNumber,player);
+    Require(player._pExperience==5000000000ULL,"actual hero archive wide XP");
+    Require(player.infiniteBottleEnergy==6000000000LL-3840,"actual hero archive wide Bottle reserve");
+    Require(player.HasInfiniteBottle(),"actual hero archive Bottle item");
+    Require(player.helysDefense.cooldownMs==32100,"actual hero archive defense cooldown");
+    Require(player._pNumInv==1 && !player.InvList[0].isEmpty(),"actual hero archive inventory");
+    const auto requireWideItem=[&] {
+    const Item &restored=player.InvList[0];
+    Require(restored.IDidx==static_cast<_item_indexes>(gunMapping->second) && restored._iSeed==987654,"actual item mapping and seed");
+    Require(restored._iMinDam==5000000000LL && restored._iMaxDam==6000000000LL,"actual item wide damage");
+    Require(restored._iPLFR==-4000000000LL && restored._iPLMana==7000000000LL,"actual item signed wide resource affixes");
+    Require(restored.helysLifeSteal==8000000000LL && restored.helysArmorPenetration==9000000000LL && restored.helysElementPenetration==10000000000LL,"actual item wide special affixes");
+    };
+    requireWideItem();
+    std::cout << "HELYS RPG actual hero/item archive roundtrip PASS\n";
+
+    // Also cover the game archive's separate SavePlayer/LoadPlayer path.
+    // The test record has a trailing sentinel to catch layout drift.
+    giNumberOfLevels=17;
+    player._pmode=PM_STAND;
+    player.walkpath[0]=WALK_NONE;
+    player.setLevel(1);
+    player.helysDefense.cooldownMs=23456;
+    player.SetResourceValues({3200,6400,3200,6400,640,1280,640,1280});
+    {
+#ifdef UNPACKED_SAVES
+        const auto recordDir=saveDir/"single_1_sv";
+        std::filesystem::create_directory(recordDir);
+        SaveWriter recordWriter(recordDir.string()+"/");
+#else
+        SaveWriter recordWriter((saveDir/"single_1.sv").string(),false);
+#endif
+        std::cout << "[QA] write full player record\n";
+        SaveHelysQaPlayerRecord(recordWriter,player);
+        std::cout << "[QA] write missile record\n";
+        SaveHelysQaMissileRecord(recordWriter);
+    }
+    player={};
+    std::cout << "[QA] read full player record\n";
+    Require(LoadHelysQaPlayerRecord(1,player),"full player record exact byte consumption");
+    Require(player._pExperience==5000000000ULL && player.infiniteBottleEnergy==6000000000LL-3840,"full player record wide XP and reserve");
+    Require(player.helysDefense.cooldownMs==23456 && player.HasInfiniteBottle(),"full player record defense and Bottle");
+    Require(player.GetResourceValues()==ResourceValues{3200,6400,3200,6400,640,1280,640,1280},"full player record resource pools");
+    requireWideItem();
+    std::cout << "HELYS RPG full game-player record roundtrip PASS\n";
+    std::cout << "[QA] read missile record\n";
+    Require(LoadHelysQaMissileRecord(1),"missile record wide damage and paid overcharge snapshot");
+    MyPlayer = &player;
+    std::cout << "[QA] test native Overcharge prices and debit\n";
+    GetOptions().Gameplay.helysOvercharge.SetValue(50);
+    Require(player.GetOverchargeStep()==50,"native stored slider");
+    Require(Players[0].GetOverchargeStep()==10,"nonlocal slider isolation");
+    const auto baseCost=GetSpellActionMana(player,SpellID::Firebolt,SpellType::Spell,10);
+    Require(baseCost>0 && GetSpellActionMana(player,SpellID::Firebolt,SpellType::Spell,50)==10*baseCost,"native learned spell cost");
+    Require(GetSpellActionMana(player,SpellID::Firebolt,SpellType::Scroll,50)==10*baseCost,"native paid scroll cost");
+    Require(GetSpellActionMana(player,SpellID::TownPortal,SpellType::Spell,50)==GetSpellActionMana(player,SpellID::TownPortal,SpellType::Spell,10),"utility price unchanged");
+    player._pMana=641; player._pManaBase=641;
+    Require(player.PayOvercharge(640) && player._pMana==1 && player._pManaBase==1,"native exact mana debit");
+    Require(!player.PayOvercharge(2) && player._pMana==1,"native insufficient mana guard");
+    GetOptions().Gameplay.helysOvercharge.SetValue(10);
+    MyPlayer = &Players[0];
+    std::cout << "HELYS Overcharge native prices, debit and missile record PASS\n";
+}

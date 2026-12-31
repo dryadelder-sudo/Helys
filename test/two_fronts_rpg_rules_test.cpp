@@ -6,6 +6,15 @@ using namespace devilution::two_fronts::rpg;
 
 int main()
 {
+    static_assert(MonsterExperience(100, 1, false) == 100);
+    static_assert(MonsterExperience(100, 2, false) == 2200);
+    static_assert(MonsterExperience(100, 4, true) == 8800);
+    static_assert(MonsterExperience(5000000000ULL, 1, false) == 5000000000ULL);
+    static_assert(MonsterExperience(5000000000ULL, 4, true) == 40000008000ULL);
+    static_assert(MonsterExperience(MaxExperience, 1, false) == MaxExperience);
+    static_assert(MonsterExperience(MaxExperience / 2 + 1, 1, true) == MaxExperience);
+    static_assert(MonsterExperience(MaxExperience - 999, 4, true) == MaxExperience);
+    static_assert(MonsterExperience(5000000000ULL, 4, true) / 4 == 10000002000ULL);
     static_assert(Percent(400, 150) == 600);
     static_assert(Steal(400, 0, 150) == 600);
     static_assert(Steal(600, 200, 150) == 600);
@@ -91,4 +100,28 @@ int main()
         else assert(x.value==static_cast<Stat>(full/d) && x.remainder==full%d);
     }
 #endif
+
+    using namespace devilution::two_fronts::rpg;
+    static_assert(BaseAttributeCap == 6000000000LL);
+    static_assert(DifficultyHpMultiplier(7) == 16384);
+    static_assert(DifficultyStatMultiplier(1) == 3 && DifficultyStatMultiplier(7) == 192);
+    static_assert(FixedMonsterExperience(31666, 7, false) == 6079872);
+    static_assert(CriticalPercent(1,0) == 200 && CriticalPercent(1,1) == 100);
+    static_assert(CriticalPercent(100,99) == 200 && CriticalPercent(150,0) == 300);
+    static_assert(CriticalPercent(524,99) == 3968 && CriticalPercent(525,99) == 4000);
+    static_assert(CriticalPercent(526,99) == 4032);
+    static_assert(CriticalPercent(1000,99) == 102400);
+    static_assert(CriticalDamage(1000,1000,99) == 1024000);
+    static_assert(CriticalDamage(1,5600,99) == (Stat{1} << 56));
+    static_assert(CriticalDamage(1000,MaxStat,99) == MaxStat);
+    static_assert(CriticalDamage(0,MaxStat,99) == 0);
+    static_assert(HelysGoldStackCap == 65535);
+    static_assert(CriticalDamage(MaxStat,MaxStat,99) == MaxStat);
+    static_assert(ArmorMitigate(1000,100) == 500);
+    static_assert(ArmorMitigate(MaxStat,MaxStat) == 99);
+    static_assert(ArmorMitigate(1000,0) == 1000);
+    static_assert(ExperienceForLevel(25) == NormalClearExperience);
+    static_assert(LevelForExperience(ExperienceForLevel(3200)) == 3200);
+    static_assert(LevelForExperience(ExperienceForLevel(3200)-1) == 3199);
+    static_assert(LevelForExperience(MaxExperience) == TechnicalLevelCap);
 }

@@ -1032,7 +1032,7 @@ void DeltaLeaveSync(uint8_t bLevel)
 		DMonsterStr &delta = deltaLevel.monster[ma];
 		delta.position = monster.position.tile;
 		delta.menemy = encode_enemy(monster);
-		delta.hitPoints = monster.hitPoints;
+		delta.hitPoints = two_fronts::rpg::LegacyStat(monster.hitPoints);
 		delta.mactive = monster.activeForTicks;
 		delta.mWhoHit = monster.whoHit;
 	}
@@ -2835,7 +2835,7 @@ void delta_monster_hp(const Monster &monster, const Player &player)
 
 	DMonsterStr *pD = &GetDeltaLevel(player).monster[monster.getId()];
 	if (SwapSigned32LE(pD->hitPoints) > monster.hitPoints)
-		pD->hitPoints = SwapSigned32LE(monster.hitPoints);
+		pD->hitPoints = SwapSigned32LE(two_fronts::rpg::LegacyStat(monster.hitPoints));
 }
 
 void delta_sync_monster(const TSyncMonster &monsterSync, uint8_t level)

@@ -1,6 +1,16 @@
 #include "two_fronts/native_binding_plan.hpp"
 #include <cassert>
 using namespace devilution::two_fronts;
+static_assert(IsHelysPackedMapping(20000) && IsHelysPackedMapping(20015) && IsHelysPackedMapping(20018) && IsHelysPackedMapping(20023) && IsHelysPackedMapping(20024));
+static_assert(!IsHelysPackedMapping(19999) && !IsHelysPackedMapping(20025));
+static_assert(SelectNativeUniqueMapping(20015,UniqueSeries::SuperRare)==21030);
+static_assert(SelectNativeUniqueMapping(20017,UniqueSeries::Standard)==21035);
+static_assert(SelectNativeUniqueMapping(20018,UniqueSeries::Standard)==21036);
+static_assert(SelectNativeUniqueMapping(20018,UniqueSeries::SuperRare)==-1);
+static_assert(SelectNativeUniqueMapping(20021,UniqueSeries::SuperRare)==21039);
+static_assert(SelectNativeUniqueMapping(20023,UniqueSeries::Standard)==-1);
+static_assert(SelectNativeUniqueMapping(20024,UniqueSeries::Standard)==-1);
+static_assert(UniqueFamily(21035)==NativeFamily::Horizon && UniqueFamily(21036)==NativeFamily::Resonance && UniqueFamily(21041)==NativeFamily::Defense);
 int main()
 {
     static_assert(MarineStarterBindings[0].mapping==20003);

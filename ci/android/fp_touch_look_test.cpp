@@ -1,10 +1,20 @@
 #include "fp/fp_touch_look.hpp"
+#include "controls/input_device_policy.hpp"
 #include <cassert>
 #include <cmath>
 
 using namespace devilution::fp;
 
 static bool Near(float a, float b) { return std::abs(a - b) < 0.0001F; }
+
+using namespace devilution::controls;
+static_assert(PhysicalMouseCapture(true, true, true));
+static_assert(!PhysicalMouseCapture(true, false, true)); // touch / controller
+static_assert(!PhysicalMouseCapture(false, true, true)); // menu / ISO
+static_assert(!PhysicalMouseCapture(true, true, false)); // focus loss
+static_assert(!KeepSimulatedMode(false, true)); // real KBM/touch wins over held stick
+static_assert(KeepSimulatedMode(true, true));
+static_assert(!KeepSimulatedMode(true, false));
 
 int main()
 {

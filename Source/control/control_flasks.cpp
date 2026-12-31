@@ -2,6 +2,7 @@
 #include "control.hpp"
 
 #include "engine/surface.hpp"
+#include "two_fronts/rpg_rules.hpp"
 #include "utils/str_cat.hpp"
 
 namespace devilution {
@@ -123,7 +124,7 @@ void DrawManaFlaskLower(const Surface &out, bool drawFilledPortion)
 	DrawFlaskLower(out, *pManaBuff, ManaFlaskLowerOffset, MyPlayer->_pManaPer, drawFilledPortion);
 }
 
-void DrawFlaskValues(const Surface &out, Point pos, int currValue, int maxValue)
+void DrawFlaskValues(const Surface &out, Point pos, int64_t currValue, int64_t maxValue)
 {
 	const UiFlags color = (currValue > 0 ? (currValue == maxValue ? UiFlags::ColorGold : UiFlags::ColorWhite) : UiFlags::ColorRed);
 
@@ -134,10 +135,10 @@ void DrawFlaskValues(const Surface &out, Point pos, int currValue, int maxValue)
 		    { .flags = color | UiFlags::KerningFitSpacing, .spacing = 0 });
 	};
 
-	const std::string currText = StrCat(currValue);
+	const std::string currText = two_fronts::rpg::Compact(currValue);
 	drawStringWithShadow(currText, pos - Displacement { GetLineWidth(currText, GameFont12) + 1, 0 });
 	drawStringWithShadow("/", pos);
-	drawStringWithShadow(StrCat(maxValue), pos + Displacement { GetLineWidth("/", GameFont12) + 1, 0 });
+	drawStringWithShadow(two_fronts::rpg::Compact(maxValue), pos + Displacement { GetLineWidth("/", GameFont12) + 1, 0 });
 }
 
 void UpdateLifeManaPercent()

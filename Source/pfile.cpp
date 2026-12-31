@@ -5,7 +5,9 @@
  */
 #include "pfile.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -34,6 +36,7 @@
 #include "qol/stash.h"
 #include "tables/playerdat.hpp"
 #include "two_fronts/class_menu.hpp"
+#include "two_fronts/rpg_save.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
 #include "utils/file_util.h"
@@ -152,6 +155,15 @@ void RenameTempToPerm(SaveWriter &saveWriter)
 	assert(!GetPermSaveNames(dwIndex, szPerm));
 }
 
+bool HelysRpgRecordCompatible(const PlayerPack &packed)
+{
+    two_fronts::rpg::SaveRecord record {};
+    std::copy_n(packed.reserved3, record.size(), record.begin());
+    two_fronts::rpg::SaveValues values {};
+    return !two_fronts::rpg::HasSaveSignature(record)
+        || (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn && (two_fronts::rpg::DecodeSave(record, values) || two_fronts::rpg::DecodeResourceSave(record, values) || two_fronts::rpg::DecodeWidePlayerSave(record, values)));
+}
+
 bool ReadHero(SaveReader &archive, PlayerPack *pPack)
 {
 	size_t read;
@@ -160,22 +172,41 @@ bool ReadHero(SaveReader &archive, PlayerPack *pPack)
 	if (buf == nullptr)
 		return false;
 
-	bool ret = false;
-	if (read == sizeof(*pPack)) {
-		memcpy(pPack, buf.get(), sizeof(*pPack));
-		ret = true;
-	}
+    if (read != LegacyPlayerPackSize && read != ResourcePlayerPackSize && read != WidePlayerPackSize && read != sizeof(*pPack))
+        return false;
+    *pPack = {};
+    memcpy(pPack, buf.get(), read);
+    two_fronts::rpg::SaveRecord marker {};
+    std::copy_n(pPack->reserved3, marker.size(), marker.begin());
+    if (two_fronts::rpg::IsWidePlayerSave(marker)) {
+        two_fronts::rpg::ResourceValues resources {};
+        two_fronts::rpg::PlayerStatValues stats {};
+        two_fronts::rpg::SaveValues saved {};
+        two_fronts::DefenseState defense {};
+        const bool validSize = two_fronts::rpg::IsDefensePlayerSave(marker)
+            ? read==sizeof(*pPack) && two_fronts::rpg::DecodeDefense(pPack->helysDefense,defense)
+            : read==WidePlayerPackSize;
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && validSize && two_fronts::rpg::DecodeWidePlayerSave(marker, saved) && two_fronts::rpg::DecodeResources(pPack->helysResources, resources) && two_fronts::rpg::DecodePlayerStats(pPack->helysStats, stats);
+    }
+    if (two_fronts::rpg::IsResourceSave(marker)) {
+        two_fronts::rpg::ResourceValues values {};
+        two_fronts::rpg::SaveValues saved {};
+        return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && read == ResourcePlayerPackSize
+            && two_fronts::rpg::DecodeResourceSave(marker, saved)
+            && two_fronts::rpg::DecodeResources(pPack->helysResources, values);
+    }
+    return read == LegacyPlayerPackSize;
 
-	return ret;
 }
 
 void EncodeHero(SaveWriter &saveWriter, const PlayerPack *pack)
 {
-	const size_t packedLen = codec_get_encoded_len(sizeof(*pack));
+	const size_t saveSize = !gbVanilla && !gbIsSpawn && !gbIsMultiplayer ? sizeof(*pack) : LegacyPlayerPackSize;
+    const size_t packedLen = codec_get_encoded_len(saveSize);
 	const std::unique_ptr<std::byte[]> packed { new std::byte[packedLen] };
 
-	memcpy(packed.get(), pack, sizeof(*pack));
-	codec_encode(packed.get(), sizeof(*pack), packedLen, pfile_get_password());
+	memcpy(packed.get(), pack, saveSize);
+	codec_encode(packed.get(), saveSize, packedLen, pfile_get_password());
 	saveWriter.WriteFile("hero", packed.get(), packedLen);
 }
 
@@ -705,7 +736,7 @@ bool pfile_ui_set_hero_infos(bool (*uiAddHeroInfo)(_uiheroinfo *))
 				_uiheroinfo uihero;
 				uihero.saveNumber = i;
 				CopyUtf8(hero_names[i], std::string_view(pkplr.pName, PlayerNameLength), sizeof(hero_names[i]));
-				if (!two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable())) {
+				if (!HelysRpgRecordCompatible(pkplr) || !two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable())) {
 					// Preserve an occupied slot for unsupported characters; never alias to another class or overwrite it.
 					if (hero_names[i][0] == '\0') hero_names[i][0] = '?';
 					continue;
@@ -797,7 +828,7 @@ void pfile_read_player_from_save(uint32_t saveNum, Player &player)
 			app_fatal(_("Unable to open archive"));
 		if (!ReadHero(*archive, &pkplr))
 			app_fatal(_("Unable to load character"));
-		if (!two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
+		if (!HelysRpgRecordCompatible(pkplr) || !two_fronts::NativeClassLoadAllowed(pkplr.pClass, GetNumPlayerClasses(), gbIsSpawn, gbIsMultiplayer, gbVanilla, two_fronts::MarineNativeReadiness.Playable()))
 			app_fatal(_("Unsupported character class"));
 
 		gbValidSaveFile = ArchiveContainsGame(*archive);

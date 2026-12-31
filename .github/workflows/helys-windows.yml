@@ -1,0 +1,102 @@
+name: Helys Windows x64
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: helys-windows-release
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Windows x64 CPU candidate
+    if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      HELYS_VERSION_NAME: "0.1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate source and permitted assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum -c ci/android/FP-ASSETS.sha256
+          test -z "$(git ls-files | grep -Ei '\.(mpq|p12|pfx|jks|keystore)$' || true)"
+      - name: Configure native x64 (no Vulkan)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkg) { $vcpkg = 'C:/vcpkg' }
+          cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_TESTING=OFF -DCPACK=OFF -DBUILD_ASSETS_MPQ=OFF -DUNPACKED_MPQS=OFF -DUSE_GETTEXT_FROM_VCPKG=ON -DDEVILUTIONX_STATIC_SDL_AUDIOLIB=ON -DDISABLE_LTO=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile Release
+        run: cmake --build build --config Release --parallel 2
+      - name: Package verified x64 candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item build/Release/devilutionx.exe
+          $bytes = [IO.File]::ReadAllBytes($exe.FullName)
+          $pe = [BitConverter]::ToInt32($bytes, 60)
+          if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $pe+4) -ne 0x8664) { throw 'Expected PE x64' }
+          New-Item -ItemType Directory -Force candidate, recipient, candidate/notices | Out-Null
+          Copy-Item $exe.FullName candidate/Helys.exe
+          Get-ChildItem build/Release -Filter *.dll | Copy-Item -Destination candidate
+          Get-ChildItem build/vcpkg_installed/x64-windows/bin -Filter *.dll | Copy-Item -Destination candidate -ErrorAction Stop
+          Copy-Item build/assets candidate/assets -Recurse
+          Copy-Item build/mods candidate/mods -Recurse
+          Copy-Item LICENSE.md, MODIFICATION-NOTICE.txt candidate/
+          Copy-Item licenses candidate/notices/licenses -Recurse
+          Copy-Item assets/fp/CREDITS.md candidate/notices/FP-CREDITS.md
+          Copy-Item Packaging/resources/LICENSE* candidate/notices/
+          Get-ChildItem build/vcpkg_installed/x64-windows/share -Directory | ForEach-Object {
+            $notice = Join-Path $_.FullName 'copyright'
+            if (Test-Path $notice) {
+              Copy-Item $notice ("candidate/notices/vcpkg-" + $_.Name + ".txt")
+            }
+          }
+          if (-not (Test-Path candidate/assets/txtdata/classes/helys_classdat.tsv)) { throw 'Missing Marine tables' }
+          if (-not (Test-Path candidate/mods/hf)) { throw 'Missing Hellfire mod data' }
+          $bad = Get-ChildItem candidate -Recurse -File | Where-Object { $_.Extension -match '^\.(mpq|sv|hsv|p12|pfx|jks|keystore)$' }
+          if ($bad) { throw 'Unexpected proprietary game archives, saves, or secrets' }
+          Set-Content candidate/SOURCE_SHA $env:GITHUB_SHA
+          Set-Content candidate/HELYS_VERSION $env:HELYS_VERSION_NAME
+          Set-Content candidate/README.txt 'Helys 0.1 Windows x64 candidate. Extract the whole folder. Use your own lawful game data. Physical Windows gameplay verification pending.'
+          git archive --format=zip --prefix=Helys/ -o recipient/Helys-source.zip HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # These are the exact fetched sources, including the static LGPL libraries,
+          # plus build instructions and the dependency notices used for this candidate.
+          foreach ($dep in @('libsmackerdec-src','sdl_audiolib-src')) {
+            if (-not (Test-Path "build/_deps/$dep")) { throw "Missing corresponding source: $dep" }
+          }
+          $sources = @(Get-ChildItem build/_deps -Directory -Filter '*-src' | Select-Object -ExpandProperty Name)
+          tar -czf recipient/Helys-native-dependencies.tar.gz -C build/_deps @sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem build/_deps -Directory -Filter '*-src' | ForEach-Object {
+            $root = $_
+            Get-ChildItem $root.FullName -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|LICENCE|COPYING|COPYRIGHT|NOTICE|AUTHORS|ATTRIBUTION)' } | ForEach-Object {
+              $relative = $_.FullName.Substring($root.FullName.Length + 1)
+              $destination = Join-Path "candidate/notices/native/$($root.Name)" $relative
+              New-Item -ItemType Directory -Force (Split-Path $destination) | Out-Null
+              Copy-Item $_.FullName $destination
+            }
+          }
+          Copy-Item candidate/notices recipient/notices -Recurse
+          Copy-Item candidate/SOURCE_SHA recipient/
+          Get-ChildItem candidate -Recurse -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $($_.Path.Substring((Resolve-Path candidate).Path.Length + 1))" } | Set-Content candidate/SHA256SUMS.txt
+          Get-ChildItem recipient -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content recipient/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Helys-Windows-x64-0.1
+          path: candidate/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Helys-Windows-x64-source-kit
+          path: recipient/
+          if-no-files-found: error

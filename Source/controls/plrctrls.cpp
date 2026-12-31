@@ -25,6 +25,7 @@
 #endif
 #include "controls/control_mode.hpp"
 #include "controls/game_controls.h"
+#include "controls/input_device_policy.hpp"
 #include "controls/touch/gamepad.h"
 #include "fp/fp_controls.hpp"
 #include "fp/fp_view.hpp"
@@ -2078,14 +2079,29 @@ void DetectInputMethod(const SDL_Event &event, const ControllerButtonEvent &game
 
 	const ControlTypes newControlDevice = inputType;
 	ControlTypes newControlMode = inputType;
-	if (ContinueSimulatedMouseEvent(event, gamepadEvent)) {
+	#ifdef __ANDROID__
+    if (controls::KeepSimulatedMode(inputType == ControlTypes::Gamepad, ContinueSimulatedMouseEvent(event, gamepadEvent))) {
+#else
+    if (ContinueSimulatedMouseEvent(event, gamepadEvent)) {
+#endif
 		newControlMode = ControlMode;
 	}
 
 	LogControlDeviceAndModeChange(newControlDevice, newControlMode);
 
 	if (newControlDevice != ControlDevice) {
-		ControlDevice = newControlDevice;
+#ifdef __ANDROID__
+        if (ControlDevice == ControlTypes::VirtualGamepad && newControlDevice != ControlTypes::VirtualGamepad) {
+            // Drop old finger ownership, but keep the virtual pad available
+            // for the next deliberate touchscreen input.
+            const bool active = VirtualGamepadState.isActive;
+            DeactivateVirtualGamepad();
+            if (active) ActivateVirtualGamepad();
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+        }
+#endif
+        ControlDevice = newControlDevice;
 
 #ifndef USE_SDL1
 		if (ControlDevice != ControlTypes::KeyboardAndMouse) {

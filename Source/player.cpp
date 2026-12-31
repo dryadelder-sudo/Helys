@@ -1,3 +1,4 @@
+#include "two_fronts/native_gear.hpp"
 /**
  * @file player.cpp
  *
@@ -18,6 +19,8 @@
 
 #include "control/control.hpp"
 #include "controls/control_mode.hpp"
+#include "controls/game_controls.h"
+#include "engine/render/scrollrt.h"
 #include "controls/plrctrls.h"
 #include "cursor.h"
 #include "dead.h"
@@ -41,6 +44,7 @@
 #include "effects.h"
 #include "two_fronts/firearm_trace.hpp"
 #include "two_fronts/helys_unique.hpp"
+#include "two_fronts/resonance.hpp"
 #include "gamemenu.h"
 #include "headless_mode.hpp"
 #include "help.h"
@@ -200,10 +204,16 @@ void ClearStateVariables(Player &player)
 
 void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
 	}
+
+    const auto step = player.GetOverchargeStep();
+    if (!player.CanPayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::MeleeBase, step))) return;
+    player.attackOverchargeStep = step;
+    player.meleeChargePaid = false;
 
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
@@ -234,11 +244,11 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 // sprite/door occlusion picker, not the retired Engine camera or world ray.
 bool HelysFirearmContext(const Player &player)
 {
-	return &player == MyPlayer && player.HasFirearm() && !gbIsMultiplayer && !gbVanilla &&
+	return &player == MyPlayer && !player.HelysPhaseActive() && player.HasFirearm() && !gbIsMultiplayer && !gbVanilla &&
 	    leveltype != DTYPE_TOWN && PauseMode == 0 && !player.hasNoLife() &&
 	    !player._pLvlChanging && !player._pInvincible && !AutomapActive &&
 	    !InGameMenu() && !IsPlayerInStore() && !IsLeftPanelOpen() && !IsRightPanelOpen() &&
-	    !IsChatActive() && !SpellSelectFlag && !DoomFlag && pcurs == CURSOR_HAND;
+	    !IsChatActive() && !SpellSelectFlag && !DoomFlag && !PadMenuNavigatorActive && !PadHotspellMenuActive && pcurs == CURSOR_HAND;
 }
 
 struct FirearmAimResult {
@@ -318,19 +328,21 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	const auto *weapon = FindFirearm(id);
 	if (!weapon || player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT], player.InvBody[INVLOC_HAND_RIGHT]) == PairPolicy::Reject)
 		return false;
-	const unsigned index = hand == INVLOC_HAND_RIGHT ? 1 : 0;
+	const int overchargeStep = player.GetOverchargeStep();
+    const auto manaCost = overcharge::ManaAttackCost(weapon->manaCost * ManaUnit, overchargeStep);
+    const unsigned index = hand == INVLOC_HAND_RIGHT ? 1 : 0;
 	auto &clock = player.firearmClocks[index];
 	auto &item = player.InvBody[hand];
 	if (!clock.SpunUp(id) || !clock.Ready() || HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana) ||
-	    player._pMana < weapon->manaCost * ManaUnit)
+	    player._pMana < manaCost)
 		return false;
 	const auto aim = ResolveFirearmAim(player, target, weapon->maxRangeTiles);
 	const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
 	const bool otherGun = other._iStatFlag && other._itype == ItemType::Firearm &&
 	    (other._iMagical == ITEM_QUALITY_NORMAL || other._iIdentified);
-	const int percent = player._pIBonusDam - (otherGun ? other._iPLDam : 0);
-	const int flat = player._pIBonusDamMod - (otherGun ? other._iPLDamMod : 0);
-	const int toHit = player.GetRangedPiercingToHit() - (otherGun ? other._iPLToHit : 0);
+	const auto rings = player.HelysResonanceCount();
+	const auto percent = two_fronts::rpg::SignedSub(player._pIBonusDam, otherGun ? ScaledAffix(other._iPLDam,rings) : 0);
+	const auto flat = two_fronts::rpg::SignedSub(player._pIBonusDamMod, otherGun ? ScaledAffix(other._iPLDamMod,rings) : 0);
 	const auto flags = player._pIFlags;
 	const auto rarity = player.HelysEquipItem(item).rarity;
 	const auto series = rarity==EquipRarity::Godlike ? UniqueSeries::SuperRare : rarity==EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None;
@@ -342,29 +354,39 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	    HasAnyOf(flags,ItemSpecialEffect::QuickAttack) ? 1 : 0;
 	const bool fired = clock.Tick(0,false,true,id,0,true,player._pMana,[&](const auto &) {
 		PlayHelysFirearmSound(AudioTier(id), 0, player.position.tile);
-		const int lo = item._iMinDam;
-		const int hi = std::max<int>(lo,item._iMaxDam);
-		const int base = RandomIntBetween(lo,hi);
-		const int damage = static_cast<int>(std::clamp<int64_t>(
-		    int64_t(base) + int64_t(base)*percent/100 + flat + player._pDamageMod,
-		    1,std::numeric_limits<int>::max()/64));
+		const auto lo = item._iMinDam;
+		const auto hi = std::max(lo,item._iMaxDam);
+		const auto base = RandomStatBetween(lo,hi);
+		const auto damage = std::max<two_fronts::rpg::Stat>(1, two_fronts::rpg::DamageWithBonuses(base, percent, flat, player._pDamageMod));
 		auto eligible = [&](Monster &monster) {
 			return monster.isPossibleToHit() && !(monster.flags & MFLAG_GOLEM) &&
 			    !CanTalkToMonst(monster) && !monster.isImmune(MissileID::Arrow,DamageType::Physical);
 		};
-		auto apply = [&](Monster &monster,int amount) {
-			ApplyMonsterDamage(DamageType::Physical,monster,amount*64);
+		auto apply = [&](Monster &monster,two_fronts::rpg::Stat amount) {
+            const auto before = monster.hitPoints;
+			const auto physical = overcharge::Damage(two_fronts::rpg::SignedScale(two_fronts::rpg::CriticalDamage(amount, player._pDexterity, GenerateRnd(100)),64), overchargeStep);
+			ApplyMonsterDamage(DamageType::Physical,monster,physical);
+            if (unique && profile.element > 0) {
+                // Three distinct elements; immunity is evaluated individually.
+                for (auto element : {DamageType::Fire, DamageType::Lightning, DamageType::Magic}) {
+                    if (monster.hasNoLife() || monster.isImmune(MissileID::Arrow, element)) continue;
+                    auto elemental = overcharge::Damage(two_fronts::rpg::SignedScale(ScaledAffix(profile.element,rings),64), overchargeStep);
+                    if (monster.isResistant(MissileID::Arrow,element))
+                        elemental = two_fronts::rpg::SignedScale(elemental,25+std::min<int64_t>(75,player.HelysPenetration(true,&item)),100);
+                    if (elemental > 0) ApplyMonsterDamage(element,monster,elemental);
+                }
+            }
 			if (monster.hasNoLife()) M_StartKill(monster,player);
-			else M_StartHit(monster,player,amount*64);
+			else M_StartHit(monster,player,physical);
 			if (monster.activeForTicks == 0) { monster.activeForTicks = UINT8_MAX; monster.position.last = player.position.tile; }
+            player.HelysLeech(before, monster.hitPoints, flags, &item);
 		};
 		Monster *victim = aim.monster;
 		bool direct = false;
 		if (victim && eligible(*victim) && !victim->tryLiftGargoyle()) {
-			const int chance = unique ? HelysUniqueHitChance(toHit) : std::clamp(toHit-player.CalculateArmorPierce(victim->armorClass,false),5,95);
-			direct = victim->mode == MonsterMode::Petrified || GenerateRnd(100) < chance;
+			direct = true;
 			if (direct) {
-				const int directDamage = unique ? static_cast<int>(std::min<int64_t>(int64_t(damage)*UniqueDamageMultiplier(GenerateRnd(100)<5),std::numeric_limits<int>::max()/64)) : damage;
+				const auto directDamage = unique ? two_fronts::rpg::SignedScale(damage, ResonanceMultiplier(UniqueDamageMultiplier(GenerateRnd(10000)<ResonanceChance(5,rings)),rings)) : damage;
 				apply(*victim,directDamage);
 				if (!victim->hasNoLife() && victim->mode != MonsterMode::Petrified && HasAnyOf(flags,ItemSpecialEffect::Knockback))
 					M_GetKnockback(*victim,player.position.tile);
@@ -396,20 +418,20 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 				        std::find(objects.begin(),objects.begin()+objectCount,o)==objects.begin()+objectCount)
 					    objects[objectCount++]=o;
 			    });
-			for (unsigned i=0;i<count;++i) if (!splash[i]->tryLiftGargoyle()) apply(*splash[i],std::max(1,damage/2));
+			for (unsigned i=0;i<count;++i) if (!splash[i]->tryLiftGargoyle()) apply(*splash[i],std::max<two_fronts::rpg::Stat>(1,damage/2));
 			for (unsigned i=0;i<objectCount;++i) if (objects[i]->canInteractWith()) BreakObject(player,*objects[i]);
 		}
 		if (direct || aim.wall) PlayHelysFirearmSound(AudioTier(id),victim && direct ? 1 : 2,aim.end);
 		// New R0 siphon credits the shared Bottle, not direct HP/MP. Do not
 		// reinstate the retired Engine overkill leech before Bottle integration.
 		return true;
-	},speed,unique,static_cast<unsigned>(profile.cooldown));
+	},speed,unique,static_cast<unsigned>(ResonanceCooldown(profile.cooldown,rings)),rings,manaCost);
 	if (!fired) return false;
 	auto &trace = player.firearmTraces[index];
 	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
-	player._pManaBase = player._pMana + player._pMaxManaBase - player._pMaxMana;
+	player._pManaBase = two_fronts::rpg::SignedAdd(player._pMana, two_fronts::rpg::SignedSub(player._pMaxManaBase, player._pMaxMana));
 	RedrawComponent(PanelDrawComponent::Mana);
-	if (item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
+	if (rings == 0 && item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
 		if (--item._iDurability == 0) { RemoveEquipment(player,hand,true); CalcPlrInv(player,true); }
 	}
 	return true;
@@ -427,18 +449,36 @@ void BeginHelysFirearmAnimation(Player &player, Point target)
 	player.position.temp = target;
 }
 
+bool HelysZoom2D = false;
+void RefreshHelysZoom()
+{
+    const bool zoom = !fp::IsFirstPersonActive() && HelysSniperZoomActive();
+    if (zoom == HelysZoom2D) return;
+    HelysZoom2D = zoom;
+    if (!HeadlessMode) CalcViewportGeometry();
+}
+void ResetFirearmControls(Player &player)
+{
+    player.firearmInput.Clear();
+    for (auto &clock : player.firearmClocks) clock.CancelSpin();
+    if (&player == MyPlayer) RefreshHelysZoom();
+}
+
 void ProcessHelysFirearms(Player &player)
 {
 	using namespace two_fronts;
+	SyncHelysFirearmEquipment(player);
+	RefreshHelysZoom();
 	const std::array<unsigned,2> spinBefore {player.firearmClocks[0].SpinMs(),player.firearmClocks[1].SpinMs()};
 	if (PauseMode == 0) for (auto &clock : player.firearmClocks) clock.Advance(gnTickDelay);
-	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { player.firearmInput.Clear(); return; }
-	if (player._pmode != PM_STAND && player._pmode != PM_RATTACK) { player.firearmInput.ConsumePresses(); return; }
+	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { ResetFirearmControls(player); return; }
+	const bool canFire = player._pmode == PM_STAND || player._pmode == PM_RATTACK;
 	const auto left = player.EquippedFirearm(INVLOC_HAND_LEFT);
 	const auto right = player.EquippedFirearm(INVLOC_HAND_RIGHT);
 	const auto intent = FirearmIntent(FirearmKind(left),FirearmKind(right),
 	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != PairPolicy::Reject,
-	    player.firearmInput.Active(0),player.firearmInput.Active(1));
+	    canFire && player.firearmInput.Active(0),canFire && player.firearmInput.Active(1),player.firearmInput.manual,
+        canFire && player.firearmInput.Active(3),canFire && player.firearmInput.Active(2));
 	// Physical release of one hand never alters the other hand's clock.
 	player.firearmInput.ConsumePresses();
 	const std::array<StarterItem,2> equipped {left,right};
@@ -452,6 +492,7 @@ void ProcessHelysFirearms(Player &player)
 		if (spinBefore[i]<250 && now>=250) PlayHelysFirearmSound(AudioTier(equipped[i]),4,player.position.tile);
 		if (spinBefore[i]<500 && now>=500) PlayHelysFirearmSound(AudioTier(equipped[i]),5,player.position.tile);
 	}
+	if (!canFire) return;
 	bool fired = false;
 	const std::array<bool,2> fire {intent.leftFire,intent.rightFire};
 	for (unsigned i=0;i<2;++i) {
@@ -468,6 +509,7 @@ void ProcessHelysFirearms(Player &player)
 
 void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy, bool includesFirstFrame)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
@@ -476,7 +518,7 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 	if (player.HasFirearm()) {
 		using namespace two_fronts;
 		const auto l=player.EquippedFirearm(INVLOC_HAND_LEFT), r=player.EquippedFirearm(INVLOC_HAND_RIGHT);
-		const auto intent=FirearmIntent(FirearmKind(l),FirearmKind(r),true,true,false);
+		const auto intent=FirearmIntent(FirearmKind(l),FirearmKind(r),true,true,false,player.firearmInput.manual);
 		const Point target{cx,cy};
 		bool fired=false;
 		if (intent.leftFire) fired |= TryHelysFirearmShot(player,INVLOC_HAND_LEFT,target);
@@ -485,6 +527,11 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 		return;
 	}
 	player.firearmAnimation = false;
+    const auto step = player.GetOverchargeStep();
+    if (!player.CanPayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::BowBase, step))) return;
+    player.attackOverchargeStep = step;
+    player.bowVolleyOvercharge = 0;
+    player.bowFollowupEmitted = false;
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
 
@@ -522,6 +569,7 @@ player_graphic GetPlayerGraphicForSpell(SpellID spellId)
 
 void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy)
 {
+	if (player.HelysPhaseActive()) return;
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
 		return;
@@ -535,10 +583,10 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 		isValid = CheckSpell(player, player.queuedSpell.spellId, player.queuedSpell.spellType, true) == SpellCheckResult::Success;
 		break;
 	case SpellType::Scroll:
-		isValid = CanUseScroll(player, player.queuedSpell.spellId);
+		isValid = CanUseScroll(player, player.queuedSpell.spellId) && player.CanPayOvercharge(GetSpellActionMana(player, player.queuedSpell.spellId, SpellType::Scroll, player.GetOverchargeStep()));
 		break;
 	case SpellType::Charges:
-		isValid = CanUseStaff(player, player.queuedSpell.spellId);
+		isValid = CanUseStaff(player, player.queuedSpell.spellId) && player.CanPayOvercharge(GetSpellActionMana(player, player.queuedSpell.spellId, SpellType::Charges, player.GetOverchargeStep()));
 		break;
 	default:
 		break;
@@ -561,6 +609,8 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 	player.position.temp = WorldTilePosition { cx, cy };
 	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 	player.executedSpell = player.queuedSpell;
+    player.spellOverchargeStep = player.GetOverchargeStep();
+    player.spellCastResolved = false;
 }
 
 void RespawnDeadItem(Item &&itm, Point target)
@@ -638,6 +688,7 @@ void DropHalfPlayersGold(Player &player)
 
 void InitLevelChange(Player &player)
 {
+	ResetFirearmControls(player);
 	const Player &myPlayer = *MyPlayer;
 
 	RemoveEnemyReferences(player);
@@ -732,7 +783,7 @@ bool WeaponDecay(Player &player, int ii)
 
 bool DamageWeapon(Player &player, unsigned damageFrequency)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return false;
 	}
 
@@ -802,7 +853,7 @@ bool DamageWeapon(Player &player, unsigned damageFrequency)
 
 bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 {
-	int hper = 0;
+	two_fronts::rpg::Stat hper = 0;
 
 	if (!monster.isPossibleToHit())
 		return false;
@@ -819,13 +870,13 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 		hit = 0;
 	}
 
-	hper += player.GetMeleePiercingToHit() - player.CalculateArmorPierce(monster.armorClass, true);
-	hper = std::clamp(hper, 5, 95);
+	hper = two_fronts::rpg::SignedAdd(hper, two_fronts::rpg::SignedSub(player.GetMeleePiercingToHit(), player.CalculateArmorPierce(monster.armorClass, true)));
+	hper = std::clamp<two_fronts::rpg::Stat>(hper, 5, 95);
 
 	if (monster.tryLiftGargoyle())
 		return true;
 
-	if (hit >= hper) {
+	if (!HelysRpgMode() && hit >= hper) {
 #ifdef _DEBUG
 		if (!DebugGodMode)
 #endif
@@ -834,21 +885,22 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 
 	if (gbIsHellfire && HasAllOf(player._pIFlags, ItemSpecialEffect::FireDamage | ItemSpecialEffect::LightningDamage)) {
 		// Fixed off by 1 error from Hellfire
-		const int midam = RandomIntBetween(player._pIFMinDam, player._pIFMaxDam);
+		const auto midam = RandomStatBetween(player._pIFMinDam, player._pIFMaxDam);
 		AddMissile(player.position.tile, player.position.temp, player._pdir, MissileID::SpectralArrow, TARGET_MONSTERS, player, midam, 0);
 	}
-	const int mind = player._pIMinDam;
-	const int maxd = player._pIMaxDam;
-	int dam = RandomIntBetween(mind, maxd);
-	dam += dam * player._pIBonusDam / 100;
-	dam += player._pIBonusDamMod;
-	int dam2 = dam << 6;
-	dam += player._pDamageMod;
+	const auto mind = player._pIMinDam;
+	const auto maxd = player._pIMaxDam;
+	auto dam = RandomStatBetween(mind, maxd);
+	dam = two_fronts::rpg::DamageWithBonuses(dam, player._pIBonusDam, player._pIBonusDamMod, 0);
+	auto dam2 = two_fronts::rpg::SignedScale(dam,64);
+	dam = two_fronts::rpg::SignedAdd(dam, player._pDamageMod);
 
 	const ClassAttributes &classAttributes = GetClassAttributes(player._pClass);
-	if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::CriticalStrike)) {
+	if (HelysRpgMode()) {
+		dam = two_fronts::rpg::CriticalDamage(dam, player._pDexterity, GenerateRnd(100));
+	} else if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::CriticalStrike)) {
 		if (GenerateRnd(100) < player.getCharacterLevel()) {
-			dam *= 2;
+			dam = two_fronts::rpg::SignedScale(dam, 2);
 		}
 	}
 
@@ -865,50 +917,52 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 		if (phanditype == ItemType::Sword) {
 			dam -= dam / 2;
 		} else if (phanditype == ItemType::Mace) {
-			dam += dam / 2;
+			dam = two_fronts::rpg::SignedAdd(dam, dam / 2);
 		}
 		break;
 	case MonsterClass::Animal:
 		if (phanditype == ItemType::Mace) {
 			dam -= dam / 2;
 		} else if (phanditype == ItemType::Sword) {
-			dam += dam / 2;
+			dam = two_fronts::rpg::SignedAdd(dam, dam / 2);
 		}
 		break;
 	case MonsterClass::Demon:
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::TripleDemonDamage)) {
-			dam *= 3;
+			dam = two_fronts::rpg::SignedScale(dam, 3);
 		}
 		break;
 	}
 
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Devastation) && GenerateRnd(100) < 5) {
-		dam *= 3;
+		dam = two_fronts::rpg::SignedScale(dam, 3);
 	}
 
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Doppelganger) && monster.type().type != MT_DIABLO && !monster.isUnique() && GenerateRnd(100) < 10) {
 		AddDoppelganger(monster);
 	}
 
-	dam <<= 6;
+	dam = two_fronts::rpg::SignedScale(dam, 64);
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Jesters)) {
 		int r = GenerateRnd(201);
 		if (r >= 100)
 			r = 100 + (r - 100) * 5;
-		dam = dam * r / 100;
+		dam = two_fronts::rpg::SignedScale(dam, r, 100);
 	}
 
 	if (adjacentDamage)
 		dam >>= 2;
 
+	const auto hpBefore = monster.hitPoints;
 	if (&player == MyPlayer) {
 		if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Peril)) {
-			dam2 += player._pIGetHit << 6;
+			dam2 = two_fronts::rpg::SignedAdd(dam2, two_fronts::rpg::SignedScale(player._pIGetHit,64));
 			if (dam2 >= 0) {
 				ApplyPlrDamage(DamageType::Physical, player, 0, 1, dam2);
 			}
-			dam *= 2;
+			dam = two_fronts::rpg::SignedScale(dam, 2);
 		}
+        dam = two_fronts::overcharge::Damage(dam, player.attackOverchargeStep);
 #ifdef _DEBUG
 		if (DebugGodMode) {
 			dam = monster.hitPoints; /* ensure monster is killed with one hit */
@@ -917,52 +971,56 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 		ApplyMonsterDamage(DamageType::Physical, monster, dam);
 	}
 
-	int skdam = 0;
-	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::RandomStealLife)) {
-		skdam = GenerateRnd(dam / 8);
-		player._pHitPoints += skdam;
-		if (player._pHitPoints > player._pMaxHP) {
-			player._pHitPoints = player._pMaxHP;
+	if (!gbIsMultiplayer && !gbVanilla && !gbIsSpawn) {
+		if (&player == MyPlayer) player.HelysLeech(hpBefore, monster.hitPoints, player._pIFlags);
+	} else {
+		int skdam = 0;
+		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::RandomStealLife)) {
+			skdam = static_cast<int>(RandomStatBetween(0, std::min<two_fronts::rpg::Stat>(dam / 8, INT32_MAX)-1));
+			player._pHitPoints += skdam;
+			if (player._pHitPoints > player._pMaxHP) {
+				player._pHitPoints = player._pMaxHP;
+			}
+			player._pHPBase += skdam;
+			if (player._pHPBase > player._pMaxHPBase) {
+				player._pHPBase = player._pMaxHPBase;
+			}
+			RedrawComponent(PanelDrawComponent::Health);
 		}
-		player._pHPBase += skdam;
-		if (player._pHPBase > player._pMaxHPBase) {
-			player._pHPBase = player._pMaxHPBase;
+		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5) && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
+			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3)) {
+				skdam = 3 * dam / 100;
+			}
+			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana5)) {
+				skdam = 5 * dam / 100;
+			}
+			player._pMana += skdam;
+			if (player._pMana > player._pMaxMana) {
+				player._pMana = player._pMaxMana;
+			}
+			player._pManaBase += skdam;
+			if (player._pManaBase > player._pMaxManaBase) {
+				player._pManaBase = player._pMaxManaBase;
+			}
+			RedrawComponent(PanelDrawComponent::Mana);
 		}
-		RedrawComponent(PanelDrawComponent::Health);
-	}
-	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5) && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
-		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3)) {
-			skdam = 3 * dam / 100;
+		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5)) {
+			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3)) {
+				skdam = 3 * dam / 100;
+			}
+			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife5)) {
+				skdam = 5 * dam / 100;
+			}
+			player._pHitPoints += skdam;
+			if (player._pHitPoints > player._pMaxHP) {
+				player._pHitPoints = player._pMaxHP;
+			}
+			player._pHPBase += skdam;
+			if (player._pHPBase > player._pMaxHPBase) {
+				player._pHPBase = player._pMaxHPBase;
+			}
+			RedrawComponent(PanelDrawComponent::Health);
 		}
-		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana5)) {
-			skdam = 5 * dam / 100;
-		}
-		player._pMana += skdam;
-		if (player._pMana > player._pMaxMana) {
-			player._pMana = player._pMaxMana;
-		}
-		player._pManaBase += skdam;
-		if (player._pManaBase > player._pMaxManaBase) {
-			player._pManaBase = player._pMaxManaBase;
-		}
-		RedrawComponent(PanelDrawComponent::Mana);
-	}
-	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5)) {
-		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3)) {
-			skdam = 3 * dam / 100;
-		}
-		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife5)) {
-			skdam = 5 * dam / 100;
-		}
-		player._pHitPoints += skdam;
-		if (player._pHitPoints > player._pMaxHP) {
-			player._pHitPoints = player._pMaxHP;
-		}
-		player._pHPBase += skdam;
-		if (player._pHPBase > player._pMaxHPBase) {
-			player._pHPBase = player._pMaxHPBase;
-		}
-		RedrawComponent(PanelDrawComponent::Health);
 	}
 	if (monster.hasNoLife()) {
 		M_StartKill(monster, player);
@@ -986,16 +1044,16 @@ bool PlrHitPlr(Player &attacker, Player &target)
 
 	const int hit = GenerateRnd(100);
 
-	int hper = attacker.GetMeleeToHit() - target.GetArmor();
-	hper = std::clamp(hper, 5, 95);
+	auto hper = two_fronts::rpg::SignedSub(attacker.GetMeleeToHit(), target.GetArmor());
+	hper = std::clamp<two_fronts::rpg::Stat>(hper, 5, 95);
 
 	int blk = 100;
 	if ((target._pmode == PM_STAND || target._pmode == PM_ATTACK) && target._pBlockFlag) {
 		blk = GenerateRnd(100);
 	}
 
-	int blkper = target.GetBlockChance() - (attacker.getCharacterLevel() * 2);
-	blkper = std::clamp(blkper, 0, 100);
+	auto blkper = two_fronts::rpg::SignedSub(target.GetBlockChance(), static_cast<int64_t>(attacker.getCharacterLevel()) * 2);
+	blkper = std::clamp<two_fronts::rpg::Stat>(blkper, 0, 100);
 
 	if (hit >= hper) {
 		return false;
@@ -1007,21 +1065,20 @@ bool PlrHitPlr(Player &attacker, Player &target)
 		return true;
 	}
 
-	const int mind = attacker._pIMinDam;
-	const int maxd = attacker._pIMaxDam;
-	int dam = RandomIntBetween(mind, maxd);
-	dam += (dam * attacker._pIBonusDam) / 100;
-	dam += attacker._pIBonusDamMod + attacker._pDamageMod;
+	const auto mind = attacker._pIMinDam;
+	const auto maxd = attacker._pIMaxDam;
+	auto dam = RandomStatBetween(mind, maxd);
+	dam = two_fronts::rpg::DamageWithBonuses(dam, attacker._pIBonusDam, attacker._pIBonusDamMod, attacker._pDamageMod);
 
 	const ClassAttributes &classAttributes = GetClassAttributes(attacker._pClass);
 	if (HasAnyOf(classAttributes.classFlags, PlayerClassFlag::CriticalStrike)) {
 		if (GenerateRnd(100) < attacker.getCharacterLevel()) {
-			dam *= 2;
+			dam = two_fronts::rpg::SignedScale(dam, 2);
 		}
 	}
-	const int skdam = dam << 6;
+	const auto skdam = two_fronts::rpg::SignedScale(dam,64);
 	if (HasAnyOf(attacker._pIFlags, ItemSpecialEffect::RandomStealLife)) {
-		const int tac = GenerateRnd(skdam / 8);
+		const int tac = static_cast<int>(RandomStatBetween(0, std::min<two_fronts::rpg::Stat>(skdam / 8, INT32_MAX)-1));
 		attacker._pHitPoints += tac;
 		if (attacker._pHitPoints > attacker._pMaxHP) {
 			attacker._pHitPoints = attacker._pMaxHP;
@@ -1033,7 +1090,7 @@ bool PlrHitPlr(Player &attacker, Player &target)
 		RedrawComponent(PanelDrawComponent::Health);
 	}
 	if (&attacker == MyPlayer) {
-		NetSendCmdDamage(true, target, skdam, DamageType::Physical);
+		NetSendCmdDamage(true, target, static_cast<int>(std::clamp<two_fronts::rpg::Stat>(skdam,0,INT32_MAX)), DamageType::Physical);
 	}
 	StartPlrHit(target, skdam, false);
 
@@ -1058,7 +1115,7 @@ bool DoAttack(Player &player)
 
 	bool didhit = false;
 
-	if (player.AnimInfo.currentFrame == player._pAFNum - 1) {
+	if (player.AnimInfo.currentFrame == player._pAFNum - 1 && (!player.meleeChargePaid || player.attackOverchargeStep == two_fronts::overcharge::MinStep)) {
 		Point position = player.position.tile + player._pdir;
 		Monster *monster = FindMonsterAtPosition(position);
 
@@ -1069,7 +1126,16 @@ bool DoAttack(Player &player)
 			}
 		}
 
-		if (monster != nullptr) {
+		if (!player.meleeChargePaid) {
+            if (!player.PayOvercharge(two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::MeleeBase, player.attackOverchargeStep))) {
+                StartStand(player, player._pdir);
+                ClearStateVariables(player);
+                return true;
+            }
+            player.meleeChargePaid = true;
+        }
+        HelysMissileOverchargeScope chargeScope(player.getId(), player.attackOverchargeStep);
+        if (monster != nullptr) {
 			didhit = PlrHitMonst(player, *monster);
 		} else if (PlayerAtPosition(position) != nullptr && !player.friendlyMode) {
 			didhit = PlrHitPlr(player, *PlayerAtPosition(position));
@@ -1082,11 +1148,11 @@ bool DoAttack(Player &player)
 
 		if (!gbIsHellfire || !HasAllOf(player._pIFlags, ItemSpecialEffect::FireDamage | ItemSpecialEffect::LightningDamage)) {
 			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FireDamage)) {
-				int elementalDamage = didhit ? RandomIntBetween(player._pIFMinDam, player._pIFMaxDam) : 0;
+				two_fronts::rpg::Stat elementalDamage = didhit ? RandomStatBetween(player._pIFMinDam, player._pIFMaxDam) : 0;
 				AddMissile(position, { 1, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, player, elementalDamage, 0);
 			}
 			if (HasAnyOf(player._pIFlags, ItemSpecialEffect::LightningDamage)) {
-				int elementalDamage = didhit ? RandomIntBetween(player._pILMinDam, player._pILMaxDam) : 0;
+				two_fronts::rpg::Stat elementalDamage = didhit ? RandomStatBetween(player._pILMinDam, player._pILMaxDam) : 0;
 				AddMissile(position, { 2, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, player, elementalDamage, 0);
 			}
 		}
@@ -1145,6 +1211,11 @@ bool DoRangeAttack(Player &player)
 		arrows = 2;
 	}
 
+    const auto cost = two_fronts::overcharge::FreeAttackCost(two_fronts::overcharge::BowBase, player.attackOverchargeStep);
+    if (arrows == 1 && (player.bowVolleyOvercharge != 0 || !player.CanPayOvercharge(cost))) arrows = 0;
+    if (arrows == 2 && (player.bowVolleyOvercharge == 0 || player.bowFollowupEmitted)) arrows = 0;
+    if (arrows == 2) player.bowFollowupEmitted = true;
+    const HelysMissileOverchargeScope chargeScope(player.getId(), arrows == 2 ? player.bowVolleyOvercharge : player.attackOverchargeStep);
 	for (int arrow = 0; arrow < arrows; arrow++) {
 		int xoff = 0;
 		int yoff = 0;
@@ -1158,7 +1229,7 @@ bool DoRangeAttack(Player &player)
 				xoff = y < 0 ? -angle : angle;
 		}
 
-		int dmg = 4;
+		two_fronts::rpg::Stat dmg = 4;
 		MissileID mistype = MissileID::Arrow;
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::FireArrows)) {
 			mistype = MissileID::FireArrow;
@@ -1168,11 +1239,11 @@ bool DoRangeAttack(Player &player)
 		}
 		if (HasAllOf(player._pIFlags, ItemSpecialEffect::FireArrows | ItemSpecialEffect::LightningArrows)) {
 			// Fixed off by 1 error from Hellfire
-			dmg = RandomIntBetween(player._pIFMinDam, player._pIFMaxDam);
+			dmg = RandomStatBetween(player._pIFMinDam, player._pIFMaxDam);
 			mistype = MissileID::SpectralArrow;
 		}
 
-		AddMissile(
+		Missile *emitted = AddMissile(
 		    player.position.tile,
 		    player.position.temp + Displacement { xoff, yoff },
 		    player._pdir,
@@ -1182,6 +1253,11 @@ bool DoRangeAttack(Player &player)
 		    dmg,
 		    0);
 
+        if (emitted == nullptr) continue;
+        if (arrows == 1) {
+            if (!player.PayOvercharge(cost)) { emitted->_miDelFlag = true; continue; }
+            player.bowVolleyOvercharge = player.attackOverchargeStep;
+        }
 		if (arrow == 0 && mistype != MissileID::SpectralArrow) {
 			PlaySfxLoc(arrows != 1 ? SfxID::ShootBow2 : SfxID::ShootBow, player.position.tile);
 		}
@@ -1203,7 +1279,7 @@ bool DoRangeAttack(Player &player)
 
 void DamageParryItem(Player &player)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return;
 	}
 
@@ -1247,7 +1323,7 @@ bool DoBlock(Player &player)
 
 void DamageArmor(Player &player)
 {
-	if (&player != MyPlayer) {
+	if (&player != MyPlayer || player.HelysResonanceCount() != 0) {
 		return;
 	}
 
@@ -1288,7 +1364,8 @@ void DamageArmor(Player &player)
 
 bool DoSpell(Player &player)
 {
-	if (player.AnimInfo.currentFrame == player._pSFNum) {
+	if (player.AnimInfo.currentFrame == player._pSFNum && !player.spellCastResolved) {
+        player.spellCastResolved = true;
 		CastSpell(
 		    player,
 		    player.executedSpell.spellId,
@@ -1357,7 +1434,7 @@ void TryDisarm(const Player &player, Object &object)
 	if (!object._oTrapFlag) {
 		return;
 	}
-	const int trapdisper = (2 * player._pDexterity) - (5 * currlevel);
+	const auto trapdisper = two_fronts::rpg::SignedSub(two_fronts::rpg::SignedScale(player._pDexterity,2),5 * currlevel);
 	if (GenerateRnd(100) > trapdisper) {
 		return;
 	}
@@ -1375,6 +1452,11 @@ void TryDisarm(const Player &player, Object &object)
 
 void CheckNewPath(Player &player, bool pmWillBeCalled)
 {
+    if (player.HelysPhaseActive() && IsAnyOf(player.destAction, ACTION_ATTACK, ACTION_ATTACKMON, ACTION_ATTACKPLR,
+            ACTION_RATTACK, ACTION_RATTACKMON, ACTION_RATTACKPLR, ACTION_SPELL, ACTION_SPELLMON, ACTION_SPELLPLR, ACTION_SPELLWALL)) {
+        player.destAction = ACTION_NONE;
+        ClrPlrPath(player);
+    }
 	int x = 0;
 	int y = 0;
 
@@ -1712,10 +1794,7 @@ void ValidatePlayer()
 	int gt = 0;
 	for (int i = 0; i < myPlayer._pNumInv; i++) {
 		if (myPlayer.InvList[i]._itype == ItemType::Gold) {
-			int maxGold = GOLD_MAX_LIMIT;
-			if (gbIsHellfire) {
-				maxGold *= 2;
-			}
+			const int maxGold = HelysRpgMode() ? two_fronts::rpg::HelysGoldStackCap : GOLD_MAX_LIMIT * (gbIsHellfire ? 2 : 1);
 			if (myPlayer.InvList[i]._ivalue > maxGold) {
 				myPlayer.InvList[i]._ivalue = maxGold;
 			}
@@ -1858,9 +1937,41 @@ two_fronts::EquipItem Player::HelysEquipItem(const Item &item) const
 	}
 	if (item._itype == ItemType::Firearm)
 		return { FirearmKind(FirearmFromMapping(mapping)), rarity };
-	if (item._itype == ItemType::Shield)
-		return { EquipKind::NativeShield };
+    if (item._itype == ItemType::Shield) {
+        if (ItemFamily(mapping) == NativeFamily::Horizon) {
+            const int uid = IdentifiedUniqueMapping(item);
+            return { EquipKind::Horizon, uid >= 21030 && uid < 21033 ? EquipRarity::Godlike :
+                uid >= 21033 && uid < 21036 ? EquipRarity::Tamed : EquipRarity::Ordinary };
+        }
+        return { EquipKind::NativeShield };
+    }
 	return { EquipKind::NativeOther };
+}
+
+bool Player::HasEquippedHorizon() const
+{
+	for (const auto slot : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+		const Item &item = InvBody[slot];
+		if (!item.isEmpty() && item._iStatFlag && HelysEquipItem(item).kind == two_fronts::EquipKind::Horizon && CanUseItem(item))
+			return true;
+	}
+	return false;
+}
+
+int Player::GetOverchargeStep() const
+{
+    if (this != MyPlayer || gbIsMultiplayer || gbVanilla || gbIsSpawn) return two_fronts::overcharge::MinStep;
+    return two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge);
+}
+bool Player::CanPayOvercharge(two_fronts::rpg::Stat cost) const
+{
+    return two_fronts::overcharge::CanPay(_pMana, cost, HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana));
+}
+bool Player::PayOvercharge(two_fronts::rpg::Stat cost)
+{
+    if (!two_fronts::overcharge::Pay(_pMana, _pManaBase, cost, HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana))) return false;
+    if (cost != 0 && this == MyPlayer) RedrawComponent(PanelDrawComponent::Mana);
+    return true;
 }
 
 two_fronts::StarterItem Player::EquippedFirearm(inv_body_loc hand) const
@@ -1899,9 +2010,9 @@ bool Player::CanHelysOneHand(const Item &item) const
 
 bool Player::CanUseItem(const Item &item) const
 {
-	if (item._itype == ItemType::Firearm) {
+	if (item._itype == ItemType::Firearm || HelysEquipItem(item).kind == two_fronts::EquipKind::Horizon) {
 		const auto equip = HelysEquipItem(item);
-		if (gbIsMultiplayer || gbVanilla || !two_fronts::IsFirearm(equip.kind) ||
+		if (gbIsMultiplayer || gbVanilla || gbIsSpawn || (item._itype == ItemType::Firearm && !two_fronts::IsFirearm(equip.kind)) ||
 		    !two_fronts::HelysClassAllows(HelysEquipClass(), equip))
 			return false;
 	}
@@ -1975,7 +2086,7 @@ void Player::RemoveSpdBarItem(int iv)
 	return static_cast<uint8_t>(std::distance<const Player *>(&Players[0], this));
 }
 
-int Player::GetBaseAttributeValue(CharacterAttribute attribute) const
+two_fronts::rpg::Stat Player::GetBaseAttributeValue(CharacterAttribute attribute) const
 {
 	switch (attribute) {
 	case CharacterAttribute::Dexterity:
@@ -1991,7 +2102,7 @@ int Player::GetBaseAttributeValue(CharacterAttribute attribute) const
 	}
 }
 
-int Player::GetCurrentAttributeValue(CharacterAttribute attribute) const
+two_fronts::rpg::Stat Player::GetCurrentAttributeValue(CharacterAttribute attribute) const
 {
 	switch (attribute) {
 	case CharacterAttribute::Dexterity:
@@ -2007,8 +2118,9 @@ int Player::GetCurrentAttributeValue(CharacterAttribute attribute) const
 	}
 }
 
-int Player::GetMaximumAttributeValue(CharacterAttribute attribute) const
+two_fronts::rpg::Stat Player::GetMaximumAttributeValue(CharacterAttribute attribute) const
 {
+	if (HelysRpgMode()) return two_fronts::rpg::BaseAttributeCap;
 	const ClassAttributes &attr = getClassAttributes();
 	switch (attribute) {
 	case CharacterAttribute::Strength:
@@ -2080,8 +2192,11 @@ void Player::SaySpecific(HeroSpeech speechId) const
 
 void Player::Say(HeroSpeech speechId, int delay) const
 {
+	const SfxID soundEffect = GetHeroSound(_pClass, speechId);
+	if (soundEffect == SfxID::None)
+		return;
 	sfxdelay = delay;
-	sfxdnum = GetHeroSound(_pClass, speechId);
+	sfxdnum = soundEffect;
 }
 
 void Player::Stop()
@@ -2102,26 +2217,330 @@ int Player::GetManaShieldDamageReduction()
 	return 24 - std::min(level, Max) * 3;
 }
 
+namespace {
+// Keep original random stream for the legacy-sized range; wider rolls use
+// two draws with range rejection. The legacy deterministic RNG remains in use.
+two_fronts::rpg::Stat WidePotionRoll(two_fronts::rpg::Stat bound)
+{
+    if (bound <= 0) return 0;
+    if (bound <= INT32_MAX) return RandomIntLessThan(static_cast<int32_t>(bound));
+    const auto width = static_cast<uint64_t>(bound);
+    const uint64_t threshold = (uint64_t{0} - width) % width;
+    uint64_t draw;
+    do {
+        const auto high = GenerateRandomNumber();
+        const auto low = GenerateRandomNumber();
+        draw = (static_cast<uint64_t>(high) << 32) | low;
+    } while (draw < threshold);
+    return static_cast<two_fronts::rpg::Stat>(draw % width);
+}
+}
+
+two_fronts::rpg::Stat Player::RollPartialLife() const
+{
+    using namespace two_fronts::rpg;
+    const Stat whole = Positive(_pMaxHP) >> 6;
+    const auto roll = Add(whole / 8, WidePotionRoll(whole / 4));
+    return Scale(Multiply(roll, 64), GetClassAttributes(_pClass).itmRestoreLife, 64).value;
+}
+
 void Player::RestorePartialLife()
 {
-	const int wholeHitpoints = _pMaxHP >> 6;
-	int l = ((wholeHitpoints / 8) + GenerateRnd(wholeHitpoints / 4)) << 6;
-	const ClassAttributes &classAttributes = GetClassAttributes(_pClass);
-	l = l * classAttributes.itmRestoreLife >> 6;
-	_pHitPoints = std::min(_pHitPoints + l, _pMaxHP);
-	_pHPBase = std::min(_pHPBase + l, _pMaxHPBase);
+    using namespace two_fronts::rpg;
+    const auto l = RollPartialLife();
+    _pHitPoints = std::min(SignedAdd(_pHitPoints, l), _pMaxHP);
+    _pHPBase = std::min(SignedAdd(_pHPBase, l), _pMaxHPBase);
+}
+
+two_fronts::rpg::Stat Player::RollPartialMana() const
+{
+    using namespace two_fronts::rpg;
+    const Stat whole = Positive(_pMaxMana) >> 6;
+    const auto roll = Add(whole / 8, WidePotionRoll(whole / 4));
+    return Scale(Multiply(roll, 64), GetClassAttributes(_pClass).itmRestoreMana, 64).value;
 }
 
 void Player::RestorePartialMana()
 {
-	const int wholeManaPoints = _pMaxMana >> 6;
-	int l = ((wholeManaPoints / 8) + GenerateRnd(wholeManaPoints / 4)) << 6;
-	const ClassAttributes &classAttributes = GetClassAttributes(_pClass);
-	l = l * classAttributes.itmRestoreMana >> 6;
-	if (HasNoneOf(_pIFlags, ItemSpecialEffect::NoMana)) {
-		_pMana = std::min(_pMana + l, _pMaxMana);
-		_pManaBase = std::min(_pManaBase + l, _pMaxManaBase);
-	}
+    using namespace two_fronts::rpg;
+    const auto l = RollPartialMana();
+    if (HasNoneOf(_pIFlags, ItemSpecialEffect::NoMana)) {
+        _pMana = std::min(SignedAdd(_pMana, l), _pMaxMana);
+        _pManaBase = std::min(SignedAdd(_pManaBase, l), _pMaxManaBase);
+    }
+}
+
+bool Player::HasInfiniteBottle() const
+{
+    if (gbIsSpawn || gbIsMultiplayer || gbVanilla)
+        return false;
+    for (int i = 0; i < _pNumInv; ++i)
+        if (!InvList[i].isEmpty() && InvList[i]._iMiscId == IMISC_INFINITE_BOTTLE) return true;
+    for (const auto &item : SpdList)
+        if (!item.isEmpty() && item._iMiscId == IMISC_INFINITE_BOTTLE) return true;
+    return false;
+}
+
+bool Player::DepositInfiniteBottle(two_fronts::rpg::Stat energy)
+{
+    using namespace two_fronts::rpg;
+    if (!HasInfiniteBottle() || energy < 0 || energy > MaxStat - infiniteBottleEnergy)
+        return false;
+    infiniteBottleEnergy += energy;
+    return true;
+}
+
+void Player::UseInfiniteBottle()
+{
+    using namespace two_fronts::rpg;
+    if (!HasInfiniteBottle() || _pHitPoints <= 0) return;
+    const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
+    Resources resources { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
+    const auto priorHp = resources.hp.value;
+    const auto priorMana = resources.mana.value;
+    UseBottle(resources, DamageKind::Physical); // HP-first when insufficient reserve
+    const auto hpGain = resources.hp.value - priorHp;
+    const auto manaGain = resources.mana.value - priorMana;
+    _pHitPoints = resources.hp.value;
+    _pMana = resources.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, hpGain), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, manaGain), _pMaxManaBase);
+    infiniteBottleEnergy = resources.bottle;
+    if (this == MyPlayer) {
+        RedrawComponent(PanelDrawComponent::Health);
+        RedrawComponent(PanelDrawComponent::Mana);
+    }
+}
+
+void Player::RefreshHelysDefense()
+{
+    using namespace two_fronts;
+    const auto &armor = InvBody[INVLOC_CHEST];
+    const auto kind = EquippedDefenseKind(armor);
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer || !DefenseStats(kind).armor)
+        helysDefense.Bind(0,0);
+    else {
+        helysDefense.Bind(static_cast<uint32_t>(IdentifiedUniqueMapping(armor)),armor._iSeed);
+        helysDefense.adaptive = std::min(helysDefense.adaptive,static_cast<uint32_t>(ResonanceScale(DefenseStats(kind).adaptiveCap,HelysResonanceCount())));
+    }
+}
+two_fronts::rpg::Stat Player::HelysAdaptiveArmor(two_fronts::rpg::Stat base) const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer || helysDefense.mapping==0) return base;
+    const auto &armor=InvBody[INVLOC_CHEST];
+    const auto kind=EquippedDefenseKind(armor);
+    if (!DefenseStats(kind).armor || armor._iSeed!=helysDefense.seed || static_cast<uint32_t>(IdentifiedUniqueMapping(armor))!=helysDefense.mapping) return base;
+    return SignedAdd(base,SignedScale(Positive(base),std::min<Stat>(helysDefense.adaptive,ResonanceScale(DefenseStats(kind).adaptiveCap,HelysResonanceCount())),100));
+}
+unsigned Player::HelysResonanceCount() const
+{
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return 0;
+    unsigned count = 0;
+    for (const auto &item : InvBody)
+        if (item._iStatFlag && two_fronts::IdentifiedUniqueMapping(item) == 21036) ++count;
+    return std::min(count,2u);
+}
+
+bool Player::HelysAbsoluteBlock() const
+{
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return false;
+    for (const auto &item : InvBody)
+        if (two_fronts::HorizonProfile(two_fronts::EquippedHorizonVariant(item)).absoluteBlock) return true;
+    return false;
+}
+
+two_fronts::rpg::Stat Player::HelysBlockBonus() const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbVanilla || gbIsSpawn || gbIsMultiplayer) return 0;
+    Stat result = 0;
+    for (const auto &item : InvBody)
+        result = Add(result, HorizonProfile(EquippedHorizonVariant(item)).blockBonusPercent);
+    return ScaledAffix(result, HelysResonanceCount());
+}
+
+namespace {
+struct BottleEquipment {
+    two_fronts::rpg::Stat lifeSteal = 0, manaSteal = 0, hpRegen = 0, manaRegen = 0;
+    ItemSpecialEffect legacy = ItemSpecialEffect::None;
+    unsigned resonance = 0;
+};
+
+BottleEquipment GetBottleEquipment(const Player &player, const Item *firingHand = nullptr, bool spell = false)
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    BottleEquipment result;
+    for (const auto &item : player.InvBody) {
+        if (item.isEmpty() || !item._iStatFlag || (item._iMagical != ITEM_QUALITY_NORMAL && !item._iIdentified))
+            continue;
+        const auto rarity = player.HelysEquipItem(item).rarity;
+        const auto profile = UniqueProfile(item._itype != ItemType::Firearm ? UniqueSeries::None : rarity == EquipRarity::Godlike ? UniqueSeries::SuperRare :
+            rarity == EquipRarity::Tamed ? UniqueSeries::Standard : UniqueSeries::None);
+        // Explicit and mapped unique values are alternate representations of
+        // the same bonus; never count a unique twice.
+        result.hpRegen = Add(result.hpRegen, std::max<Stat>(item.helysHpRegen, profile.regenPercent - 100));
+        result.manaRegen = Add(result.manaRegen, std::max<Stat>(item.helysManaRegen, profile.regenPercent - 100));
+        if (item._iMagical == ITEM_QUALITY_UNIQUE && item._iIdentified &&
+            static_cast<size_t>(item._iUid) < UniqueItems.size() &&
+            UniqueItems[item._iUid].mappingId == 21036)
+            ++result.resonance;
+        // A gun gets its own weapon siphon plus non-weapon equipment;
+        // the other firearm cannot credit this hit.
+        if ((item._itype == ItemType::Firearm && &item != firingHand) || (spell && item._iClass == ICLASS_WEAPON && item._itype != ItemType::Staff))
+            continue;
+        const Stat life = std::max<Stat>(item.helysLifeSteal, profile.steal);
+        const Stat mana = std::max<Stat>(item.helysManaSteal, profile.steal);
+        result.lifeSteal = Add(result.lifeSteal, life);
+        result.manaSteal = Add(result.manaSteal, mana);
+        auto flags = spell ? ItemSpecialEffect::None : item._iFlags;
+        if (life > 0) flags &= ~(ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5);
+        if (mana > 0) flags &= ~(ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5);
+        result.legacy |= flags;
+    }
+    const auto factor = ResonanceFactor(result.resonance);
+    result.lifeSteal = Percent(Add(result.lifeSteal, HasAnyOf(result.legacy, ItemSpecialEffect::StealLife5) ? 5 : HasAnyOf(result.legacy, ItemSpecialEffect::StealLife3) ? 3 : 0), factor);
+    result.manaSteal = Percent(Add(result.manaSteal, HasAnyOf(result.legacy, ItemSpecialEffect::StealMana5) ? 5 : HasAnyOf(result.legacy, ItemSpecialEffect::StealMana3) ? 3 : 0), factor);
+    result.hpRegen = Percent(result.hpRegen, factor);
+    result.manaRegen = Percent(result.manaRegen, factor);
+    return result;
+}
+}
+
+void Player::HelysLeech(two_fronts::rpg::Stat before, two_fronts::rpg::Stat after, ItemSpecialEffect flags, const Item *firingHand, bool spell)
+{
+    using namespace two_fronts::rpg;
+    if (!HasInfiniteBottle()) return;
+    const auto effects = GetBottleEquipment(*this, firingHand, spell);
+    Stat energy = Add(Steal(before, after, effects.lifeSteal), Steal(before, after, effects.manaSteal));
+    if (HasAnyOf(effects.legacy & flags, ItemSpecialEffect::RandomStealLife)) {
+        const auto actual = Positive(before) - std::min(Positive(before), Positive(after));
+        energy = Add(energy, WidePotionRoll(actual / 8));
+    }
+    DepositInfiniteBottle(std::min(energy, MaxStat - infiniteBottleEnergy));
+}
+
+two_fronts::rpg::Stat Player::HelysPenetration(bool elemental, const Item *firingHand) const
+{
+    using namespace two_fronts;
+    using namespace two_fronts::rpg;
+    if (gbIsMultiplayer || gbVanilla || gbIsSpawn || !elemental) return 0;
+    Stat result = 0;
+    unsigned resonance = 0;
+    for (const auto &item : InvBody) {
+        if (item.isEmpty() || !item._iStatFlag || (item._iMagical != ITEM_QUALITY_NORMAL && !item._iIdentified)) continue;
+        if (item._iMagical == ITEM_QUALITY_UNIQUE && static_cast<size_t>(item._iUid) < UniqueItems.size() && UniqueItems[item._iUid].mappingId == 21036) ++resonance;
+        if (item._itype == ItemType::Firearm && &item != firingHand) continue;
+        const auto rarity = HelysEquipItem(item).rarity;
+        const auto pen = elemental ? item.helysElementPenetration : std::max<Stat>(item.helysArmorPenetration, item._itype == ItemType::Firearm && rarity != EquipRarity::Ordinary ? 100 : 0);
+        result = Add(result, pen);
+    }
+    return Percent(result, ResonanceFactor(resonance));
+}
+
+bool Player::HelysPhaseActive() const
+{
+    return this == MyPlayer && !gbIsSpawn && !gbIsMultiplayer && !gbVanilla &&
+        leveltype != DTYPE_TOWN && !_pLvlChanging && !hasNoLife() && helysPhase.Active(helysSimulationTick);
+}
+
+bool Player::HelysPhaseCanEnter(Point tile) const
+{
+    if (!HelysPhaseActive() || !InDungeonBounds(tile)) return false;
+    const auto id = std::abs(static_cast<int>(dMonster[tile.x][tile.y]));
+    if (id == 0 || id > MaxMonsters) return false;
+    const Monster &monster = Monsters[id - 1];
+    return !monster.hasNoLife() && !(monster.flags & MFLAG_GOLEM) && !CanTalkToMonst(monster);
+}
+
+void Player::HelysBlockRecovery(two_fronts::rpg::Stat damage, two_fronts::rpg::Stat rawBlock, bool elemental)
+{
+    using namespace two_fronts::rpg;
+    if (this != MyPlayer || gbIsSpawn || gbIsMultiplayer || gbVanilla || _pHitPoints <= 0) return;
+    const auto &left = InvBody[INVLOC_HAND_LEFT];
+    const auto &right = InvBody[INVLOC_HAND_RIGHT];
+    if (!((left._itype == ItemType::Shield && CanUseItem(left)) || (right._itype == ItemType::Shield && CanUseItem(right)))) {
+        helysPhase.Interrupt();
+        return;
+    }
+    const auto tickRate = sgGameInitInfo.nTickRate;
+    // Provisional balance input: consecutive successful blocks within 250ms,
+    // a one-second escape window, both measured in simulation ticks.
+    if (leveltype != DTYPE_TOWN && helysPhase.OnBlock(helysSimulationTick,
+        {static_cast<Level>(std::max(GetSpellLevel(SpellID::TownPortal), GetInnateSpellLevel(SpellID::TownPortal))),
+         _pDexterity, _pMagic, HasAnyOf(_pIFlags, ItemSpecialEffect::FastestHitRecovery),
+         GetHelysBlockSpeed(*this) == BlockSpeed::Fastest ? 1 : 2, BlockChance(rawBlock)},
+        std::max<unsigned>(1, (tickRate + 3) / 4), tickRate)) {
+        destAction = ACTION_NONE;
+        ResetFirearmControls(*this);
+        firearmAnimation = false;
+        if (!isWalking()) StartStand(*this, _pdir);
+    }
+    auto energy = BlockEnergy(damage, rawBlock, true);
+    for (const auto &item : InvBody) {
+        const auto profile = two_fronts::HorizonProfile(two_fronts::EquippedHorizonVariant(item));
+        energy = Add(energy, Percent(damage, two_fronts::ScaledAffix(profile.energyConversionPercent, HelysResonanceCount())));
+    }
+    const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
+    Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
+    const auto oldHp = r.hp.value;
+    const auto oldMana = r.mana.value;
+    RouteBlock(r, energy, elemental ? DamageKind::Elemental : DamageKind::Physical, HelysPhaseActive());
+    _pHitPoints = r.hp.value;
+    _pMana = r.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, SignedSub(r.hp.value, oldHp)), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, SignedSub(r.mana.value, oldMana)), _pMaxManaBase);
+    if (HasInfiniteBottle()) infiniteBottleEnergy = r.bottle;
+    RedrawComponent(PanelDrawComponent::Health);
+    RedrawComponent(PanelDrawComponent::Mana);
+}
+
+void Player::TickHelysRegen()
+{
+    using namespace two_fronts::rpg;
+    if (gbIsSpawn || gbIsMultiplayer || gbVanilla || _pHitPoints <= 0 || _pLvlChanging || _pmode == PM_DEATH) return;
+    const unsigned tickRate = sgGameInitInfo.nTickRate;
+    if (tickRate == 0) return;
+    bool fighting = IsAnyOf(_pmode, PM_ATTACK, PM_RATTACK, PM_SPELL, PM_BLOCK, PM_GOTHIT);
+    if (leveltype != DTYPE_TOWN) {
+        for (size_t i = 0; i < ActiveMonsterCount && !fighting; ++i) {
+            const auto &monster = Monsters[ActiveMonsters[i]];
+            fighting = monster.activeForTicks > 0 && !monster.hasNoLife() && !(monster.flags & MFLAG_GOLEM) && !CanTalkToMonst(monster);
+        }
+    }
+    if (fighting) helysCombatTicks = 5 * tickRate;
+    if (helysCombatTicks != 0) { --helysCombatTicks; return; }
+    Class cls = Class::Warrior;
+    switch (_pClass) {
+    case HeroClass::Warrior: break;
+    case HeroClass::Rogue: cls = Class::Rogue; break;
+    case HeroClass::Sorcerer: cls = Class::Sorcerer; break;
+    case HeroClass::Monk: cls = Class::Monk; break;
+    case HeroClass::Bard: cls = Class::Bard; break;
+    case HeroClass::Barbarian: cls = Class::Barbarian; break;
+    case HeroClass::PsionicMarine: cls = Class::Marine; break;
+    default: return;
+    }
+    const auto coeff = Coefficients(cls);
+    const auto effects = GetBottleEquipment(*this);
+    const auto hpRate = RegenRate(_pVitality, coeff.hp, effects.hpRegen);
+    const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
+    const auto manaRate = noMana ? 0 : RegenRate(_pMagic, coeff.mana, effects.manaRegen);
+    Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
+    const auto oldHp = r.hp.value;
+    const auto oldMana = r.mana.value;
+    const auto limit = HasInfiniteBottle() ? ReserveLimit(_pMaxHP, _pMaxMana, hpRate, manaRate) : 0;
+    RegenTick(r, helysRegenCarry, hpRate, manaRate, limit, tickRate, false);
+    _pHitPoints = r.hp.value;
+    _pMana = r.mana.value;
+    _pHPBase = std::min(SignedAdd(_pHPBase, SignedSub(r.hp.value, oldHp)), _pMaxHPBase);
+    _pManaBase = std::min(SignedAdd(_pManaBase, SignedSub(r.mana.value, oldMana)), _pMaxManaBase);
+    if (HasInfiniteBottle()) infiniteBottleEnergy = r.bottle;
+    if (r.hp.value != oldHp) RedrawComponent(PanelDrawComponent::Health);
+    if (r.mana.value != oldMana) RedrawComponent(PanelDrawComponent::Mana);
 }
 
 void Player::ReadySpellFromEquipment(inv_body_loc bodyLocation, bool forceSpell)
@@ -2350,31 +2769,31 @@ void Player::UpdatePreviewCelSprite(_cmd_id cmdId, Point point, uint16_t wParam1
 	}
 }
 
-void Player::setCharacterLevel(uint8_t level)
+void Player::setCharacterLevel(two_fronts::rpg::Level level)
 {
-	this->_pLevel = std::clamp<uint8_t>(level, 1U, getMaxCharacterLevel());
+	this->_pLevel = std::clamp<two_fronts::rpg::Level>(level, 1U, getMaxCharacterLevel());
 }
 
-uint8_t Player::getMaxCharacterLevel() const
+two_fronts::rpg::Level Player::getMaxCharacterLevel() const
 {
-	return GetMaximumCharacterLevel();
+	return HelysRpgMode() ? two_fronts::rpg::TechnicalLevelCap : GetMaximumCharacterLevel();
 }
 
-uint32_t Player::getNextExperienceThreshold() const
+uint64_t Player::getNextExperienceThreshold() const
 {
-	return GetNextExperienceThresholdForLevel(this->getCharacterLevel());
+	return HelysRpgMode() ? two_fronts::rpg::ExperienceForLevel(std::min(getMaxCharacterLevel(), getCharacterLevel() + 1)) : GetNextExperienceThresholdForLevel(this->getCharacterLevel());
 }
 
-int32_t Player::calculateBaseLife() const
+two_fronts::rpg::Stat Player::calculateBaseLife() const
 {
 	const ClassAttributes &attr = getClassAttributes();
-	return attr.adjLife + (attr.lvlLife * getCharacterLevel()) + (attr.chrLife * _pBaseVit);
+	return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(attr.adjLife, two_fronts::rpg::SignedScale(attr.lvlLife, getCharacterLevel())), two_fronts::rpg::SignedScale(attr.chrLife, _pBaseVit));
 }
 
-int32_t Player::calculateBaseMana() const
+two_fronts::rpg::Stat Player::calculateBaseMana() const
 {
 	const ClassAttributes &attr = getClassAttributes();
-	return attr.adjMana + (attr.lvlMana * getCharacterLevel()) + (attr.chrMana * _pBaseMag);
+	return two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedAdd(attr.adjMana, two_fronts::rpg::SignedScale(attr.lvlMana, getCharacterLevel())), two_fronts::rpg::SignedScale(attr.chrMana, _pBaseMag));
 }
 
 void Player::occupyTile(Point tilePosition, bool isMoving) const
@@ -2612,6 +3031,17 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 			return;
 		if (!player._pBlockFlag)
 			return;
+		if (player.HasEquippedHorizon()) {
+			// Block files for shield-free weapon graphics do not exist. Keep
+			// native timing data, use the matching native shield sheet internally,
+			// and expose only the shield-free standing pose via currentSprite().
+			LoadPlrGFX(player, player_graphic::Stand);
+			switch (animWeaponId) {
+			case PlayerWeaponGraphic::Sword: animWeaponId = PlayerWeaponGraphic::SwordShield; break;
+			case PlayerWeaponGraphic::Mace: animWeaponId = PlayerWeaponGraphic::MaceShield; break;
+			default: animWeaponId = PlayerWeaponGraphic::UnarmedShield; break;
+			}
+		}
 		szCel = "bl";
 		break;
 	default:
@@ -2839,48 +3269,52 @@ void CreatePlayer(Player &player, HeroClass c)
 	SetRndSeed(0);
 }
 
-int CalcStatDiff(Player &player)
+two_fronts::rpg::Stat CalcStatDiff(Player &player)
 {
-	int diff = 0;
+	two_fronts::rpg::Stat diff = 0;
 	for (auto attribute : enum_values<CharacterAttribute>()) {
-		diff += player.GetMaximumAttributeValue(attribute);
-		diff -= player.GetBaseAttributeValue(attribute);
+		diff = two_fronts::rpg::SignedAdd(diff, player.GetMaximumAttributeValue(attribute));
+		diff = two_fronts::rpg::SignedSub(diff, player.GetBaseAttributeValue(attribute));
 	}
 	return diff;
 }
 
-void NextPlrLevel(Player &player)
+static void AdvancePlrLevel(Player &player, two_fronts::rpg::Level target)
 {
-	player.setCharacterLevel(player.getCharacterLevel() + 1);
+	const auto oldLevel = player.getCharacterLevel();
+	player.setCharacterLevel(target);
+	const auto gained = player.getCharacterLevel() - oldLevel;
 
 	CalcPlrInv(player, true);
 
-	if (player.IsTwoFrontsMarine()) {
+	if (player.IsTwoFrontsMarine() && (!HelysRpgMode() || player.getCharacterLevel() <= 50)) {
 		const int level = player.getCharacterLevel();
 		ModifyPlrStr(player, two_fronts::MarineAttributeGain(level, player._pBaseStr));
 		ModifyPlrMag(player, two_fronts::MarineAttributeGain(level, player._pBaseMag));
 		ModifyPlrDex(player, two_fronts::MarineAttributeGain(level, player._pBaseDex));
 		ModifyPlrVit(player, two_fronts::MarineAttributeGain(level, player._pBaseVit));
+	} else if (HelysRpgMode()) {
+		player._pStatPts = std::min(CalcStatDiff(player), two_fronts::rpg::Add(player._pStatPts, two_fronts::rpg::Multiply(gained, player.IsTwoFrontsMarine() ? 10 : 5)));
 	} else if (CalcStatDiff(player) < 5) {
 		player._pStatPts = CalcStatDiff(player);
 	} else {
-		player._pStatPts += 5;
+		player._pStatPts = two_fronts::rpg::SignedAdd(player._pStatPts, 5);
 	}
-	const int hp = player.getClassAttributes().lvlLife;
+	const auto hp = two_fronts::rpg::Multiply(player.getClassAttributes().lvlLife, gained);
 
-	player._pMaxHP += hp;
+	player._pMaxHP = two_fronts::rpg::SignedAdd(player._pMaxHP, hp);
 	player._pHitPoints = player._pMaxHP;
-	player._pMaxHPBase += hp;
+	player._pMaxHPBase = two_fronts::rpg::SignedAdd(player._pMaxHPBase, hp);
 	player._pHPBase = player._pMaxHPBase;
 
 	if (&player == MyPlayer) {
 		RedrawComponent(PanelDrawComponent::Health);
 	}
 
-	const int mana = player.getClassAttributes().lvlMana;
+	const auto mana = two_fronts::rpg::Multiply(player.getClassAttributes().lvlMana, gained);
 
-	player._pMaxMana += mana;
-	player._pMaxManaBase += mana;
+	player._pMaxMana = two_fronts::rpg::SignedAdd(player._pMaxMana, mana);
+	player._pMaxManaBase = two_fronts::rpg::SignedAdd(player._pMaxManaBase, mana);
 
 	if (HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
 		player._pMana = player._pMaxMana;
@@ -2899,7 +3333,12 @@ void NextPlrLevel(Player &player)
 	PlaySFX(SfxID::ItemSign);
 }
 
-void Player::_addExperience(uint32_t experience, int levelDelta)
+void NextPlrLevel(Player &player)
+{
+    if (!player.isMaxCharacterLevel()) AdvancePlrLevel(player, player.getCharacterLevel() + 1);
+}
+
+void Player::_addExperience(uint64_t experience, int levelDelta)
 {
 	if (this != MyPlayer || hasNoLife())
 		return;
@@ -2909,26 +3348,34 @@ void Player::_addExperience(uint32_t experience, int levelDelta)
 	}
 
 	// Adjust xp based on difference between the players current level and the target level (usually a monster level)
-	uint32_t clampedExp = static_cast<uint32_t>(std::clamp<int64_t>(static_cast<int64_t>(experience * (1 + levelDelta / 10.0)), 0, std::numeric_limits<uint32_t>::max()));
+	uint64_t clampedExp = HelysRpgMode() ? experience : two_fronts::rpg::ScaleExperience(experience, levelDelta);
 
 	// Prevent power leveling
 	if (gbIsMultiplayer) {
 		// for low level characters experience gain is capped to 1/20 of current levels xp
 		// for high level characters experience gain is capped to 200 * current level - this is a smaller value than 1/20 of the exp needed for the next level after level 5.
-		clampedExp = std::min<uint32_t>({ clampedExp, /* level 1-5: */ getNextExperienceThreshold() / 20U, /* level 6-50: */ 200U * getCharacterLevel() });
+		clampedExp = std::min<uint64_t>({ clampedExp, /* level 1-5: */ getNextExperienceThreshold() / 20U, /* level 6-50: */ 200ULL * getCharacterLevel() });
 	}
 
 	lua::OnPlayerGainExperience(this, clampedExp);
 
-	const uint32_t maxExperience = GetNextExperienceThresholdForLevel(getMaxCharacterLevel());
+	const uint64_t maxExperience = HelysRpgMode() ? two_fronts::rpg::ExperienceForLevel(getMaxCharacterLevel()) : gbIsMultiplayer ? std::min<uint64_t>(GetNextExperienceThresholdForLevel(getMaxCharacterLevel()), UINT32_MAX) : GetNextExperienceThresholdForLevel(getMaxCharacterLevel());
 
 	// ensure we only add enough experience to reach the max experience cap so we don't overflow
-	_pExperience += std::min(clampedExp, maxExperience - _pExperience);
+	_pExperience = two_fronts::rpg::GainExperience(_pExperience, clampedExp, maxExperience);
 
 	if (*GetOptions().Gameplay.experienceBar) {
 		RedrawEverything();
 	}
 
+	// Bulk progression avoids a frame-long loop even for a saturated reward.
+    if (HelysRpgMode()) {
+        const auto target = two_fronts::rpg::LevelForExperience(_pExperience);
+        while (IsTwoFrontsMarine() && getCharacterLevel() < 50 && getCharacterLevel() < target)
+            NextPlrLevel(*this);
+        if (target > getCharacterLevel()) AdvancePlrLevel(*this, target);
+        return;
+    }
 	// Increase player level if applicable
 	while (!isMaxCharacterLevel() && _pExperience >= getNextExperienceThreshold()) {
 		// NextPlrLevel increments character level which changes the next experience threshold
@@ -2938,7 +3385,7 @@ void Player::_addExperience(uint32_t experience, int levelDelta)
 	NetSendCmdParam1(false, CMD_PLRLEVEL, getCharacterLevel());
 }
 
-void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
+void AddPlrMonstExper(int lvl, uint64_t exp, char pmask)
 {
 	unsigned totplrs = 0;
 	for (size_t i = 0; i < Players.size(); i++) {
@@ -2948,7 +3395,7 @@ void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
 	}
 
 	if (totplrs != 0) {
-		const unsigned e = exp / totplrs;
+		const uint64_t e = exp / totplrs;
 		if ((pmask & (1 << MyPlayerId)) != 0)
 			MyPlayer->addExperience(e, lvl);
 	}
@@ -2956,8 +3403,13 @@ void AddPlrMonstExper(int lvl, unsigned exp, char pmask)
 
 void InitPlayer(Player &player, bool firstTime)
 {
-	player.firearmInput.Clear();
+	ResetFirearmControls(player);
 	player.firearmAnimation = false;
+    player.attackOverchargeStep = player.spellOverchargeStep = two_fronts::overcharge::MinStep;
+    player.bowVolleyOvercharge = 0;
+    player.meleeChargePaid = player.bowFollowupEmitted = player.spellCastResolved = false;
+	player.helysPhase = {};
+	player.helysSimulationTick = 0;
 	if (firstTime) {
 		player._pRSplType = SpellType::Invalid;
 		player._pRSpell = SpellID::Invalid;
@@ -3090,6 +3542,8 @@ void StartPlrBlock(Player &player, Direction dir)
 	}
 
 	PlaySfxLoc(SfxID::ItemSword, player.position.tile);
+	// During Phase Through a successful block cannot re-lock movement.
+	if (player.HelysPhaseActive()) return;
 
 	int8_t skippedAnimationFrames = 0;
 	if (GetHelysBlockSpeed(player) != BlockSpeed::Normal) {
@@ -3116,7 +3570,7 @@ void FixPlrWalkTags(const Player &player)
 	}
 }
 
-void StartPlrHit(Player &player, int dam, bool forcehit)
+void StartPlrHit(Player &player, two_fronts::rpg::Stat dam, bool forcehit)
 {
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
 		SyncPlrKill(player, DeathReason::Unknown);
@@ -3302,9 +3756,34 @@ void StripTopGold(Player &player)
 	NewCursor(CURSOR_HAND);
 }
 
-void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*= 0*/, int frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/)
+void ApplyPlrDamage(DamageType damageType, Player &player, two_fronts::rpg::Stat dam, int minHP /*= 0*/, two_fronts::rpg::Stat frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/, Monster *source, MissileID sourceMissile)
 {
-	int totalDamage = (dam << 6) + frac;
+	two_fronts::rpg::Stat totalDamage = two_fronts::rpg::SignedAdd(two_fronts::rpg::SignedScale(dam,64),frac);
+	if (totalDamage > 0 && &player == MyPlayer) {
+		player.helysCombatTicks = 5 * sgGameInitInfo.nTickRate;
+		player.helysPhase.Interrupt();
+	}
+    if (totalDamage > 0 && &player == MyPlayer && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && minHP == 0) {
+        using namespace two_fronts;
+        using namespace two_fronts::rpg;
+        const auto rings = player.HelysResonanceCount();
+        const Stat incoming = totalDamage;
+        const bool physical = damageType == DamageType::Physical;
+        if (physical) totalDamage = ArmorMitigate(totalDamage, player.GetArmor());
+        bool godlike = false;
+        int reduction = 0, ignore = 0;
+        Stat absorb = 0;
+        for (const auto &item : player.InvBody) {
+            const auto kind = EquippedDefenseKind(item);
+            godlike |= IsGodlikeDefense(kind);
+            reduction = std::min(90, reduction + PassiveReduction(kind,rings));
+            ignore = std::min(5000, ignore + PassiveIgnoreChance(kind,rings));
+            absorb = Add(absorb, SignedScale(ScaledAffix(DefenseStats(kind).absorb,rings),64));
+        }
+        const bool ignored = ignore > 0 && GenerateRnd(10000) < ignore;
+        totalDamage = ignored ? 0 : Positive(SignedSub(Percent(totalDamage,100-reduction),absorb));
+        if (physical) totalDamage = GodlikePhysicalFloor(totalDamage,incoming,godlike,ignored);
+    }
 	if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}
@@ -3317,12 +3796,12 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 			RedrawComponent(PanelDrawComponent::Mana);
 		if (player._pMana >= totalDamage) {
 			player._pMana -= totalDamage;
-			player._pManaBase -= totalDamage;
+			player._pManaBase = two_fronts::rpg::SignedSub(player._pManaBase, totalDamage);
 			totalDamage = 0;
 		} else {
-			totalDamage -= player._pMana;
+			totalDamage = two_fronts::rpg::SignedSub(totalDamage, two_fronts::rpg::Positive(player._pMana));
 			if (manaShieldLevel > 0) {
-				totalDamage += totalDamage / (player.GetManaShieldDamageReduction() - 1);
+				totalDamage = two_fronts::rpg::SignedAdd(totalDamage, totalDamage / (player.GetManaShieldDamageReduction() - 1));
 			}
 			player._pMana = 0;
 			player._pManaBase = player._pMaxManaBase - player._pMaxMana;
@@ -3331,12 +3810,13 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 		}
 	}
 
-	if (totalDamage == 0)
+	if (totalDamage <= 0)
 		return;
 
 	RedrawComponent(PanelDrawComponent::Health);
-	player._pHitPoints -= totalDamage;
-	player._pHPBase -= totalDamage;
+    const auto beforeHealth = player._pHitPoints;
+	player._pHitPoints = two_fronts::rpg::SignedSub(player._pHitPoints, totalDamage);
+	player._pHPBase = two_fronts::rpg::SignedSub(player._pHPBase, totalDamage);
 	if (player._pHitPoints > player._pMaxHP) {
 		player._pHitPoints = player._pMaxHP;
 		player._pHPBase = player._pMaxHPBase;
@@ -3345,9 +3825,35 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 	if (player._pHitPoints < minHitPoints) {
 		SetPlayerHitPoints(player, minHitPoints);
 	}
-	if (player.hasNoLife()) {
-		SyncPlrKill(player, deathReason);
-	}
+    if (source != nullptr && &player == MyPlayer && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && minHP==0 &&
+        beforeHealth>=64 && leveltype!=DTYPE_TOWN && !(source->flags & MFLAG_GOLEM) && !CanTalkToMonst(*source)) {
+        using namespace two_fronts;
+        using namespace two_fronts::rpg;
+        player.RefreshHelysDefense();
+        const auto rings=player.HelysResonanceCount();
+        const auto kind=EquippedDefenseKind(player.InvBody[INVLOC_CHEST]);
+        const auto afterHealth=player._pHitPoints;
+        if (DefenseStats(kind).armor && afterHealth<beforeHealth) {
+            player.helysDefense.Hit(kind,rings);
+            const auto restored=player.helysDefense.Emergency(kind,rings,afterHealth,player._pMaxHP);
+            if (restored>0) SetPlayerHitPoints(player,restored);
+        }
+        if (!source->hasNoLife() && !source->isImmune(sourceMissile,damageType)) {
+            Stat reflection=0;
+            for (const auto &item:player.InvBody)
+                reflection=SignedAdd(reflection,ReflectedHealthLoss(beforeHealth,afterHealth,EquippedDefenseKind(item),rings));
+            if (source->isResistant(sourceMissile,damageType)) reflection/=4;
+            reflection=std::min(reflection,Positive(source->hitPoints));
+            if (reflection>0) {
+                ApplyMonsterDamage(damageType,*source,reflection);
+                if (source->hasNoLife()) M_StartKill(*source,player);
+                else M_StartHit(*source,player,reflection);
+            }
+        }
+    }
+    if (player.hasNoLife()) {
+        SyncPlrKill(player, deathReason);
+    }
 }
 
 void SyncPlrKill(Player &player, DeathReason deathReason)
@@ -3462,38 +3968,147 @@ void StartWarpLvl(Player &player, size_t pidx)
 	}
 }
 
-bool SetHelysFirearmButton(bool secondary, bool down)
+void SyncHelysFirearmEquipment(Player &player)
 {
-	if (MyPlayer == nullptr) return false;
-	auto &player = *MyPlayer;
-	const unsigned button = secondary ? 1 : 0;
-	if (!down) return player.firearmInput.Set(button,false);
-	if (!HelysFirearmContext(player)) return false;
-	// Leave inventory, talk, doors and item interaction with the original input.
-	if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
-	if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
-	    (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
-	if (secondary && !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,
-	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT]).kind)) return false;
-	if (player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::Reject) return false;
-	player.Stop();
-	LastPlayerAction = PlayerActionType::None;
-	return player.firearmInput.Set(button,true);
+    std::array<uint64_t,2> ids {};
+    for (unsigned i=0;i<2;++i) {
+        const auto hand = i==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
+        const auto gun = player.EquippedFirearm(hand);
+        if (two_fronts::FindFirearm(gun)) {
+            const auto &item = player.InvBody[hand];
+            ids[i] = (uint64_t(static_cast<unsigned>(gun)+1) << 32) | static_cast<uint32_t>(item._iSeed);
+        }
+    }
+    if (player.firearmInput.SyncEquipment(ids)) {
+        for (auto &clock : player.firearmClocks) clock.CancelSpin();
+        if (&player == MyPlayer) RefreshHelysZoom();
+    }
 }
 
+bool HelysMotorAvailable(unsigned hand)
+{
+    if (hand > 1 || MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer)) return false;
+    const auto &p = *MyPlayer;
+    return two_fronts::IsGatling(p.EquippedFirearm(hand==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT))
+        && p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+}
+
+int HelysSingleGatlingHand()
+{
+    if (MyPlayer == nullptr) return -1;
+    const auto &p = *MyPlayer;
+    const bool left = HelysMotorAvailable(0), right = HelysMotorAvailable(1);
+    if (left && !two_fronts::FindFirearm(p.EquippedFirearm(INVLOC_HAND_RIGHT))) return 0;
+    if (right && !two_fronts::FindFirearm(p.EquippedFirearm(INVLOC_HAND_LEFT))) return 1;
+    return -1;
+}
+bool ToggleHelysMotor(unsigned hand)
+{
+    if (!HelysMotorAvailable(hand)) return false;
+    SyncHelysFirearmEquipment(*MyPlayer);
+    return MyPlayer->firearmInput.ToggleMotor(hand);
+}
+bool SetHelysMotorKey(unsigned hand, bool down)
+{
+    if (MyPlayer == nullptr || hand > 1) return false;
+    auto &input = MyPlayer->firearmInput;
+    if (!down) {
+        const bool consumed = input.motorKeyHeld[hand];
+        input.motorKeyHeld[hand] = false;
+        return consumed;
+    }
+    if (!HelysMotorAvailable(hand)) return false;
+    SyncHelysFirearmEquipment(*MyPlayer);
+    if (!input.motorKeyHeld[hand]) {
+        input.ToggleMotor(hand);
+        input.motorKeyHeld[hand] = true;
+    }
+    return true;
+}
+bool HelysMotorEnabled(unsigned hand)
+{
+    return HelysMotorAvailable(hand) && MyPlayer->firearmInput.manual[hand];
+}
+bool HelysCanZoom()
+{
+    if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer)) return false;
+    const auto &p = *MyPlayer;
+    return (two_fronts::IsSniper(p.EquippedFirearm(INVLOC_HAND_LEFT)) || two_fronts::IsSniper(p.EquippedFirearm(INVLOC_HAND_RIGHT))) &&
+        two_fronts::HelysAllowsSniperZoom(p.HelysEquipItem(p.InvBody[INVLOC_HAND_LEFT]),
+        p.HelysEquipItem(p.InvBody[INVLOC_HAND_RIGHT])) &&
+        p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+}
+HelysTouchAction HelysTouchSlot(unsigned slot)
+{
+    const int single = HelysSingleGatlingHand();
+    if (slot == 0 && single != -1) return single == 0 ? HelysTouchAction::LeftMotor : HelysTouchAction::RightMotor;
+    if (single != -1) return HelysTouchAction::None;
+    if (slot == 0 && HelysCanZoom()) return HelysTouchAction::Zoom;
+    if (slot == 0 && HelysMotorAvailable(0)) return HelysTouchAction::LeftMotor;
+    if (slot == 1 && HelysMotorAvailable(1)) return HelysTouchAction::RightMotor;
+    return HelysTouchAction::None;
+}
+
+bool SetHelysFirearmButton(bool secondary, bool down, bool common)
+{
+    if (MyPlayer == nullptr) return false;
+    auto &player = *MyPlayer;
+    const unsigned button = secondary ? 1 : common ? 3 : 0;
+    if (!down) {
+        const bool owned = player.firearmInput.Set(button,false);
+        RefreshHelysZoom();
+        return owned;
+    }
+    if (!HelysFirearmContext(player)) return false;
+    if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
+    if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
+        (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
+    if (secondary && !HelysCanZoom() && !HelysMotorAvailable(0) && !HelysMotorAvailable(1) &&
+        !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,
+            player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT]).kind)) return false;
+    if (player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::Reject) return false;
+    SyncHelysFirearmEquipment(player);
+    // FPS movement is controlled separately; do not cancel the walk path on every trigger.
+    if (!fp::IsFirstPersonActive()) player.Stop();
+    LastPlayerAction = PlayerActionType::None;
+    const bool owned = player.firearmInput.Set(button,true);
+    RefreshHelysZoom();
+    return owned;
+}
+bool SetHelysGamepadSecondary(bool down)
+{
+    if (MyPlayer == nullptr) return false;
+    auto &player = *MyPlayer;
+    if (!down) {
+        const bool gatling = player.firearmInput.Set(2,false);
+        const bool zoom = SetHelysFirearmButton(true,false);
+        return gatling || zoom;
+    }
+    if (HelysCanZoom()) return SetHelysFirearmButton(true,true);
+    if (!HelysMotorAvailable(0) && !HelysMotorAvailable(1)) return false;
+    SyncHelysFirearmEquipment(player);
+    if (!fp::IsFirstPersonActive()) player.Stop();
+    LastPlayerAction = PlayerActionType::None;
+    return player.firearmInput.Set(2,true);
+}
 bool HelysSniperZoomActive()
 {
-	if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer) || !fp::IsFirstPersonActive() ||
-	    !MyPlayer->firearmInput.held[1]) return false;
-	const auto &player=*MyPlayer;
-	return two_fronts::HelysAllowsSniperZoom(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]),
-	    player.HelysEquipItem(player.InvBody[INVLOC_HAND_RIGHT])) &&
-	    player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT],player.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
+    return MyPlayer != nullptr && MyPlayer->firearmInput.held[1] && HelysCanZoom();
 }
-
+bool HelysWorldZoomed()
+{
+    return *GetOptions().Graphics.zoom || HelysZoom2D;
+}
+void UpdateHelysFirearmContext()
+{
+    if (MyPlayer == nullptr || !gbRunGame) return;
+    if (!HelysFirearmContext(*MyPlayer) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode))
+        ResetFirearmControls(*MyPlayer);
+    else RefreshHelysZoom();
+}
 void ClearHelysFirearmInput()
 {
-	if (MyPlayer != nullptr) MyPlayer->firearmInput.Clear();
+    if (MyPlayer != nullptr) ResetFirearmControls(*MyPlayer);
 }
 
 void ProcessPlayers()
@@ -3537,7 +4152,10 @@ void ProcessPlayers()
 			}
 
 			if (&player == MyPlayer) {
+				if (player.helysSimulationTick != UINT64_MAX) ++player.helysSimulationTick;
+                player.helysDefense.Tick(1000u/std::max(1u,static_cast<unsigned>(sgGameInitInfo.nTickRate)));
 				ProcessHelysFirearms(player);
+				player.TickHelysRegen();
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
 					ApplyPlrDamage(DamageType::Physical, player, 0, 0, 4);
 				}
@@ -3612,7 +4230,7 @@ bool PosOkPlayer(const Player &player, Point position)
 	if (otherPlayer != nullptr && otherPlayer != &player && !otherPlayer->hasNoLife())
 		return false;
 
-	if (dMonster[position.x][position.y] != 0) {
+	if (dMonster[position.x][position.y] != 0 && !player.HelysPhaseCanEnter(position)) {
 		if (leveltype == DTYPE_TOWN) {
 			return false;
 		}
@@ -3690,10 +4308,10 @@ void CheckPlrSpell(bool isShiftHeld, SpellID spellID, SpellType spellType)
 		addflag = spellcheck == SpellCheckResult::Success;
 		break;
 	case SpellType::Scroll:
-		addflag = pcurs == CURSOR_HAND && CanUseScroll(myPlayer, spellID);
+		addflag = pcurs == CURSOR_HAND && CanUseScroll(myPlayer, spellID) && myPlayer.CanPayOvercharge(GetSpellActionMana(myPlayer, spellID, spellType, myPlayer.GetOverchargeStep()));
 		break;
 	case SpellType::Charges:
-		addflag = pcurs == CURSOR_HAND && CanUseStaff(myPlayer, spellID);
+		addflag = pcurs == CURSOR_HAND && CanUseStaff(myPlayer, spellID) && myPlayer.CanPayOvercharge(GetSpellActionMana(myPlayer, spellID, spellType, myPlayer.GetOverchargeStep()));
 		break;
 	case SpellType::Invalid:
 		return;
@@ -3800,137 +4418,133 @@ void SyncInitPlr(Player &player)
 void CheckStats(Player &player)
 {
 	for (auto attribute : enum_values<CharacterAttribute>()) {
-		const int maxStatPoint = player.GetMaximumAttributeValue(attribute);
+		const auto maxStatPoint = player.GetMaximumAttributeValue(attribute);
 		switch (attribute) {
 		case CharacterAttribute::Strength:
-			player._pBaseStr = std::clamp(player._pBaseStr, 0, maxStatPoint);
+			player._pBaseStr = std::clamp<two_fronts::rpg::Stat>(player._pBaseStr, 0, maxStatPoint);
 			break;
 		case CharacterAttribute::Magic:
-			player._pBaseMag = std::clamp(player._pBaseMag, 0, maxStatPoint);
+			player._pBaseMag = std::clamp<two_fronts::rpg::Stat>(player._pBaseMag, 0, maxStatPoint);
 			break;
 		case CharacterAttribute::Dexterity:
-			player._pBaseDex = std::clamp(player._pBaseDex, 0, maxStatPoint);
+			player._pBaseDex = std::clamp<two_fronts::rpg::Stat>(player._pBaseDex, 0, maxStatPoint);
 			break;
 		case CharacterAttribute::Vitality:
-			player._pBaseVit = std::clamp(player._pBaseVit, 0, maxStatPoint);
+			player._pBaseVit = std::clamp<two_fronts::rpg::Stat>(player._pBaseVit, 0, maxStatPoint);
 			break;
 		}
 	}
 }
 
-void ModifyPlrStr(Player &player, int l)
+void ModifyPlrStr(Player &player, two_fronts::rpg::Stat l)
 {
-	l = std::clamp(l, 0 - player._pBaseStr, player.GetMaximumAttributeValue(CharacterAttribute::Strength) - player._pBaseStr);
+	l = std::clamp(l, two_fronts::rpg::SignedSub(0, player._pBaseStr), player.GetMaximumAttributeValue(CharacterAttribute::Strength) - player._pBaseStr);
 
-	player._pStrength += l;
-	player._pBaseStr += l;
+	player._pStrength = two_fronts::rpg::SignedAdd(player._pStrength, l);
+	player._pBaseStr = two_fronts::rpg::SignedAdd(player._pBaseStr, l);
 
 	CalcPlrInv(player, true);
 
 	if (&player == MyPlayer) {
-		NetSendCmdParam1(false, CMD_SETSTR, player._pBaseStr);
+		NetSendCmdParam1(false, CMD_SETSTR, static_cast<uint16_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseStr, 0, UINT16_MAX)));
 	}
 }
 
-void ModifyPlrMag(Player &player, int l)
+void ModifyPlrMag(Player &player, two_fronts::rpg::Stat l)
 {
-	l = std::clamp(l, 0 - player._pBaseMag, player.GetMaximumAttributeValue(CharacterAttribute::Magic) - player._pBaseMag);
+	l = std::clamp(l, two_fronts::rpg::SignedSub(0, player._pBaseMag), player.GetMaximumAttributeValue(CharacterAttribute::Magic) - player._pBaseMag);
 
-	player._pMagic += l;
-	player._pBaseMag += l;
+	player._pMagic = two_fronts::rpg::SignedAdd(player._pMagic, l);
+	player._pBaseMag = two_fronts::rpg::SignedAdd(player._pBaseMag, l);
 
-	int ms = l;
-	ms *= player.getClassAttributes().chrMana;
+	const auto ms = two_fronts::rpg::SignedScale(l, player.getClassAttributes().chrMana);
 
-	player._pMaxManaBase += ms;
-	player._pMaxMana += ms;
+	player._pMaxManaBase = two_fronts::rpg::SignedAdd(player._pMaxManaBase, ms);
+	player._pMaxMana = two_fronts::rpg::SignedAdd(player._pMaxMana, ms);
 	if (HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
-		player._pManaBase += ms;
-		player._pMana += ms;
+		player._pManaBase = two_fronts::rpg::SignedAdd(player._pManaBase, ms);
+		player._pMana = two_fronts::rpg::SignedAdd(player._pMana, ms);
 	}
 
 	CalcPlrInv(player, true);
 
 	if (&player == MyPlayer) {
-		NetSendCmdParam1(false, CMD_SETMAG, player._pBaseMag);
+		NetSendCmdParam1(false, CMD_SETMAG, static_cast<uint16_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseMag, 0, UINT16_MAX)));
 	}
 }
 
-void ModifyPlrDex(Player &player, int l)
+void ModifyPlrDex(Player &player, two_fronts::rpg::Stat l)
 {
-	l = std::clamp(l, 0 - player._pBaseDex, player.GetMaximumAttributeValue(CharacterAttribute::Dexterity) - player._pBaseDex);
+	l = std::clamp(l, two_fronts::rpg::SignedSub(0, player._pBaseDex), player.GetMaximumAttributeValue(CharacterAttribute::Dexterity) - player._pBaseDex);
 
-	player._pDexterity += l;
-	player._pBaseDex += l;
+	player._pDexterity = two_fronts::rpg::SignedAdd(player._pDexterity, l);
+	player._pBaseDex = two_fronts::rpg::SignedAdd(player._pBaseDex, l);
 	CalcPlrInv(player, true);
 
 	if (&player == MyPlayer) {
-		NetSendCmdParam1(false, CMD_SETDEX, player._pBaseDex);
+		NetSendCmdParam1(false, CMD_SETDEX, static_cast<uint16_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseDex, 0, UINT16_MAX)));
 	}
 }
 
-void ModifyPlrVit(Player &player, int l)
+void ModifyPlrVit(Player &player, two_fronts::rpg::Stat l)
 {
-	l = std::clamp(l, 0 - player._pBaseVit, player.GetMaximumAttributeValue(CharacterAttribute::Vitality) - player._pBaseVit);
+	l = std::clamp(l, two_fronts::rpg::SignedSub(0, player._pBaseVit), player.GetMaximumAttributeValue(CharacterAttribute::Vitality) - player._pBaseVit);
 
-	player._pVitality += l;
-	player._pBaseVit += l;
+	player._pVitality = two_fronts::rpg::SignedAdd(player._pVitality, l);
+	player._pBaseVit = two_fronts::rpg::SignedAdd(player._pBaseVit, l);
 
-	int ms = l;
-	ms *= player.getClassAttributes().chrLife;
+	const auto ms = two_fronts::rpg::SignedScale(l, player.getClassAttributes().chrLife);
 
-	player._pHPBase += ms;
-	player._pMaxHPBase += ms;
-	player._pHitPoints += ms;
-	player._pMaxHP += ms;
+	player._pHPBase = two_fronts::rpg::SignedAdd(player._pHPBase, ms);
+	player._pMaxHPBase = two_fronts::rpg::SignedAdd(player._pMaxHPBase, ms);
+	player._pHitPoints = two_fronts::rpg::SignedAdd(player._pHitPoints, ms);
+	player._pMaxHP = two_fronts::rpg::SignedAdd(player._pMaxHP, ms);
 
 	CalcPlrInv(player, true);
 
 	if (&player == MyPlayer) {
-		NetSendCmdParam1(false, CMD_SETVIT, player._pBaseVit);
+		NetSendCmdParam1(false, CMD_SETVIT, static_cast<uint16_t>(std::clamp<two_fronts::rpg::Stat>(player._pBaseVit, 0, UINT16_MAX)));
 	}
 }
 
-void SetPlayerHitPoints(Player &player, int val)
+void SetPlayerHitPoints(Player &player, two_fronts::rpg::Stat val)
 {
 	player._pHitPoints = val;
-	player._pHPBase = val + player._pMaxHPBase - player._pMaxHP;
+	player._pHPBase = two_fronts::rpg::SignedAdd(val, two_fronts::rpg::SignedSub(player._pMaxHPBase, player._pMaxHP));
 
 	if (&player == MyPlayer) {
 		RedrawComponent(PanelDrawComponent::Health);
 	}
 }
 
-void SetPlrStr(Player &player, int v)
+void SetPlrStr(Player &player, two_fronts::rpg::Stat v)
 {
 	player._pBaseStr = v;
 	CalcPlrInv(player, true);
 }
 
-void SetPlrMag(Player &player, int v)
+void SetPlrMag(Player &player, two_fronts::rpg::Stat v)
 {
 	player._pBaseMag = v;
 
-	int m = v;
-	m *= player.getClassAttributes().chrMana;
+	const auto m = two_fronts::rpg::SignedScale(v, player.getClassAttributes().chrMana);
 
 	player._pMaxManaBase = m;
 	player._pMaxMana = m;
 	CalcPlrInv(player, true);
 }
 
-void SetPlrDex(Player &player, int v)
+void SetPlrDex(Player &player, two_fronts::rpg::Stat v)
 {
 	player._pBaseDex = v;
 	CalcPlrInv(player, true);
 }
 
-void SetPlrVit(Player &player, int v)
+void SetPlrVit(Player &player, two_fronts::rpg::Stat v)
 {
 	player._pBaseVit = v;
 
-	int hp = v;
-	hp *= player.getClassAttributes().chrLife;
+	const auto hp = two_fronts::rpg::SignedScale(v, player.getClassAttributes().chrLife);
 
 	player._pHPBase = hp;
 	player._pMaxHPBase = hp;

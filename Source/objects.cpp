@@ -1648,9 +1648,8 @@ void UpdateBurningCrossDamage(Object &cross)
 	if (myPlayer._pmode == PM_DEATH)
 		return;
 
-	const int8_t fireResist = myPlayer._pFireResist;
-	if (fireResist > 0)
-		damage[leveltype - 1] -= fireResist * damage[leveltype - 1] / 100;
+	const auto fireResist = myPlayer._pFireResist;
+	damage[leveltype - 1] = static_cast<int>(two_fronts::rpg::ElementDamage(damage[leveltype - 1], fireResist, 0, MaxResistance));
 
 	if (myPlayer.position.tile != cross.position + Displacement { 0, -1 })
 		return;
@@ -2524,7 +2523,7 @@ void OperateShrineCostOfWisdom(Player &player, SpellID spellId, diablo_message m
 		}
 	}
 
-	int maxBase = player._pMaxManaBase;
+	auto maxBase = player._pMaxManaBase;
 
 	if (maxBase < 0) {
 		// Fix bugged state; do not turn this into a "negative penalty" mana boost.
@@ -2532,7 +2531,7 @@ void OperateShrineCostOfWisdom(Player &player, SpellID spellId, diablo_message m
 		maxBase = 0;
 	}
 
-	const int penalty = maxBase / 10; // 10% of max base mana (>= 0)
+	const auto penalty = maxBase / 10; // 10% of max base mana (>= 0)
 
 	player._pMaxManaBase -= penalty; // will remain >= 0
 	player._pManaBase -= penalty;    // may go negative, allowed
@@ -2844,11 +2843,11 @@ void OperateShrineGlowing(Player &player)
 		return;
 
 	// Add 0-5 points to Magic (0.1% of the players XP)
-	ModifyPlrMag(player, static_cast<int>(std::min<uint32_t>(player._pExperience / 1000, 5)));
+	ModifyPlrMag(player, static_cast<int>(std::min<uint64_t>(player._pExperience / 1000, 5)));
 
 	// Take 5% of the players experience to offset the bonus, unless they're very low level in which case take all their experience.
 	if (player._pExperience > 5000)
-		player._pExperience = static_cast<uint32_t>(player._pExperience * 0.95);
+		player._pExperience = (player._pExperience / 100) * 95 + (player._pExperience % 100) * 95 / 100;
 	else
 		player._pExperience = 0;
 

@@ -14,6 +14,9 @@ namespace devilution::fp {
 
 /** @brief Switches first person on or off; in town, on as soon as its models are built (PrepareTown), the iso view playing meanwhile. */
 void ToggleFirstPerson();
+/** @brief Draw and hit-test the shared 2D/FPS HUD controls. */
+void DrawViewModeButtons(const Surface &out);
+bool SelectViewModeAt(Point position);
 /** @brief Switches first person on once it was asked for and the town's models are built. Call once a frame. */
 void UpdateFirstPersonActivation();
 /** @brief Switches first person on as a game starts or loads, if the options say to (Start in First Person); before PrepareTown. */

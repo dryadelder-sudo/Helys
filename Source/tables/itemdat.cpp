@@ -7,6 +7,9 @@
 #include "tables/itemdat.h"
 #include "two_fronts/class_menu.hpp"
 #include "two_fronts/native_binding_plan.hpp"
+#include "two_fronts/helys_unique.hpp"
+#include "two_fronts/defense.hpp"
+#include "two_fronts/horizon.hpp"
 
 #include <format>
 #include <string_view>
@@ -465,6 +468,7 @@ std::expected<item_misc_id, std::string> ParseItemMiscId(std::string_view value)
 	if (value == "AURIC") return IMISC_AURIC;
 	if (value == "NOTE") return IMISC_NOTE;
 	if (value == "ARENAPOT") return IMISC_ARENAPOT;
+	if (value == "INFINITE_BOTTLE") return IMISC_INFINITE_BOTTLE;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -550,6 +554,13 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
 	if (value == "ACUNDEAD") return IPL_ACUNDEAD;
 	if (value == "MANATOLIFE") return IPL_MANATOLIFE;
 	if (value == "LIFETOMANA") return IPL_LIFETOMANA;
+	if (value == "HELYS_HP_REGEN") return IPL_HELYS_HP_REGEN;
+	if (value == "HELYS_MANA_REGEN") return IPL_HELYS_MANA_REGEN;
+	if (value == "HELYS_LIFE_STEAL") return IPL_HELYS_LIFE_STEAL;
+	if (value == "HELYS_MANA_STEAL") return IPL_HELYS_MANA_STEAL;
+	if (value == "HELYS_ARMOR_PEN") return IPL_HELYS_ARMOR_PEN;
+	if (value == "HELYS_ELEMENT_PEN") return IPL_HELYS_ELEMENT_PEN;
+	if (value == "HELYS_FIREARM_UNIQUE") return IPL_HELYS_FIREARM_UNIQUE;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -636,6 +647,12 @@ void LoadItemDat()
 		const std::string_view firearmFilename = "txtdata\\items\\helys_firearms.tsv";
 		DataFile firearmData = DataFile::loadOrDie(firearmFilename);
 		LoadItemDatFromFile(firearmData, firearmFilename, two_fronts::OriginalItemMappingBase);
+        const std::string_view defenseFilename = "txtdata\\items\\helys_defense.tsv";
+        DataFile defenseData = DataFile::loadOrDie(defenseFilename);
+        LoadItemDatFromFile(defenseData, defenseFilename, two_fronts::OriginalItemMappingBase + 15);
+		const std::string_view bottleFilename = "txtdata\\items\\helys_bottle.tsv";
+		DataFile bottleData = DataFile::loadOrDie(bottleFilename);
+		LoadItemDatFromFile(bottleData, bottleFilename, two_fronts::InfiniteBottleMapping);
 	}
 
 	lua::ItemDataLoaded();
@@ -694,8 +711,53 @@ void LoadUniqueItemDat()
 	UniqueItems.clear();
 	UniqueItemMappingIdsToIndices.clear();
 	LoadUniqueItemDatFromFile(dataFile, filename, 0);
+    if (two_fronts::MarineNativeReadiness.Playable()) {
+        using namespace two_fronts;
+        for (const auto series : {UniqueSeries::SuperRare, UniqueSeries::Standard}) {
+            for (unsigned i=0;i<WeaponCount;++i) {
+                const auto base = ItemMappingIdsToIndices.find(OriginalItemMappingBase + i);
+                if (base == ItemMappingIdsToIndices.end()) app_fatal("HELYS: missing firearm base for unique");
+                UniqueItem item {};
+                item.UIName = series == UniqueSeries::SuperRare ? HelysUniqueNames[i] : HelysStandardNames[i];
+                item.UICurs = ICURS_DEFAULT;
+                item.UIItemId = AllItemsList[base->second].iItemId;
+                item.UIMinLvl = 1;
+                item.UIValue = 50000;
+                item.UINumPL = 1;
+                item.powers[0] = {IPL_HELYS_FIREARM_UNIQUE, series == UniqueSeries::Standard ? 1 : 0, series == UniqueSeries::Standard ? 1 : 0};
+                item.mappingId = HelysUniqueMapping(static_cast<StarterItem>(i),series);
+                const auto [it, inserted] = UniqueItemMappingIdsToIndices.emplace(item.mappingId, static_cast<int32_t>(UniqueItems.size()));
+                if (!inserted) app_fatal("HELYS: duplicate firearm unique mapping");
+                UniqueItems.push_back(std::move(item));
+            }
+        }
+        auto registerGear = [](int baseMapping, int uniqueMapping, std::string_view name, item_effect_type effect, int param) {
+            const auto base = ItemMappingIdsToIndices.find(baseMapping);
+            if (base == ItemMappingIdsToIndices.end()) app_fatal("HELYS: missing defensive base");
+            UniqueItem item {};
+            item.UIName = name;
+            item.UICurs = ICURS_DEFAULT;
+            item.UIItemId = AllItemsList[base->second].iItemId;
+            item.UIMinLvl = 1;
+            item.UIValue = 50000;
+            item.UINumPL = 1;
+            item.powers[0] = {effect, param, param};
+            item.mappingId = uniqueMapping;
+            const auto [it, inserted] = UniqueItemMappingIdsToIndices.emplace(uniqueMapping, static_cast<int32_t>(UniqueItems.size()));
+            if (!inserted) app_fatal("HELYS: duplicate defensive unique mapping");
+            UniqueItems.push_back(std::move(item));
+        };
+        for (int i = 0; i < 3; ++i) {
+            registerGear(20015+i, 21030+i, HorizonProfile(HorizonVariant::Event).name, IPL_HELYS_HORIZON_UNIQUE, 0);
+            registerGear(20015+i, 21033+i, HorizonProfile(HorizonVariant::Guardian).name, IPL_HELYS_HORIZON_UNIQUE, 1);
+        }
+        registerGear(20018, 21036, "Helys Resonance", IPL_HELYS_RESONANCE_UNIQUE, 0);
+        constexpr std::string_view names[] = {"Helys Ion Bastion", "Helys Gravity Bastion", "Helys Eternal Bastion", "Helys Guardian Aegis", "Helys Absolute Aegis"};
+        for (int i = 0; i < 5; ++i)
+            registerGear(20019+i, 21037+i, names[i], IPL_HELYS_DEFENSE_UNIQUE, i);
+    }
 
-	lua::UniqueItemDataLoaded();
+    lua::UniqueItemDataLoaded();
 }
 
 void LoadItemAffixesDat(std::string_view filename, std::vector<PLStruct> &out)

@@ -42,6 +42,13 @@ TSFX *sgpStreamSFX = nullptr;
 
 /** List of all sounds, except monsters and music */
 std::vector<TSFX> sgSFX;
+
+bool IsValidSfx(SfxID id)
+{
+	const auto index = static_cast<int16_t>(id);
+	return index >= 0 && static_cast<size_t>(index) < sgSFX.size();
+}
+
 std::array<std::array<std::unique_ptr<TSnd>,6>,5> helysFirearmSounds;
 
 void StreamPlay(TSFX *pSFX, int lVolume, int lPan)
@@ -187,7 +194,7 @@ void PrivSoundInit(uint8_t bLoadMask)
 
 bool effect_is_playing(SfxID nSFX)
 {
-	if (!gbSndInited) return false;
+	if (!gbSndInited || !IsValidSfx(nSFX)) return false;
 
 	TSFX *sfx = &sgSFX[static_cast<int16_t>(nSFX)];
 	if (sfx->pSnd != nullptr)
@@ -209,20 +216,22 @@ void stream_stop()
 
 void PlaySFX(SfxID psfx)
 {
+	if (!IsValidSfx(psfx)) return;
 	psfx = RndSFX(psfx);
 
-	if (!gbSndInited) return;
+	if (!gbSndInited || !IsValidSfx(psfx)) return;
 
 	PlaySfxPriv(&sgSFX[static_cast<int16_t>(psfx)], false, { 0, 0 });
 }
 
 void PlaySfxLoc(SfxID psfx, Point position, bool randomizeByCategory)
 {
+	if (!IsValidSfx(psfx)) return;
 	if (randomizeByCategory) {
 		psfx = RndSFX(psfx);
 	}
 
-	if (!gbSndInited) return;
+	if (!gbSndInited || !IsValidSfx(psfx)) return;
 
 	if (IsAnyOf(psfx, SfxID::Walk, SfxID::ShootBow, SfxID::CastSpell, SfxID::Swing)) {
 		TSnd *pSnd = sgSFX[static_cast<int16_t>(psfx)].pSnd.get();
@@ -332,7 +341,7 @@ void ui_sound_init()
 
 void effects_play_sound(SfxID id)
 {
-	if (!gbSndInited || !gbSoundOn) {
+	if (!gbSndInited || !gbSoundOn || !IsValidSfx(id)) {
 		return;
 	}
 
@@ -344,11 +353,12 @@ void effects_play_sound(SfxID id)
 
 int GetSFXLength(SfxID nSFX)
 {
+	if (!IsValidSfx(nSFX)) return 0;
 	TSFX &sfx = sgSFX[static_cast<int16_t>(nSFX)];
 	if (sfx.pSnd == nullptr)
 		sfx.pSnd = sound_file_load(sfx.pszName.c_str(),
 		    /*stream=*/AllowStreaming && (sfx.bFlags & sfx_STREAM) != 0);
-	return sfx.pSnd->DSB.GetLength();
+	return sfx.pSnd != nullptr ? sfx.pSnd->DSB.GetLength() : 0;
 }
 
 std::expected<HeroSpeech, std::string> ParseHeroSpeech(std::string_view value)

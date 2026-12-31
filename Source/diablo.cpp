@@ -685,6 +685,8 @@ void PressKey(SDL_Keycode vkey, uint16_t modState)
 	}
 }
 
+bool HelysMouseMotorOwned = false;
+
 void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 {
 	if (IsPlayerInStore() && (button == SDL_BUTTON_X1
@@ -696,6 +698,13 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 		return;
 	}
 
+    if (button == SDL_BUTTON_RIGHT && !GetMainPanel().contains(MousePosition)) {
+        const int hand = HelysSingleGatlingHand();
+        if (hand >= 0 && ToggleHelysMotor(static_cast<unsigned>(hand))) {
+            HelysMouseMotorOwned = true;
+            return;
+        }
+    }
 	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
 	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, true)) return;
 
@@ -720,6 +729,10 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 
 void HandleMouseButtonUp(Uint8 button, uint16_t modState)
 {
+    if (button == SDL_BUTTON_RIGHT && HelysMouseMotorOwned) {
+        HelysMouseMotorOwned = false;
+        return;
+    }
 	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
 	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, false)) return;
 	if (sgbMouseDown == CLICK_LEFT && button == SDL_BUTTON_LEFT) {
@@ -754,6 +767,9 @@ void PrepareForFadeIn()
 
 void GameEventHandler(const SDL_Event &event, uint16_t modState)
 {
+    struct ClearSuspendedFirearmInput {
+        ~ClearSuspendedFirearmInput() { UpdateHelysFirearmContext(); }
+    } clearSuspendedFirearmInput;
 	[[maybe_unused]] const Options &options = GetOptions();
 	StaticVector<ControllerButtonEvent, 4> ctrlEvents = ToControllerButtonEvents(event);
 	for (const ControllerButtonEvent ctrlEvent : ctrlEvents) {
@@ -793,6 +809,17 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 		return;
 	}
 
+    // HUD view button consumes its own press/release before a weapon or movement input.
+    static bool viewModeMouseOwned = false;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+        fp::SelectViewModeAt({ SDLC_EventButtonIntX(event), SDLC_EventButtonIntY(event) })) {
+        viewModeMouseOwned = true;
+        return;
+    }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT && viewModeMouseOwned) {
+        viewModeMouseOwned = false;
+        return;
+    }
 	if (fp::HandleEvent(event)) {
 		return;
 	}
@@ -1545,6 +1572,7 @@ void UpdateMonsterLights()
 
 void GameLogic()
 {
+    UpdateHelysFirearmContext();
 	if (!ProcessInput()) {
 		return;
 	}
@@ -1978,11 +2006,14 @@ void InitKeymapActions()
 	    CanPlayerTakeAction);
 	options.Keymapper.AddAction(
 	    "ItemHighlighting",
-	    N_("Item highlighting"),
-	    N_("Show/hide items on ground."),
+	    N_("Item highlighting / left Gatling motor"),
+	    N_("Show/hide items on ground, or toggle the left Gatling motor."),
 	    SDLK_LALT,
-	    [] { HighlightKeyPressed(true); },
-	    [] { HighlightKeyPressed(false); });
+	    [] { if (!SetHelysMotorKey(0,true)) HighlightKeyPressed(true); },
+	    [] { SetHelysMotorKey(0,false); HighlightKeyPressed(false); });
+    options.Keymapper.AddAction(
+        "HelysRightMotor", N_("Right Gatling motor"), N_("Toggle the right Gatling motor."),
+        SDLK_RALT, [] { SetHelysMotorKey(1,true); }, [] { SetHelysMotorKey(1,false); });
 	options.Keymapper.AddAction(
 	    "ToggleItemHighlighting",
 	    N_("Toggle item highlighting"),
@@ -2236,15 +2267,15 @@ void InitPadmapActions()
 	    "PrimaryAction",
 	    N_("Primary action"),
 	    N_("Attack monsters, talk to towners, lift and place inventory items."),
-	    ControllerButton_BUTTON_B,
+	    ControllerButton_AXIS_TRIGGERRIGHT,
 	    [] {
-		    if (SetHelysFirearmButton(false,true)) return;
+		    if (SetHelysFirearmButton(false,true,true)) return;
 		    ControllerActionHeld = GameActionType_PRIMARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformPrimaryAction();
 	    },
 	    [] {
-		    if (SetHelysFirearmButton(false,false)) return;
+		    if (SetHelysFirearmButton(false,false,true)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2253,15 +2284,15 @@ void InitPadmapActions()
 	    "SecondaryAction",
 	    N_("Secondary action"),
 	    N_("Open chests, interact with doors, pick up items."),
-	    ControllerButton_BUTTON_Y,
+	    ControllerButton_AXIS_TRIGGERLEFT,
 	    [] {
-		    if (SetHelysFirearmButton(true,true)) return;
+		    if (SetHelysGamepadSecondary(true)) return;
 		    ControllerActionHeld = GameActionType_SECONDARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformSecondaryAction();
 	    },
 	    [] {
-		    if (SetHelysFirearmButton(true,false)) return;
+		    if (SetHelysGamepadSecondary(false)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2307,6 +2338,20 @@ void InitPadmapActions()
 	    },
 	    nullptr,
 	    [] { return DoomFlag || SpellSelectFlag || invflag || SpellbookFlag || QuestLogIsOpen || CharFlag; });
+    options.Padmapper.AddAction(
+        "HelysInteract", N_("Interact (weapon mode)"), N_("Interact without triggering weapon fire or zoom."),
+        { ControllerButton_BUTTON_START, ControllerButton_AXIS_TRIGGERLEFT },
+        [] { PerformSecondaryAction(); }, nullptr, CanPlayerTakeAction);
+    options.Padmapper.AddAction(
+        "HelysLeftMotor", N_("Left Gatling motor"), N_("Toggle left Gatling motor in combat."),
+        ControllerButton_BUTTON_DPAD_LEFT,
+        [] { ToggleHelysMotor(0); }, nullptr,
+        [] { return HelysMotorAvailable(0); });
+    options.Padmapper.AddAction(
+        "HelysRightMotor", N_("Right Gatling motor"), N_("Toggle right Gatling motor in combat."),
+        ControllerButton_BUTTON_DPAD_RIGHT,
+        [] { ToggleHelysMotor(1); }, nullptr,
+        [] { return HelysMotorAvailable(1); });
 	options.Padmapper.AddAction(
 	    "MoveUp",
 	    N_("Move up"),
@@ -2365,7 +2410,7 @@ void InitPadmapActions()
 	    "Character",
 	    N_("Character"),
 	    N_("Open Character screen."),
-	    ControllerButton_AXIS_TRIGGERLEFT,
+	    ControllerButton_BUTTON_Y,
 	    [] {
 		    ProcessGameAction(GameAction { GameActionType_TOGGLE_CHARACTER_INFO });
 	    },
@@ -2375,7 +2420,7 @@ void InitPadmapActions()
 	    "Inventory",
 	    N_("Inventory"),
 	    N_("Open Inventory screen."),
-	    ControllerButton_AXIS_TRIGGERRIGHT,
+	    ControllerButton_BUTTON_B,
 	    [] {
 		    ProcessGameAction(GameAction { GameActionType_TOGGLE_INVENTORY });
 	    },
@@ -2817,6 +2862,24 @@ int DiabloMain(int argc, char **argv)
 
 	// Read settings including translation next. This will use the presence of fonts.mpq and look for assets in devilutionx.mpq
 	LoadOptions();
+    {
+        auto &pad = GetOptions().Padmapper;
+        const auto plain = [&](std::string_view key, ControllerButton button) {
+            const auto combo = pad.ButtonComboForAction(key);
+            return combo.modifier == ControllerButton_NONE && combo.button == button;
+        };
+        if (plain("PrimaryAction",ControllerButton_BUTTON_B) &&
+            plain("SecondaryAction",ControllerButton_BUTTON_Y) &&
+            plain("Character",ControllerButton_AXIS_TRIGGERLEFT) &&
+            plain("Inventory",ControllerButton_AXIS_TRIGGERRIGHT)) {
+            for (auto &action : pad.actions) {
+                if (action.key == "PrimaryAction") action.SetValue(ControllerButton_AXIS_TRIGGERRIGHT);
+                else if (action.key == "SecondaryAction") action.SetValue(ControllerButton_AXIS_TRIGGERLEFT);
+                else if (action.key == "Character") action.SetValue(ControllerButton_BUTTON_Y);
+                else if (action.key == "Inventory") action.SetValue(ControllerButton_BUTTON_B);
+            }
+        }
+    }
 	if (demo::IsRunning()) demo::OverrideOptions();
 
 	// Then look for a voice pack file based on the selected translation

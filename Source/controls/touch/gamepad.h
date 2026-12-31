@@ -91,6 +91,7 @@ struct VirtualGamepad {
 
 	VirtualPadButton primaryActionButton;
 	VirtualPadButton secondaryActionButton;
+	VirtualPadButton helysContextButtons[2];
 	VirtualPadButton spellActionButton;
 	VirtualPadButton cancelButton;
 

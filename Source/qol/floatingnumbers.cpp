@@ -1,3 +1,4 @@
+#include "player.h"
 #include "floatingnumbers.h"
 
 #include <cstdint>
@@ -87,7 +88,7 @@ void DrawFloatingNumbers(const Surface &out, Point viewPosition, Displacement of
 		Displacement worldOffset = viewPosition - floatingNum.startPos;
 		worldOffset = worldOffset.worldToScreen() + offset + Displacement { TILE_WIDTH / 2, -TILE_HEIGHT / 2 } + floatingNum.startOffset;
 
-		if (*GetOptions().Graphics.zoom) {
+		if (HelysWorldZoomed()) {
 			worldOffset *= 2;
 		}
 

@@ -47,12 +47,17 @@ std::string FormatInteger(int n)
 
 std::string FormatInteger(uint32_t n)
 {
+	return FormatInteger(static_cast<uint64_t>(n));
+}
+
+std::string FormatInteger(uint64_t n)
+{
 	constexpr size_t GroupSize = 3;
 
-	char buf[40];
-	char *begin = buf;
-	const char *end = BufCopy(buf, n);
-	const size_t len = end - begin;
+	const std::string buf = std::to_string(n);
+	const char *begin = buf.data();
+	const char *end = begin + buf.size();
+	const size_t len = buf.size();
 
 	std::string out;
 	const size_t numLen = len;

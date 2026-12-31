@@ -119,7 +119,8 @@ public:
 	int duration;
 	int _misource;
 	mienemy_type _micaster;
-	int _midam;
+	two_fronts::rpg::Stat _midam;
+	int helysOverchargeStep = 10;
 	bool _miHitFlag;
 	int _midist; // Used for arrows to measure distance travelled (increases by 1 each game tick). Higher value is a penalty for accuracy calculation when hitting enemy
 	int _mlid;
@@ -239,8 +240,8 @@ extern std::list<Missile> Missiles;
 extern bool MissilePreFlag;
 
 struct DamageRange {
-	int min;
-	int max;
+	int64_t min;
+	int64_t max;
 };
 DamageRange GetDamageAmt(SpellID spell, int spellLevel);
 
@@ -264,8 +265,8 @@ DamageRange GetDamageAmt(SpellID spell, int spellLevel);
  * @return the direction of the p1->p2 vector
  */
 Direction16 GetDirection16(Point p1, Point p2);
-bool MonsterTrapHit(Monster &monster, int mindam, int maxdam, int dist, MissileID t, DamageType damageType, bool shift);
-bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, MissileID mtype, DamageType damageType, bool shift, DeathReason deathReason, bool *blocked);
+bool MonsterTrapHit(Monster &monster, two_fronts::rpg::Stat mindam, two_fronts::rpg::Stat maxdam, int dist, MissileID t, DamageType damageType, bool shift);
+bool PlayerMHit(Player &player, Monster *monster, int dist, two_fronts::rpg::Stat mind, two_fronts::rpg::Stat maxd, MissileID mtype, DamageType damageType, bool shift, DeathReason deathReason, bool *blocked);
 
 /**
  * @brief Could the missile collide with solid objects? (like walls or closed doors)
@@ -425,17 +426,27 @@ void AddTelekinesis(Missile &missile, AddMissileParameter &parameter);
 void AddBoneSpirit(Missile &missile, AddMissileParameter &parameter);
 void AddRedPortal(Missile &missile, AddMissileParameter &parameter);
 void AddDiabloApocalypse(Missile &missile, AddMissileParameter &parameter);
+class HelysMissileOverchargeScope {
+public:
+    HelysMissileOverchargeScope(int owner, int step);
+    ~HelysMissileOverchargeScope();
+    HelysMissileOverchargeScope(const HelysMissileOverchargeScope &) = delete;
+    HelysMissileOverchargeScope &operator=(const HelysMissileOverchargeScope &) = delete;
+private:
+    int previousOwner;
+    int previousStep;
+};
 Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
-    mienemy_type micaster, int id, int midam, int spllvl,
+    mienemy_type micaster, int id, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent = nullptr, std::optional<SfxID> lSFX = std::nullopt);
 inline Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
-    mienemy_type micaster, const Player &player, int midam, int spllvl,
+    mienemy_type micaster, const Player &player, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent = nullptr, std::optional<SfxID> lSFX = std::nullopt)
 {
 	return AddMissile(src, dst, midir, mitype, micaster, player.getId(), midam, spllvl, parent, lSFX);
 }
 inline Missile *AddMissile(WorldTilePosition src, WorldTilePosition dst, Direction midir, MissileID mitype,
-    mienemy_type micaster, const Monster &monster, int midam, int spllvl,
+    mienemy_type micaster, const Monster &monster, two_fronts::rpg::Stat midam, int spllvl,
     Missile *parent = nullptr, std::optional<SfxID> lSFX = std::nullopt)
 {
 	return AddMissile(src, dst, midir, mitype, micaster, static_cast<int>(monster.getId()), midam, spllvl, parent, lSFX);

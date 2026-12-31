@@ -11,8 +11,12 @@ constexpr UniqueStats UniqueProfile(UniqueSeries series) {
     return series==UniqueSeries::SuperRare?UniqueStats{500,200,200,50,600,100,80}:
         series==UniqueSeries::Standard?UniqueStats{100,30,50,5,125,10,30}:UniqueStats{0,0,0,0,100,0,0};
 }
-constexpr UniqueSeries UniqueDropSeries(unsigned roll) {
-    return roll==0?UniqueSeries::SuperRare:roll<=500?UniqueSeries::Standard:UniqueSeries::None;
+// New drops: 0.5% Tamed (standard), 0.01% super rare. Preserve old seeded uniques on load.
+inline constexpr unsigned HelysStandardUniqueRolls = 50;
+inline constexpr unsigned HelysLegacyStandardUniqueRolls = 500;
+constexpr UniqueSeries UniqueDropSeries(unsigned roll, bool recreateLegacyUnique = false) {
+    const unsigned standardLimit = recreateLegacyUnique ? HelysLegacyStandardUniqueRolls : HelysStandardUniqueRolls;
+    return roll==0?UniqueSeries::SuperRare:roll<=standardLimit?UniqueSeries::Standard:UniqueSeries::None;
 }
 constexpr unsigned UniqueDamageMultiplier(bool devastation) { return devastation?6:2; }
 inline constexpr std::array<std::string_view,WeaponCount> HelysStandardNames{

@@ -7,7 +7,7 @@ namespace devilution::two_fronts {
 // Staged talent predicates; native equipment/save activation must explicitly
 // call these once its attributes, item identities and pair rules are bound.
 constexpr bool MarineDualTalent(EquipClass cls, EquipKind left, EquipKind right,
-    int strength, int dexterity, int magic)
+    int64_t strength, int64_t dexterity, int64_t magic)
 {
 	if (cls != EquipClass::Marine || left != right)
 		return false;

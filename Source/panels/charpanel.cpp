@@ -55,8 +55,8 @@ UiFlags GetBaseStatColor(CharacterAttribute attr)
 UiFlags GetCurrentStatColor(CharacterAttribute attr)
 {
 	UiFlags style = UiFlags::ColorWhite;
-	const int current = InspectPlayer->GetCurrentAttributeValue(attr);
-	const int base = InspectPlayer->GetBaseAttributeValue(attr);
+	const auto current = InspectPlayer->GetCurrentAttributeValue(attr);
+	const auto base = InspectPlayer->GetBaseAttributeValue(attr);
 	if (current > base)
 		style = UiFlags::ColorBlue;
 	if (current < base)
@@ -64,7 +64,7 @@ UiFlags GetCurrentStatColor(CharacterAttribute attr)
 	return style;
 }
 
-UiFlags GetValueColor(int value, bool flip = false)
+UiFlags GetValueColor(two_fronts::rpg::Stat value, bool flip = false)
 {
 	UiFlags style = UiFlags::ColorWhite;
 	if (value > 0)
@@ -86,20 +86,20 @@ UiFlags GetMaxHealthColor()
 	return InspectPlayer->_pMaxHP > InspectPlayer->_pMaxHPBase ? UiFlags::ColorBlue : UiFlags::ColorWhite;
 }
 
-std::pair<int, int> GetDamage()
+std::pair<two_fronts::rpg::Stat, two_fronts::rpg::Stat> GetDamage()
 {
-	int damageMod = InspectPlayer->_pIBonusDamMod;
+	auto damageMod = InspectPlayer->_pIBonusDamMod;
 	if (InspectPlayer->InvBody[INVLOC_HAND_LEFT]._itype == ItemType::Bow && InspectPlayer->_pClass != HeroClass::Rogue) {
-		damageMod += InspectPlayer->_pDamageMod / 2;
+		damageMod = two_fronts::rpg::SignedAdd(damageMod, InspectPlayer->_pDamageMod / 2);
 	} else {
-		damageMod += InspectPlayer->_pDamageMod;
+		damageMod = two_fronts::rpg::SignedAdd(damageMod, InspectPlayer->_pDamageMod);
 	}
-	const int mindam = InspectPlayer->_pIMinDam + (InspectPlayer->_pIBonusDam * InspectPlayer->_pIMinDam / 100) + damageMod;
-	const int maxdam = InspectPlayer->_pIMaxDam + (InspectPlayer->_pIBonusDam * InspectPlayer->_pIMaxDam / 100) + damageMod;
+	const auto mindam = two_fronts::rpg::DamageWithBonuses(InspectPlayer->_pIMinDam, InspectPlayer->_pIBonusDam, damageMod, 0);
+	const auto maxdam = two_fronts::rpg::DamageWithBonuses(InspectPlayer->_pIMaxDam, InspectPlayer->_pIBonusDam, damageMod, 0);
 	return { mindam, maxdam };
 }
 
-StyledText GetResistInfo(int8_t resist)
+StyledText GetResistInfo(two_fronts::rpg::Stat resist)
 {
 	UiFlags style = UiFlags::ColorBlue;
 	if (resist == 0)
@@ -109,7 +109,9 @@ StyledText GetResistInfo(int8_t resist)
 	else if (resist >= MaxResistance)
 		style = UiFlags::ColorWhitegold;
 
-	return { style, StrCat(resist, "%") };
+	if (two_fronts::rpg::ElementImmune(resist))
+		return { UiFlags::ColorWhitegold, two_fronts::rpg::Compact(resist) + "% " + std::string(_("IMM")) };
+	return { style, two_fronts::rpg::Compact(resist) + "%" };
 }
 
 constexpr int LeftColumnLabelX = 88;
@@ -140,7 +142,7 @@ PanelEntry panelEntries[] = {
 	        if (InspectPlayer->isMaxCharacterLevel()) {
 		        return StyledText { UiFlags::ColorWhitegold, std::string(_("None")) };
 	        }
-	        const uint32_t nextExperienceThreshold = InspectPlayer->getNextExperienceThreshold();
+	        const uint64_t nextExperienceThreshold = InspectPlayer->getNextExperienceThreshold();
 	        return StyledText { UiFlags::ColorWhite, FormatInteger(nextExperienceThreshold) };
 	    } },
 
@@ -171,7 +173,7 @@ PanelEntry panelEntries[] = {
 	    []() { return StyledText { UiFlags::ColorWhite, FormatInteger(InspectPlayer->_pGold) }; } },
 
 	{ N_("Armor class"), { RightColumnLabelX, 163 }, 57, RightColumnLabelWidth,
-	    []() { return StyledText { GetValueColor(InspectPlayer->_pIBonusAC), StrCat(InspectPlayer->GetArmor() + (InspectPlayer->getCharacterLevel() * 2)) }; } },
+	    []() { return StyledText { GetValueColor(InspectPlayer->_pIBonusAC), StrCat(two_fronts::rpg::SignedAdd(InspectPlayer->GetArmor(), static_cast<int64_t>(InspectPlayer->getCharacterLevel()) * 2)) }; } },
 	{ N_("Chance To Hit"), { RightColumnLabelX, 191 }, 57, RightColumnLabelWidth,
 	    []() { return StyledText { GetValueColor(InspectPlayer->_pIBonusToHit), StrCat(InspectPlayer->InvBody[INVLOC_HAND_LEFT]._itype == ItemType::Bow ? InspectPlayer->GetRangedToHit() : InspectPlayer->GetMeleeToHit(), "%") }; } },
 	{ N_("Damage"), { RightColumnLabelX, 219 }, 57, RightColumnLabelWidth,

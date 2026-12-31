@@ -240,8 +240,8 @@ void LoadClassDatFromFile(DataFile &dataFile, const std::string_view filename);
 void LoadPlayerDataFiles();
 
 SfxID GetHeroSound(HeroClass clazz, HeroSpeech speech);
-uint32_t GetNextExperienceThresholdForLevel(unsigned level);
-uint8_t GetMaximumCharacterLevel();
+uint64_t GetNextExperienceThresholdForLevel(unsigned level);
+uint32_t GetMaximumCharacterLevel();
 size_t GetNumPlayerClasses();
 const PlayerData &GetPlayerDataForClass(HeroClass clazz);
 const PlayerCombatData &GetPlayerCombatDataForClass(HeroClass clazz);

@@ -209,9 +209,9 @@ struct Item {
 	uint8_t _iCurs = 0;
 	int _ivalue = 0;
 	int _iIvalue = 0;
-	uint8_t _iMinDam = 0;
-	uint8_t _iMaxDam = 0;
-	int16_t _iAC = 0;
+	int64_t _iMinDam = 0;
+	int64_t _iMaxDam = 0;
+	int64_t _iAC = 0;
 	ItemSpecialEffect _iFlags = ItemSpecialEffect::None;
 	item_misc_id _iMiscId = IMISC_NONE;
 	SpellID _iSpell = SpellID::Null;
@@ -220,39 +220,46 @@ struct Item {
 	int _iMaxCharges = 0;
 	int _iDurability = 0;
 	int _iMaxDur = 0;
-	int16_t _iPLDam = 0;
-	int16_t _iPLToHit = 0;
-	int16_t _iPLAC = 0;
-	int16_t _iPLStr = 0;
-	int16_t _iPLMag = 0;
-	int16_t _iPLDex = 0;
-	int16_t _iPLVit = 0;
-	int16_t _iPLFR = 0;
-	int16_t _iPLLR = 0;
-	int16_t _iPLMR = 0;
-	int16_t _iPLMana = 0;
-	int16_t _iPLHP = 0;
-	int16_t _iPLDamMod = 0;
-	int16_t _iPLGetHit = 0;
+	int64_t _iPLDam = 0;
+	int64_t _iPLToHit = 0;
+	int64_t _iPLAC = 0;
+	int64_t _iPLStr = 0;
+	int64_t _iPLMag = 0;
+	int64_t _iPLDex = 0;
+	int64_t _iPLVit = 0;
+	int64_t _iPLFR = 0;
+	int64_t _iPLLR = 0;
+	int64_t _iPLMR = 0;
+	int64_t _iPLMana = 0;
+	int64_t _iPLHP = 0;
+	// HELYS explicit percentage-point bonuses, separate from legacy flag powers.
+	int64_t helysLifeSteal = 0;
+	int64_t helysManaSteal = 0;
+	int64_t helysHpRegen = 0;
+	int64_t helysManaRegen = 0;
+	int64_t helysArmorPenetration = 0;
+	int64_t helysElementPenetration = 0;
+	int64_t _iPLDamMod = 0;
+	int64_t _iPLGetHit = 0;
 	int16_t _iPLLight = 0;
 	int8_t _iSplLvlAdd = 0;
 	bool _iRequest = false;
 	/** Unique item ID, used as an index into UniqueItemList */
 	int _iUid = 0;
-	int16_t _iFMinDam = 0;
-	int16_t _iFMaxDam = 0;
-	int16_t _iLMinDam = 0;
-	int16_t _iLMaxDam = 0;
-	int16_t _iPLEnAc = 0;
+	int64_t _iFMinDam = 0;
+	int64_t _iFMaxDam = 0;
+	int64_t _iLMinDam = 0;
+	int64_t _iLMaxDam = 0;
+	int64_t _iPLEnAc = 0;
 	enum item_effect_type _iPrePower = IPL_INVALID;
 	enum item_effect_type _iSufPower = IPL_INVALID;
 	int _iVAdd1 = 0;
 	int _iVMult1 = 0;
 	int _iVAdd2 = 0;
 	int _iVMult2 = 0;
-	int8_t _iMinStr = 0;
-	uint8_t _iMinMag = 0;
-	int8_t _iMinDex = 0;
+	int64_t _iMinStr = 0;
+	int64_t _iMinMag = 0;
+	int64_t _iMinDex = 0;
 	bool _iStatFlag = false;
 	ItemSpecialEffectHf _iDamAcFlags = ItemSpecialEffectHf::None;
 	uint32_t dwBuff = 0;
@@ -317,7 +324,6 @@ struct Item {
 		switch (this->_itype) {
 		case ItemType::Axe:
 		case ItemType::Bow:
-		case ItemType::Firearm:
 		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Staff:
@@ -527,7 +533,7 @@ void SetupItem(Item &item);
 Item *SpawnUnique(_unique_items uid, Point position, std::optional<int> level = std::nullopt, bool sendmsg = true, bool exactPosition = false);
 void GetSuperItemSpace(Point position, int8_t inum);
 _item_indexes RndItemForMonsterLevel(int8_t monsterLevel);
-void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t iseed, int lvl, int uper, bool onlygood, bool pregen, int uidOffset = 0, bool forceNotUnique = false);
+void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t iseed, int lvl, int uper, bool onlygood, bool pregen, int uidOffset = 0, bool forceNotUnique = false, bool recreateLegacyUnique = false);
 void TryRandomUniqueItem(Item &item, _item_indexes idx, int8_t mLevel, int uper, bool onlygood, bool pregen);
 void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn = false);
 void CreateRndItem(Point position, bool onlygood, bool sendmsg, bool delta);
