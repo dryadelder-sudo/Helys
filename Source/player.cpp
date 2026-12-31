@@ -2192,8 +2192,11 @@ void Player::SaySpecific(HeroSpeech speechId) const
 
 void Player::Say(HeroSpeech speechId, int delay) const
 {
+	const SfxID soundEffect = GetHeroSound(_pClass, speechId);
+	if (soundEffect == SfxID::None)
+		return;
 	sfxdelay = delay;
-	sfxdnum = GetHeroSound(_pClass, speechId);
+	sfxdnum = soundEffect;
 }
 
 void Player::Stop()
