@@ -1,5 +1,9 @@
 # Pokračuj — Helys
 
+## 2026-12-31 07:49 CET — corrected offhand fixture, Marine regression blocker
+
+Matched Warrior test repeated on exact R21 runtime using SDL software presenter, same main-hand sword retained; stowed only hand 1 and equipped Horizon. 26 frames, exit 0, all directional native block captures and FPS captures confirmed. Visually the field is now on the same side as the stock shield (not the opposite-slot artifact). Some profile/back views are partly occluded, and motion tracking remains approximate. Private screenshot: Helys-R21-warrior-offhand-comparison.png, libfile_6a63a8f66f9881918947607c9a385169. Not all characters accepted. Marine same isolated R21 scenario with software SDL and FPS disabled before warp returned **-11 (SIGSEGV)** after successful reset/warp log and before first capture; exact cause unproven, no stack trace. Prior concurrent test also did not capture Marine after warp. Must diagnose actual crash before release, not dismiss as renderer issue; separate town-only fixture attempted. No further source/QA dispatch after R22.
+
 ## 2026-12-31 07:48 CET — green R21, partial class visual QA, R22 static loot balancing
 
 - [CPU QA #19](https://github.com/dryadelder-sudo/Helys/actions/runs/52916690066) SUCCESS exact R21 `89f41f60668777a5aecf403dad77432e0ab4f70e`; native compile/contracts and packed hero/Bottle/archive roundtrip passed. Artifact 18311070030; ZIP digest b2f30a04675fb6365987ee312682447a32d95993eb64adfc12e30f516d038bcd and embedded tar hash verified, matching SOURCE_SHA.
