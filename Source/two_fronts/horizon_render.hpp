@@ -21,13 +21,13 @@ inline HorizonVisualState CurrentHorizonVisualState(const Player &player)
 
 // The original CLX contains indices into its own RGB palette, not the level
 // palette. Translate once per logical palette revision; preserve CLX transparency.
-inline const uint8_t *HorizonTranslation()
+inline const uint8_t *HorizonTranslation(bool gold = false)
 {
     static const auto palette = LoadAsset(HorizonPalette);
     if (!palette || palette->size != 256U * 3U)
         return nullptr;
     static std::array<SDL_Color, 256> previous {};
-    static std::array<uint8_t, 256> translation {};
+    static std::array<std::array<uint8_t, 256>, 2> translations {};
     static bool ready = false;
     bool changed = !ready;
     for (unsigned i = 0; i < previous.size() && !changed; ++i) {
@@ -37,22 +37,27 @@ inline const uint8_t *HorizonTranslation()
     }
     if (changed) {
         previous = logical_palette;
-        for (unsigned i = 0; i < translation.size(); ++i) {
-            const int r = static_cast<uint8_t>(palette->data[i * 3]);
-            const int g = static_cast<uint8_t>(palette->data[i * 3 + 1]);
-            const int b = static_cast<uint8_t>(palette->data[i * 3 + 2]);
-            int best = std::numeric_limits<int>::max();
-            for (unsigned j = 1; j < previous.size(); ++j) {
-                const int distance = HorizonColorDistance(r, g, b, previous[j].r, previous[j].g, previous[j].b);
-                if (distance < best) {
-                    best = distance;
-                    translation[i] = static_cast<uint8_t>(j);
+        for (unsigned variant=0; variant<translations.size(); ++variant) {
+            auto &translation=translations[variant];
+            for (unsigned i = 0; i < translation.size(); ++i) {
+                int r = static_cast<uint8_t>(palette->data[i * 3]);
+                int g = static_cast<uint8_t>(palette->data[i * 3 + 1]);
+                int b = static_cast<uint8_t>(palette->data[i * 3 + 2]);
+                // Event Horizon: recolor only the energy, keep neutral alloy unchanged.
+                if (variant && g > r+16 && b > r+16) { const int energy=std::max(g,b); b=r; r=energy; g=(energy*3+b)/4; }
+                int best = std::numeric_limits<int>::max();
+                for (unsigned j = 1; j < previous.size(); ++j) {
+                    const int distance = HorizonColorDistance(r, g, b, previous[j].r, previous[j].g, previous[j].b);
+                    if (distance < best) {
+                        best = distance;
+                        translation[i] = static_cast<uint8_t>(j);
+                    }
                 }
             }
         }
         ready = true;
     }
-    return translation.data();
+    return translations[gold ? 1 : 0].data();
 }
 
 // Decode through the native CLX renderer, preserving its transparent runs.
@@ -136,20 +141,24 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, ClxSprite
     DrawScaledHorizon(out, sprite, translation, feet.x + anchor.x + delta.x, feet.y + anchor.y + delta.y, height);
 }
 
-inline void DrawHorizonFirstPerson(const Surface &out, const Player &player)
+inline void DrawHorizonFirstPerson(const Surface &out, const Player &player, bool gold = false)
 {
     if (player._pmode == PM_DEATH || !player.HasEquippedHorizon())
         return;
     static const auto art = LoadOptionalClx(HorizonFieldArt.data());
-    const auto *translation = HorizonTranslation();
+    const auto *translation = HorizonTranslation(gold);
     if (!art || art->numSprites() != 2 || translation == nullptr)
         return;
-    const auto state = CurrentHorizonVisualState(player);
-    const auto sprite = (*art)[HorizonFieldFrame(state)];
+    const double progress = double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction;
+    const double phase = HorizonGuardPhase(HorizonBlockPose(player._pmode == PM_BLOCK, progress));
+    const auto sprite = (*art)[HorizonFieldFrame(phase > 0.0 ? HorizonVisualState::Block : HorizonVisualState::Standby)];
     // The indexed CLX already contains a translucent stippled interior;
     // a second 50% blend washed out its energy and made it hard to see.
-    const auto view = HorizonViewAnchor(state, out.w(), out.h(), HorizonOppositeHand(player));
-    DrawScaledHorizon(out, sprite, translation, view.centerX, view.bottomY, view.height);
+    const bool mirrored = HorizonOppositeHand(player);
+    const auto idle = HorizonViewAnchor(HorizonVisualState::Standby, out.w(), out.h(), mirrored);
+    const auto active = HorizonViewAnchor(HorizonVisualState::Block, out.w(), out.h(), mirrored);
+    const auto lerp = [phase](int a, int b) { return static_cast<int>(a + (b-a)*phase + .5); };
+    DrawScaledHorizon(out, sprite, translation, lerp(idle.centerX, active.centerX), lerp(idle.bottomY, active.bottomY), lerp(idle.height, active.height));
 }
 
 } // namespace devilution::two_fronts

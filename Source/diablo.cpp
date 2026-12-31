@@ -2113,14 +2113,7 @@ void InitKeymapActions()
 	    },
 	    nullptr,
 	    IsGameRunning);
-	options.Keymapper.AddAction(
-	    "ToggleFirstPerson",
-	    N_("Toggle first person"),
-	    N_("Switch between first person and isometric view."),
-	    SDLK_F4,
-	    [] { fp::ToggleFirstPerson(); },
-	    nullptr,
-	    CanPlayerTakeAction);
+
 	options.Keymapper.AddAction(
 	    "Zoom",
 	    N_("Zoom"),
@@ -2657,14 +2650,7 @@ void InitPadmapActions()
 	    },
 	    nullptr,
 	    IsGameRunning);
-	options.Padmapper.AddAction(
-	    "ToggleFirstPerson",
-	    N_("Toggle first person"),
-	    N_("Switch between first person and isometric view."),
-	    ControllerButton_NONE,
-	    [] { fp::ToggleFirstPerson(); },
-	    nullptr,
-	    CanPlayerTakeAction);
+
 	options.Padmapper.AddAction(
 	    "Zoom",
 	    N_("Zoom"),

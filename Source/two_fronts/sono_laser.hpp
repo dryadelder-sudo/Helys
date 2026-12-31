@@ -109,11 +109,17 @@ public:
     }
     void CancelSpin() { spinMs_ = spinRequestMs_ = 0; continuous_ = false; }
     unsigned SpinMs() const { return spinMs_; }
+    unsigned ShotAgeMs(StarterItem item) const { return item == previousItem_ ? shotAgeMs_ : 1000; }
+    unsigned RotorMilliradians(StarterItem item) const { return item == spinItem_ ? rotorMilliradians_ : 0; }
+    void ResetVisual() { shotAgeMs_ = 1000; rotorMilliradians_ = 0; }
     unsigned SpinFor(StarterItem item) const { return item==spinItem_ ? spinMs_ : 0; }
 	// Native callers may advance time once independently of attack requests.
 	// Keep sub-tick carry only on the tick a cooldown expires.
 	void Advance(uint32_t elapsedMs)
 	{
+		const unsigned oldSpin = spinMs_;
+        const unsigned visualDt = std::min(elapsedMs, 1000U);
+        shotAgeMs_ = std::min(1000U, shotAgeMs_ + visualDt);
 		if (spinRequestMs_ > 0) {
             spinMs_ = std::min(500U, spinMs_ + elapsedMs);
             spinRequestMs_ = elapsedMs >= spinRequestMs_ ? 0 : spinRequestMs_ - elapsedMs;
@@ -121,6 +127,7 @@ public:
             const unsigned decay = elapsedMs / 2;
             spinMs_ = decay >= spinMs_ ? 0 : spinMs_ - decay;
         }
+        rotorMilliradians_ = (rotorMilliradians_ + visualDt * 26U * (oldSpin + spinMs_) / 1000U) % 6283U;
         if (remainingMs_ <= 0) {
 			remainingMs_ = 0;
 			continuous_ = false;
@@ -158,6 +165,7 @@ public:
 			return false;
 		}
 		mana64 -= cost;
+        shotAgeMs_ = 0;
 		// Carry sub-tick timing error for uninterrupted fire. No catch-up
 		// volley or cooldown reset on weapon swaps, pauses, or release.
 		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (helysUnique ? 100 - std::min(uniqueCooldown,resonance?95U:80U) : 100 - std::min(95U,10 * std::min(attackSpeedTier, 4U)*(100+50*std::min(resonance,2U))/100)) / 100);
@@ -176,6 +184,7 @@ private:
 	unsigned spinMs_ = 0, spinRequestMs_ = 0;
     StarterItem spinItem_ = StarterItem::WarriorBuckler;
     int64_t remainingMs_ = 0;
+    unsigned shotAgeMs_ = 1000, rotorMilliradians_ = 0;
 	StarterItem previousItem_ = StarterItem::WarriorBuckler;
 	bool continuous_ = false;
     bool previousUnique_=false;
