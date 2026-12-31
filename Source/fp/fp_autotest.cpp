@@ -11,7 +11,7 @@
  *   shot:PATH         render the first-person view into a PPM file
  *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
  *   frame:PATH        save the full previous framebuffer, including the HUD
- *   horizonface:N    face one of 8 native directions using the real standing animation
+ *   horizonface:N    face one of 8 native directions using the real standing animation (any equipment)
  *   blockframe:PATH   initiate native block animation and capture that exact completed frame (visual QA)
  * FP_TEST_MENU_SCRIPT optionally overrides Return presses with comma-separated enter, esc, up,
  * down, left, right, text:NAME and wait:MS commands (for isolated new heroes).
@@ -206,8 +206,8 @@ void AutotestTick()
 		WriteIsoShot(step.substr(6), true);
 	} else if (step.rfind("horizonface:", 0) == 0) {
 		const int direction = step.size() == 13 ? step[12] - '0' : -1;
-		if (gbIsMultiplayer || MyPlayer == nullptr || !MyPlayer->HasEquippedHorizon() || MyPlayer->_pmode != PM_STAND || direction < 0 || direction >= 8) {
-			LogInfo("autotest horizonface rejected: stand with a Horizon; direction 0-7");
+		if (gbIsMultiplayer || MyPlayer == nullptr || MyPlayer->_pmode != PM_STAND || direction < 0 || direction >= 8) {
+			LogInfo("autotest horizonface rejected: stand in single-player; direction 0-7");
 		} else {
 			StartStand(*MyPlayer, static_cast<Direction>(direction));
 			LogInfo("autotest horizonface: {}", direction);

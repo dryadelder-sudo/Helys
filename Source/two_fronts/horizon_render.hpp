@@ -93,7 +93,32 @@ inline bool HorizonOppositeHand(const Player &player)
     return !left.isEmpty() && left._iStatFlag && player.HelysEquipItem(left).kind == EquipKind::Horizon && player.CanUseItem(left);
 }
 
-inline void DrawHorizonActor(const Surface &out, const Player &player, Point feet, bool behindActor)
+// Sample the exact actor CLX already selected by the native animation engine.
+// Never draw or export an alternate actor; this temporary coverage mask only
+// informs the custom field's small per-frame placement correction.
+inline HorizonPoseDelta HorizonActorPoseDelta(ClxSprite actor, HorizonActorPlacement anchor, int shieldHeight)
+{
+    static OwnedSurface scratch(512, 512);
+    if (actor.width() == 0 || actor.height() == 0 || actor.width() > scratch.w() || actor.height() > scratch.h())
+        return { 0, 0 };
+    static const auto maskTranslation = [] {
+        std::array<uint8_t, 256> table {};
+        table.fill(1);
+        table[0] = 0;
+        return table;
+    }();
+    const Surface src = scratch.subregion(0, 0, actor.width(), actor.height());
+    for (int y = 0; y < src.h(); ++y)
+        std::memset(src.at(0, y), 0, static_cast<size_t>(src.w()));
+    ClxDrawTRN(src, { 0, src.h() - 1 }, actor, maskTranslation.data());
+    const int centerX = actor.width() / 2 + anchor.x;
+    const int centerY = actor.height() - 1 + anchor.y - shieldHeight / 2;
+    return HorizonPoseCorrection(centerX, centerY, [&](int x, int y) {
+        return x >= 0 && y >= 0 && x < src.w() && y < src.h() && *src.at(x, y) != 0;
+    });
+}
+
+inline void DrawHorizonActor(const Surface &out, const Player &player, ClxSprite actor, Point feet, bool behindActor)
 {
     if (player._pmode == PM_DEATH || !player.HasEquippedHorizon())
         return;
@@ -106,7 +131,9 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, Point fee
     const auto anchor = HorizonActorAnchor(state, static_cast<unsigned>(player._pdir), HorizonOppositeHand(player));
     if (anchor.behind != behindActor)
         return;
-    DrawScaledHorizon(out, sprite, translation, feet.x + anchor.x, feet.y + anchor.y, HorizonActorRenderHeight(state, sprite.height()));
+    const int height = HorizonActorRenderHeight(state, sprite.height());
+    const auto delta = state == HorizonVisualState::Standby ? HorizonActorPoseDelta(actor, anchor, height) : HorizonPoseDelta { 0, 0 };
+    DrawScaledHorizon(out, sprite, translation, feet.x + anchor.x + delta.x, feet.y + anchor.y + delta.y, height);
 }
 
 inline void DrawHorizonFirstPerson(const Surface &out, const Player &player)

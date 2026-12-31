@@ -16,14 +16,21 @@ int main()
         assert(HorizonDirectionalFrame(HorizonVisualState::Standby, direction) == direction * 2);
         assert(HorizonDirectionalFrame(HorizonVisualState::Block, direction) == direction * 2 + 1);
     }
-    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).x == 18);
-    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0, true).x == -18);
-    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 6).behind);
-    static_assert(!HorizonActorAnchor(HorizonVisualState::Standby, 2).behind);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0).x == -11);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 0, true).x == 11);
+    static_assert(!HorizonActorAnchor(HorizonVisualState::Standby, 6).behind);
+    static_assert(HorizonActorAnchor(HorizonVisualState::Standby, 2).behind);
+    constexpr auto empty = HorizonPoseCorrection(10, 10, [](int, int) { return false; });
+    constexpr auto first = HorizonPoseCorrection(10, 10, [](int x, int y) { return x == 8 && y == 9; });
+    constexpr auto second = HorizonPoseCorrection(10, 10, [](int x, int y) { return x == 11 && y == 12; });
+    constexpr auto bounded = HorizonPoseCorrection(10, 10, [](int x, int y) { return x == 17 && y == 3; });
+    static_assert(empty.x == 0 && empty.y == 0);
+    static_assert(first.x == -2 && first.y == -1 && second.x == 1 && second.y == 2);
+    static_assert(bounded.x == 4 && bounded.y == -4);
     static_assert(HorizonActorAnchor(HorizonVisualState::Block, 4).behind);
     static_assert(!HorizonActorAnchor(HorizonVisualState::Block, 0).behind);
     static_assert(HorizonActorAnchor(HorizonVisualState::Block, 0).y > HorizonActorAnchor(HorizonVisualState::Standby, 0).y);
-    static_assert(HorizonActorRenderHeight(HorizonVisualState::Standby, 42) == 42);
+    static_assert(HorizonActorRenderHeight(HorizonVisualState::Standby, 42) == 34);
     static_assert(HorizonActorRenderHeight(HorizonVisualState::Block, 144) == 90);
     constexpr auto fpIdle = HorizonViewAnchor(HorizonVisualState::Standby, 640, 352);
     constexpr auto fpBlock = HorizonViewAnchor(HorizonVisualState::Block, 640, 352);

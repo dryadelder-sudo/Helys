@@ -485,25 +485,25 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 		ClxDrawOutlineSkipColorZero(out, GetPlayerOutlineColor(player.getId()), spriteBufferPosition, sprite);
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
-		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 		ClxDraw(out, spriteBufferPosition, sprite);
-		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
 	}
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
-		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
-		two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
+		two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
-	two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
+	two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, true);
 	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
-	two_fronts::DrawHorizonActor(out, player, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
+	two_fronts::DrawHorizonActor(out, player, sprite, { spriteBufferPosition.x + sprite.width() / 2, spriteBufferPosition.y }, false);
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }
 

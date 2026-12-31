@@ -65,16 +65,47 @@ constexpr HorizonActorPlacement HorizonActorAnchor(HorizonVisualState state, uns
         return { ForwardX[direction], ForwardY[direction], direction >= 3 && direction <= 5 };
     }
     const unsigned side = oppositeHand ? (direction + 4) % 8 : direction;
-    constexpr int ArmX[8] = { 18, 14, 0, -14, -18, -14, 0, 14 };
-    constexpr int ArmY[8] = { -23, -20, -18, -20, -23, -26, -28, -26 };
-    return { ArmX[side], ArmY[side], side >= 5 };
+    // Native shield reference (south-facing idle): screen-left, centered
+    // around 32 pixels above the feet. Side/back views retain the same hand.
+    constexpr int ArmX[8] = { -11, -12, -9, -6, 11, 12, 9, 6 };
+    constexpr int ArmY[8] = { -15, -13, -13, -16, -18, -17, -15, -14 };
+    return { ArmX[side], ArmY[side], side >= 2 && side <= 4 };
 }
 
 // Native actor art is roughly a person tall at 80 pixels. Do not draw the
 // 144-pixel source field 1:1; its artwork is independent of world scale.
 constexpr int HorizonActorRenderHeight(HorizonVisualState state, int sourceHeight)
 {
-    return state == HorizonVisualState::Block ? (sourceHeight * 5 + 4) / 8 : sourceHeight;
+    return state == HorizonVisualState::Block ? (sourceHeight * 5 + 4) / 8 : (sourceHeight * 4 + 2) / 5;
+}
+
+// Refine the nominal arm center using the current decoded actor frame.
+// The narrow weighted neighborhood prefers the predicted hand over the torso.
+// Limit correction to four pixels; an empty region never causes a jump.
+struct HorizonPoseDelta {
+    int x, y;
+};
+
+template <typename Occupied>
+constexpr HorizonPoseDelta HorizonPoseCorrection(int centerX, int centerY, Occupied occupied)
+{
+    constexpr int Radius = 7;
+    int total = 0, sumX = 0, sumY = 0;
+    for (int dy = -Radius; dy <= Radius; ++dy) {
+        for (int dx = -Radius; dx <= Radius; ++dx) {
+            if (!occupied(centerX + dx, centerY + dy))
+                continue;
+            const int weight = (Radius + 1 - (dx < 0 ? -dx : dx)) * (Radius + 1 - (dy < 0 ? -dy : dy));
+            total += weight;
+            sumX += weight * dx;
+            sumY += weight * dy;
+        }
+    }
+    if (total == 0)
+        return { 0, 0 };
+    const auto clamp = [](int v) { return v < -4 ? -4 : v > 4 ? 4 : v; };
+    const auto rounded = [total](int v) { return (v + (v < 0 ? -total / 2 : total / 2)) / total; };
+    return { clamp(rounded(sumX)), clamp(rounded(sumY)) };
 }
 
 struct HorizonViewPlacement {
