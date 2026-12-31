@@ -1,0 +1,90 @@
+name: Publish Helys 0.1 from existing builds
+on:
+  push:
+    branches: ['release/v0.1-publish']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: helys-v0.1-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/release/v0.1-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: dryadelder-sudo/Helys
+    steps:
+      - name: Fetch and verify exact successful CI artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          cd release
+          fetch() {
+            local id="$1" file="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GH_REPO/actions/artifacts/$id/zip" -o "$file"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -tq "$file"
+          }
+          test "$(gh api repos/$GH_REPO/actions/runs/52964614047 --jq '.conclusion + " " + .head_sha')" = "success 454723ffe4292f8e361a339208ab11c689f03756"
+          test "$(gh api repos/$GH_REPO/actions/runs/52963390594 --jq '.conclusion + " " + .head_sha')" = "success 55b9de00beec24a7f83f9be5b674caf311db88bf"
+          fetch 18331621442 Helys-Windows-x64-0.1.zip 773b7591964359f8f5516200cf9b777edeabd3b3d4401083daf11ccce1ca6d9e
+          fetch 18330923389 Helys-Windows-x64-source-kit.zip 5c12e8dd2743b608895068c62a43bf0b63bad73686fba723e1c5b25d7bd77ca6
+          fetch 18330585469 Helys-Android-LGPL-source-kit-NOT-INSTALLABLE.zip 92bd26bcbfcb797aac20cce35160865487361a7a6de7fcb29a12d988d7dd8efc
+          fetch 18329163484 android-artifact.zip 6b4fc7af2496071acfd373104332a462c70e08e7aa509e4625bfdb00dab40a8d
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import hashlib
+          with ZipFile('Helys-Windows-x64-0.1.zip') as z:
+              assert 'Helys.exe' in z.namelist()
+              assert z.read('SOURCE_SHA').decode('utf-8-sig').strip() == '454723ffe4292f8e361a339208ab11c689f03756'
+              assert z.read('HELYS_VERSION').decode('utf-8-sig').strip() == '0.1'
+          with ZipFile('Helys-Windows-x64-source-kit.zip') as z:
+              assert z.read('SOURCE_SHA').decode('utf-8-sig').strip() == '454723ffe4292f8e361a339208ab11c689f03756'
+          with ZipFile('android-artifact.zip') as z:
+              apks = [p for p in z.namelist() if p.endswith('.apk')]
+              assert len(apks) == 1
+              Path('Helys-Android-ARM64-0.1.apk').write_bytes(z.read(apks[0]))
+          with ZipFile('Helys-Android-LGPL-source-kit-NOT-INSTALLABLE.zip') as z:
+              expected = z.read('APK-SHA256.txt').decode().split()[0].lower()
+              assert hashlib.sha256(Path('Helys-Android-ARM64-0.1.apk').read_bytes()).hexdigest() == expected
+              assert b"versionName='0.1'" in z.read('signed-badging.txt')
+              assert b'both modified library markers verified' in z.read('relink.txt')
+          PY
+          rm android-artifact.zip
+          sha256sum Helys-Windows-x64-0.1.zip Helys-Android-ARM64-0.1.apk Helys-Windows-x64-source-kit.zip Helys-Android-LGPL-source-kit-NOT-INSTALLABLE.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish verified packages and matching source kits
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          cat > notes.md <<'EOF'
+          First public Helys release (0.1), CPU renderer.
+
+          **Downloads**
+          - Windows x64: extract the entire ZIP and run Helys.exe.
+          - Android ARM64: install the signed APK.
+          - Both platforms require your own lawfully obtained game data; commercial game archives are not included.
+          - Source kits are for source/relinking, not installation. SHA256SUMS.txt verifies all downloadable packages.
+
+          **Exact build provenance**
+          - Windows: [successful CI run](https://github.com/dryadelder-sudo/Helys/actions/runs/52964614047), source 454723ffe4292f8e361a339208ab11c689f03756. The release tag points to this Windows source revision.
+          - Android: [successful CI run](https://github.com/dryadelder-sudo/Helys/actions/runs/52963390594), source 55b9de00beec24a7f83f9be5b674caf311db88bf. Its corresponding source/relink kit is attached separately.
+          - The platforms were built from different commits; no new binaries were built for this release. Later documented changes are not included. Full platform/device QA remains pending; known issues are tracked in the repository.
+          EOF
+          if gh release view v0.1 >/dev/null 2>&1; then
+            echo "v0.1 already exists; refusing to overwrite"; exit 1
+          fi
+          gh release create v0.1 --target 454723ffe4292f8e361a339208ab11c689f03756 --title "Helys 0.1" --notes-file notes.md --draft Helys-Windows-x64-0.1.zip Helys-Android-ARM64-0.1.apk Helys-Windows-x64-source-kit.zip Helys-Android-LGPL-source-kit-NOT-INSTALLABLE.zip SHA256SUMS.txt
+          test "$(gh release view v0.1 --json assets --jq '.assets | length')" = 5
+          gh release edit v0.1 --draft=false --latest
+          gh release view v0.1 --json url,tagName,isDraft,assets
