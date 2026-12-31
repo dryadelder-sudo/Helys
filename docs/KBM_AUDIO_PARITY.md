@@ -1,0 +1,33 @@
+# Helys Engine → Helys: KBM and firearm audio parity (2026-12-31)
+
+Read-only source comparison, not a runtime test. Current Helys main `ce90d7f92bbf296c51d8946d003ecafbb7bacf52`. Legacy gameplay reference `c2629aa50e88d46371ce7100d70b7fd86b7f8ee1` in archived DevilutionX-Helys-Engine (the Windows packaging workflow pins this source). Archived tree is reference-only. Do not copy the old renderer/world or repeat unchanged audit.
+
+## Keyboard and mouse
+| Action | Archived Engine | Current Helys |
+|---|---|---|
+| WASD | Forward/back/strafe; key events with pending initial step | camera-relative WASD polled per frame; diagonal normalization |
+| Arrow keys | Up/down forward/back; left/right turn; automap owns arrows | all four turn/look; automap retains arrows |
+| LMB | Attack / firearm native ranged command, repeat held, town interaction | native mouse path with independent left firearm trigger and contextual pickup/NPC/object precedence |
+| RMB | Active spell cast, held repeat | sniper hold zoom, single Gatling motor latch, independent secondary firearm where allowed, remaining actions native RMB |
+| E | Explicit crosshair interaction (NPC, native secondary action) | no dedicated E in inspected FPS event handler or keymapper defaults |
+| R / T | R opens quick spell menu | T invokes mapped Speedbook, R remains sort inventory |
+| Z | Toggle sniper zoom (when eligible) | inherited Z screen zoom; firearm zoom is held secondary input and FPS raycast plane halves |
+| F8 / X | Toggle vertical look / reset pitch | no dedicated equivalents in inspected FPS event handler; vertical look always allowed |
+| F9 | Release cursor, click recaptures without attack | automatic relative capture when cursor UI not needed; no equivalent manual release in inspected FPS handler |
+| F10 / F11 | Switch FPS and legacy view | current Helys view selection differs; preserve current disabled 2D and existing F4/HUD behavior, do not restore obsolete mode |
+| Mouse sensitivity | yaw 0.0035 per count, pitch 0.0025, multiplied 0.3 in zoom | both 0.0025 per count (different pitch representation), no zoom sensitivity multiplier in ApplyLook |
+| Alt | Legacy native left Alt item highlight | contextual LAlt left motor/highlight fallback; RAlt right motor, mapped |
+| HP/mana | native unbound UseHealthPotion/UseManaPotion; 1–8 belt | same mapped potion actions now Bottle-aware R26, default keyboard bindings unassigned; preserve this fix |
+
+Sources: legacy [first_person.cpp L8796–8941](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/blob/c2629aa50e88d46371ce7100d70b7fd86b7f8ee1/overlay/Source/engine/render/first_person.cpp#L8796-L8941), [interaction and zoom L4213–4298](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/blob/c2629aa50e88d46371ce7100d70b7fd86b7f8ee1/overlay/Source/engine/render/first_person.cpp#L4213-L4298). Current [fp_controls.cpp](https://github.com/dryadelder-sudo/Helys/blob/ce90d7f92bbf296c51d8946d003ecafbb7bacf52/Source/fp/fp_controls.cpp), [diablo.cpp](https://github.com/dryadelder-sudo/Helys/blob/ce90d7f92bbf296c51d8946d003ecafbb7bacf52/Source/diablo.cpp), [player.cpp](https://github.com/dryadelder-sudo/Helys/blob/ce90d7f92bbf296c51d8946d003ecafbb7bacf52/Source/player.cpp), [fp_raycast.cpp](https://github.com/dryadelder-sudo/Helys/blob/ce90d7f92bbf296c51d8946d003ecafbb7bacf52/Source/fp/fp_raycast.cpp). Neither runtime/input device test nor old config file comparison performed. Key choices for parity: restore familiar E interaction, convenient spell/zoom, aim sensitivity while zoomed, cursor release; resolve conflicts (R sort, Z native zoom, dual weapon RMB, AltGr, desktop hotkeys) in remappable shared input, not a second control engine. Preserve working independent dual fire, optional latched motors, Bottle and gamepad/touch. Verify held fire while walking, click/release, focus/modal cancel, crosshair door/pickup/NPC, zoom and spell routing; consider legacy sensitivity as baseline adjustable values, not blind conversion. Exact final bindings where old/new conflict are not yet approved.
+
+## Firearm sound
+- Verified 30/30 Git blob SHAs equal for `assets/two_fronts/audio/*.wav` against legacy `overlay/assets/two_fronts/audio/*.wav` (5 tiers × 3 shot/impact events + 3 motor layers). No WAV replacement or new licensing audit needed for these unchanged files.
+- Legacy `overlay/Source/engine/sound.cpp` L229–259: `PlayTwoFrontsSound` attenuates shot/impact by 1250 units (clamped) to reserve headroom for overlapping 10 Hz Gatling. `UpdateTwoFrontsMotor` starts three looping layers (`DSB.Play(0)`), crossfades smoothly by spin ratio 0–500 ms, changes gain based on actual spin and configured volume, stops on no active spin, lifecycle clear. Legacy `overlay/Source/diablo.cpp` L907–911 selects the strongest active hand if dual; audio is not separately spatialized for each barrel.
+- Current `Source/effects.cpp` L245–259: basic `PlayHelysFirearmSound`, same tier/event filenames but no -1250 shot headroom. `Source/player.cpp` L470–494 plays one-shot motor0 at spin start, motor1 at 250 ms, motor2 at 500 ms; no continuous gain/crossfade/loop of ready motor, hence reported missing/poor sustained motor. Does not stop those one-shots per hand on toggle OFF. Current generic `Source/engine/sound.cpp` L205–224 has 80 ms per-sample throttle and duplicate voice handling; evaluate dual same tier and burst overlap, not confirmed a regression until compared with legacy behavior. Current shot event 0 and impact 1/2 use same filename family as legacy; audit actual monster/object/wall/miss routing and positional gain before changes. No listening test performed; exact perceived difference not yet proven.
+- Next: use current native audio lifecycle and per-hand 0–500 ms clocks to restore legacy loop/crossfade/headroom and cleanup on OFF, unequip, menus, focus, transitions and sound reinit. Preserve actual simulation fire/cost/cadence. Compare all 5 technological tiers and 3 families, dual motor and manual pre-spin without fire, fire/impact/miss, volume/overlap and audible continuity. Capture audio from actual runtime plus event diagnostics; device listening required.
+
+## FPS model placement
+Maintainer reports existing models should move slightly forward (new evidence overrides prior preserve-position choice). Current `Source/fp/fp_weapon_model.hpp` L43–58 has camera-relative forward offsetY=0.82; adjust incrementally using real screenshots at Android and 1080p Windows, not a wholesale rig change. Preserve correct orientation and working shield block, do not move world aim or collision. Textures, HUD Overcharge and Godlike DEV icon remain next-release work.
+
+Planning/source audit only. No source/assets changed, no build dispatched, no new QA claimed.
