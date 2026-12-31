@@ -2097,6 +2097,7 @@ void SpawnOnePremium(Item &premiumItem, int plvl, const Player &player)
 			case ItemType::Shield:
 			case ItemType::Axe:
 			case ItemType::Bow:
+			case ItemType::Firearm:
 			case ItemType::Mace:
 			case ItemType::Sword:
 			case ItemType::Helm:
@@ -4850,6 +4851,7 @@ void SpawnBoy(int lvl)
 		case ItemType::Shield:
 		case ItemType::Axe:
 		case ItemType::Bow:
+		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Sword:
 		case ItemType::Helm:
