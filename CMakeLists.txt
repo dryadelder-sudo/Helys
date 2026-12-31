@@ -371,6 +371,32 @@ endif()
 
 add_subdirectory(Source)
 
+# With the optional Windows vcpkg gettext tools, libintl.h redirects the
+# standard printf functions to libintl_* (even in namespace std).
+# Link the matching runtime, rather than relying on a transitive link.
+if(WIN32 AND USE_GETTEXT_FROM_VCPKG)
+  find_package(Intl REQUIRED)
+  include(CheckCXXSourceCompiles)
+  include(CMakePushCheckState)
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_LIBRARIES Intl::Intl)
+  check_cxx_source_compiles([=[
+    #include <cstdio>
+    #include <libintl.h>
+    int main()
+    {
+      char buffer[32];
+      std::sprintf(buffer, "%s", "Helys");
+      return std::fprintf(stdout, "%s", buffer) < 0;
+    }
+  ]=] HELYS_INTL_PRINTF_LINKS)
+  cmake_pop_check_state()
+  if(NOT HELYS_INTL_PRINTF_LINKS)
+    message(FATAL_ERROR "Windows gettext: Intl::Intl cannot link the printf functions required by Helys")
+  endif()
+  target_link_dependencies(libdevilutionx PUBLIC Intl::Intl)
+endif()
+
 set(BIN_TARGET devilutionx)
 if(NINTENDO_3DS)
   set(BIN_TARGET ${BIN_TARGET}.elf)
