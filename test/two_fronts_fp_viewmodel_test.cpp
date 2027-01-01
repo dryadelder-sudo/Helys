@@ -8,8 +8,9 @@
 using namespace devilution::first_person;
 using namespace devilution::two_fronts;
 struct TestSurface {
-    int w() const { return 640; }
-    int h() const { return 352; }
+    int width = 640, height = 352;
+    int w() const { return width; }
+    int h() const { return height; }
     mutable std::vector<uint8_t> pixels = std::vector<uint8_t>(size_t(w())*h());
     uint8_t *at(int x,int y) const { assert(x>=0&&x<w()&&y>=0&&y<h()); return &pixels[size_t(y)*w()+x]; }
 };
@@ -39,6 +40,29 @@ int main() {
         std::fill(depth.begin(),depth.end(),0);
         for(auto &face:b) RasterWeaponFace(surface,face,9,depth);
         assert(std::count(surface.pixels.begin(),surface.pixels.end(),9)==coverage);
+        // Full 16:9 480p framebuffer: the HUD begins at y=352; the
+        // Overcharge bar begins at y=324. Test actual triangle coverage
+        // above both in every family and both single/dual hand poses.
+        for (bool dual : {false,true}) for (bool mirror : {false,true}) {
+            TestSurface hud {854,480};
+            std::vector<float> z(hud.pixels.size());
+            auto faces=ProjectWeaponModel(model,family,hud.w(),hud.h(),0,0,false,0,mirror);
+            for (auto &face:faces) {
+                if (dual) ApplyDualWeaponPose(face,hud.w(),hud.h(),mirror);
+                RasterWeaponFace(hud,face,7,z);
+            }
+            int top=hud.h(), visible=0;
+            for (int y=0;y<324;++y) for (int x=0;x<hud.w();++x) {
+                if (*hud.at(x,y)!=7) continue;
+                top=std::min(top,y);
+                ++visible;
+                assert(mirror ? x< hud.w()/2-7 : x> hud.w()/2+7);
+            }
+            std::cout << names[family] << " 480p dual=" << dual << " mirror=" << mirror
+                      << " top=" << top << " above HUD=" << visible << "\n";
+            assert(top>=215 && top<=280);
+            assert(visible>1000);
+        }
         if(family==2) {
             const auto spun=ProjectWeaponModel(model,family,640,352,0,1.3,false,0,false);
             bool rotorMoved=false;
@@ -75,6 +99,8 @@ int main() {
             const int w=dims[0],h=dims[1];
             const auto idle=HorizonViewAnchor(HorizonVisualState::Standby,w,h);
             const auto active=HorizonViewAnchor(HorizonVisualState::Block,w,h);
+            assert(idle.bottomY-idle.height < h*.45);
+            assert(active.bottomY==h*105/100);
             const double x=idle.centerX+(active.centerX-idle.centerX)*phase;
             const double y=idle.bottomY+(active.bottomY-idle.bottomY)*phase
                 -(idle.height+(active.height-idle.height)*phase)*.5;

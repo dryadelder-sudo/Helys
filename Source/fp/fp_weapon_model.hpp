@@ -54,10 +54,11 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
     std::vector<WeaponScreenFace> result;
     if(family>2||width<=0||height<=0)return result;
     const double scale=std::array<double,3>{0.55,0.93,0.86}[family];
-    const double focal=height*1.05,offsetX=zoom?0.0:0.29;
-    // 480p HUD clearance: lift the unzoomed models, with only a modest forward shift.
-    // Keep the existing zoom transform unchanged; barrel convergence is recomputed below.
-    const double offsetZ=zoom?-0.25:-0.24,offsetY=zoom?0.82:0.95;
+    const double focal=height*1.05,offsetX=zoom?0.0:0.24;
+    // Keep the muzzle above the full HUD at 480p. Long models need a little
+    // extra forward clearance; zoom and the gameplay ray are unchanged.
+    const double offsetZ=zoom?-0.25:std::array<double,3>{-0.14,-0.13,-0.12}[family];
+    const double offsetY=zoom?0.82:std::array<double,3>{1.02,1.15,1.15}[family];
     // The camera-local barrel points toward the common center ray at a finite convergence distance.
     const double yaw=std::atan2(-offsetX, 4.0-offsetY);
     const double pitch=std::atan2(-offsetZ, 4.0-offsetY);
@@ -89,6 +90,15 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
         result.push_back(f);
     }
     return result;
+}
+// Shrink both hands around screen center, then lift and separate them so the
+// front portions remain visible above the shared Overcharge HUD.
+inline void ApplyDualWeaponPose(WeaponScreenFace &face,int width,int height,bool mirror)
+{
+    for(auto &point:face.points) {
+        point[0]=point[0]*.72F+width*(mirror?.10F:.18F);
+        point[1]=point[1]*.72F+height*.17F;
+    }
 }
 template<class Surface>
 inline void RasterWeaponFace(const Surface &out,const WeaponScreenFace &face,uint8_t color,std::vector<float> &depth)

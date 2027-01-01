@@ -7,6 +7,8 @@
  * clicked through by a helper thread (FP_TEST_MENU_KEYS = number of Return presses). One step runs per frame, after
  * the game has been running for a moment:
  *   wait:N            do nothing for N frames
+ *   key:NAME          queue real SDL keyboard input after entering the game
+ *   state             log the current menu-active and Overcharge state
  *   lua:CODE          run a Lua console line (CODE may contain ':' but not ';')
  *   shot:PATH         render the first-person view into a PPM file
  *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
@@ -39,6 +41,8 @@
 #include "lua/repl.hpp"
 #include "levels/gendung.h"
 #include "game_mode.hpp"
+#include "gmenu.h"
+#include "options.h"
 #include "player.h"
 #include "utils/log.hpp"
 #include "utils/ui_fwd.h"
@@ -197,6 +201,20 @@ void AutotestTick()
 	} else if (step.rfind("lua:", 0) == 0) {
 		const auto result = RunLuaReplLine(step.substr(4));
 		LogInfo("autotest lua: {}", result.has_value() ? *result : "error: " + result.error());
+	} else if (step.rfind("key:", 0) == 0) {
+        const auto token = step.substr(4);
+        const auto key = token == "enter" ? SDLK_RETURN : token == "esc" ? SDLK_ESCAPE :
+            token == "up" ? SDLK_UP : token == "down" ? SDLK_DOWN :
+            token == "left" ? SDLK_LEFT : token == "right" ? SDLK_RIGHT :
+            token == "[" ? SDLK_LEFTBRACKET : token == "]" ? SDLK_RIGHTBRACKET : SDLK_UNKNOWN;
+        if (key != SDLK_UNKNOWN) {
+            PushMenuKey(key);
+            LogInfo("autotest key: {}", token);
+        } else {
+            LogInfo("autotest unknown game key: {}", token);
+        }
+    } else if (step == "state") {
+        LogInfo("autotest state: menu={} overcharge={}", gmenu_is_active(), *GetOptions().Gameplay.helysOvercharge);
 	} else if (step.rfind("bench:", 0) == 0) {
 		BenchTotal = BenchFrames = std::atoi(step.c_str() + 6);
 		BenchStart = SDL_GetTicks();

@@ -1155,10 +1155,7 @@ void DrawViewEquipment(const Surface &out, const Player &player)
             auto faces = ProjectWeaponModel(models[family], family, out.w(), out.h(), bob, clock.RotorMilliradians(id)/1000.0, zoom, recoil, mirror);
             const auto &tint = tints[AudioTier(id)];
             for (auto &face : faces) {
-                if (dual) for (auto &point : face.points) {
-                    point[0] = point[0] * .72F + out.w() * .14F;
-                    point[1] = point[1] * .72F + out.h() * .28F;
-                }
+                if (dual) ApplyDualWeaponPose(face, out.w(), out.h(), mirror);
                 const double k = .44 + .10 * face.shade;
                 const auto color = NearestColor(std::clamp(int(tint[0]*k),0,255), std::clamp(int(tint[1]*k),0,255), std::clamp(int(tint[2]*k),0,255));
                 RasterWeaponFace(out, face, color, equipmentDepth);
@@ -1182,7 +1179,10 @@ void DrawViewEquipment(const Surface &out, const Player &player)
         const double center = shield ? .20 + .23*block : .22 + .12*swing;
         const int centerX = int(out.w()*(mirror ? center : 1.-center));
         const int height = int(out.h()*(shield ? .48+.26*block : .60));
-        const int bottom = int(out.h()*(1.07-.09*(block+swing))+bob);
+        // Carry the ordinary shield above the HUD at idle; preserve the
+        // established full block position. Firearm fallback remains unchanged.
+        const double bottomRatio = shield ? .80 + .18 * block : 1.07 - .09 * swing;
+        const int bottom = int(out.h()*bottomRatio+bob);
         DrawScaledHorizon(out, GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM), identity.data(), centerX, bottom, height);
     }
     bool gold = false;

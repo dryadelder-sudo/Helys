@@ -239,7 +239,7 @@ constexpr HorizonViewPlacement HorizonViewAnchor(HorizonVisualState state, int v
     const int center = viewportWidth * (blocking ? 43 : 20) / 100;
     return {
         oppositeHand ? viewportWidth - center : center,
-        viewportHeight + viewportHeight * (blocking ? 5 : 10) / 100,
+        viewportHeight * (blocking ? 105 : 82) / 100,
         viewportHeight * (blocking ? 78 : 43) / 100,
     };
 }
