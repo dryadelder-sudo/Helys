@@ -1,6 +1,9 @@
 # Pokračuj — Helys
 
 ## 0.2 — 2027-01-01 development checkpoint (not release acceptance)
+
+Native CPU QA #21 initiated 2027-01-01 on exact source `d53d40a758a5a121aa5913703a414c8516a60cc3`: https://github.com/dryadelder-sudo/Helys/actions/runs/53087408867 — initial status in progress. No signed release build. Additional extracted C++20 UBSan unit checks for motor gain/loop transition and synthetic affine sprite/clipping passed; not actual audio playback or headless game capture. Next: verify QA result, use its executable and authorized local MPQ for real headless screenshots, then make model placement/textures and remaining HUD changes.
+
 - Ported legacy firearm combat headroom (-1250) and continuous three-band motor mix: strongest spinning hand, tier-specific cached samples, 500 ms spin, old gain/crossfade and volume math. No WAV changes. Playback/positional impact parity and platform audio QA remain mandatory.
 - Marine: stop forced stat distribution; expose exactly the previous 680 total points through level 50, then 10/level; no retroactive re-award. Restore legacy base-VIT mana regeneration multipliers on shared regeneration path. Fix shift-click auto-equip into eligible free second hand. Effective talent thresholds remain checked by pair policy.
 - FPS: attack-only world click, dedicated E/R3 interaction (R3 remains UI click elsewhere); existing RT primary, LT weapon secondary; native interact action handles town and talkable dungeon NPCs. Validate touch and controller routing on device, and ISO separately. Restored opaque-bounds, pivoted native inventory-sprite melee swing.
