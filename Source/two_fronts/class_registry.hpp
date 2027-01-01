@@ -59,6 +59,17 @@ constexpr int MarineAttributeGain(int level, int base)
     return floorGain > delta ? floorGain : delta;
 }
 
+// Manual spending preserves the former four-stat progression budget, without
+// retroactively granting points for already completed levels.
+constexpr int64_t MarineFreeStatGain(uint32_t oldLevel, uint32_t newLevel)
+{
+    if (newLevel <= oldLevel) return 0;
+    const auto oldEarly = oldLevel < MarineMaxLevel ? oldLevel : MarineMaxLevel;
+    const auto newEarly = newLevel < MarineMaxLevel ? newLevel : MarineMaxLevel;
+    return 4LL * (MarineLevelAttribute(newEarly) - MarineLevelAttribute(oldEarly))
+        + 10LL * (int64_t(newLevel - newEarly) - int64_t(oldLevel - oldEarly));
+}
+
 constexpr bool MarineHeavyShieldTalent(int64_t dexterity, int64_t vitality)
 {
     return dexterity >= 200 && vitality >= 200;

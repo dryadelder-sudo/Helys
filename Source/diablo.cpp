@@ -249,11 +249,25 @@ bool ProcessInput()
 	return true;
 }
 
+bool HelysSplitWorldInput()
+{
+    return fp::IsFirstPersonActive() && !gbIsMultiplayer && !gbVanilla && !gbIsSpawn;
+}
+
 void LeftMouseCmd(bool bShift)
 {
 	bool bNear;
 
 	assert(!GetMainPanel().contains(MousePosition));
+
+    if (HelysSplitWorldInput()) {
+        // FPS attack never walks, opens doors, collects loot or talks.
+        if (leveltype == DTYPE_TOWN || pcurs != CURSOR_HAND) return;
+        if (pcursmonst != -1 && CanTalkToMonst(Monsters[pcursmonst])) return;
+        LastPlayerAction = PlayerActionType::Attack;
+        NetSendCmdLoc(MyPlayerId, true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKXY : CMD_SATTACKXY, cursPosition);
+        return;
+    }
 
 	if (leveltype == DTYPE_TOWN) {
 		CloseGoldWithdraw();
@@ -942,6 +956,16 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 
 	while (gbRunGame) {
+        // Same legacy mix: strongest active Gatling hand, continuous three-layer loop.
+        unsigned motorTier = 5, motorSpin = 0;
+        if (MyPlayer != nullptr && diablo_is_focused()) {
+            for (unsigned i = 0; i < 2; ++i) if (HelysMotorAvailable(i)) {
+                const auto gun = MyPlayer->EquippedFirearm(i == 0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT);
+                const unsigned spin = MyPlayer->firearmClocks[i].SpinFor(gun);
+                if (spin > motorSpin) { motorTier = two_fronts::AudioTier(gun); motorSpin = spin; }
+            }
+        }
+        UpdateHelysMotorAudio(motorTier, motorSpin);
 
 #ifdef _DEBUG
 		if (!gbGameLoopStartup && !DebugCmdsFromCommandLine.empty()) {
@@ -1002,6 +1026,7 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 	}
 
+	UpdateHelysMotorAudio(5, 0);
 	demo::NotifyGameLoopEnd();
 
 	if (gbIsMultiplayer) {
@@ -2014,6 +2039,10 @@ void InitKeymapActions()
     options.Keymapper.AddAction(
         "HelysRightMotor", N_("Right Gatling motor"), N_("Toggle the right Gatling motor."),
         SDLK_RALT, [] { SetHelysMotorKey(1,true); }, [] { SetHelysMotorKey(1,false); });
+    options.Keymapper.AddAction(
+        "HelysWorldInteract", N_("Interact"), N_("Interact with the world without attacking."),
+        SDLK_E, [] { if (HelysSplitWorldInput() && fp::IsMouseLookActive()) PerformSecondaryAction(); }, nullptr,
+        [] { return CanPlayerTakeAction() && HelysSplitWorldInput() && fp::IsMouseLookActive(); });
 	options.Keymapper.AddAction(
 	    "ToggleItemHighlighting",
 	    N_("Toggle item highlighting"),
@@ -2280,6 +2309,7 @@ void InitPadmapActions()
 	    ControllerButton_AXIS_TRIGGERLEFT,
 	    [] {
 		    if (SetHelysGamepadSecondary(true)) return;
+            if (HelysSplitWorldInput() && fp::IsMouseLookActive()) return;
 		    ControllerActionHeld = GameActionType_SECONDARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformSecondaryAction();
@@ -2516,13 +2546,19 @@ void InitPadmapActions()
 		sgbMouseDown = CLICK_NONE;
 		LeftMouseUp(standGround ? SDL_KMOD_SHIFT : SDL_KMOD_NONE);
 	};
+    // Retain the saved Padmapper action key and UI click behavior. Gameplay R3 is Interact.
+    static bool r3UiClick = false;
 	options.Padmapper.AddAction(
 	    "LeftMouseClick1",
-	    N_("Left mouse click"),
-	    N_("Simulates the left mouse button."),
+	    N_("Interact / UI click"),
+	    N_("Interact in Helys FPS, otherwise simulate the left mouse button."),
 	    ControllerButton_BUTTON_RIGHTSTICK,
-	    leftMouseDown,
-	    leftMouseUp);
+        [leftMouseDown] {
+            if (HelysSplitWorldInput() && fp::IsMouseLookActive()) { PerformSecondaryAction(); return; }
+            r3UiClick = true;
+            leftMouseDown();
+        },
+        [leftMouseUp] { if (r3UiClick) { r3UiClick = false; leftMouseUp(); } });
 	options.Padmapper.AddAction(
 	    "LeftMouseClick2",
 	    N_("Left mouse click"),

@@ -37,3 +37,6 @@ Sources: legacy [first_person.cpp L8796–8941](https://github.com/dryadelder-su
 Maintainer reports existing models should move slightly forward (new evidence overrides prior preserve-position choice). Current `Source/fp/fp_weapon_model.hpp` L43–58 has camera-relative forward offsetY=0.82; adjust incrementally using real screenshots at Android and 1080p Windows, not a wholesale rig change. Preserve correct orientation and working shield block, do not move world aim or collision. Textures, HUD Overcharge and Godlike DEV icon remain next-release work.
 
 Planning/source audit only. No source/assets changed, no build dispatched, no new QA claimed.
+
+## 2027-01-01 source checkpoint
+Ported old combat headroom and three continuously looping motor layers to current sound API, selecting the strongest spinning hand and applying original tier crossfade/gain formula. WAVs unchanged; live audio playback and impact/event parity are not yet accepted.

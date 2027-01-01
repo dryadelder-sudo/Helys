@@ -821,7 +821,13 @@ void CheckInvCut(Player &player, Point cursorPosition, bool automaticMove, bool 
 					 * needs to be unequipped (if any):
 					 */
 					int invloc = NUM_INVLOC;
-					switch (player.GetItemLocation(player.InvList[iv])) {
+                    // A valid Helys talent/Godlike pair must fill the free hand, not swap the occupied one.
+                    const auto &candidate = player.InvList[iv];
+                    const auto &left = player.InvBody[INVLOC_HAND_LEFT];
+                    const auto &right = player.InvBody[INVLOC_HAND_RIGHT];
+                    const bool freeHelysHand = left.isEmpty() != right.isEmpty()
+                        && (left.isEmpty() ? player.HelysHandPair(candidate, right) : player.HelysHandPair(left, candidate)) == two_fronts::PairPolicy::HelysOverride;
+					if (!freeHelysHand) switch (player.GetItemLocation(candidate)) {
 					case ILOC_ARMOR:
 						invloc = INVLOC_CHEST;
 						break;

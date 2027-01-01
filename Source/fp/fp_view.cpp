@@ -1078,6 +1078,36 @@ void DrawEntities(const Surface &out, const Projection &proj, const std::vector<
 	}
 }
 
+// Runtime inventory CLX, opaque-bounds framing and bottom-pivot affine swing.
+void DrawMeleeViewSprite(const Surface &out, ClxSprite sprite, double centerX, double bottomY, double angle, uint8_t light)
+{
+    const int w = sprite.width(), h = sprite.height();
+    if (w <= 0 || h <= 0) return;
+    static std::vector<int16_t> pixels;
+    DecodeClx(sprite, pixels);
+    int x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        if (pixels[static_cast<size_t>(y) * w + x] <= 0) continue;
+        x0 = std::min(x0, x); x1 = std::max(x1, x + 1);
+        y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
+    }
+    if (x0 >= x1 || y0 >= y1) return;
+    const int width = x1 - x0, height = y1 - y0;
+    const double scale = std::min(out.w() * .30 / width, out.h() * .65 / height);
+    const double cs = std::cos(angle), sn = std::sin(angle);
+    const double radius = std::hypot(width * scale * .5, height * scale);
+    const int left = std::max(0, int(std::floor(centerX - radius))), right = std::min(out.w(), int(std::ceil(centerX + radius)));
+    const int top = std::max(0, int(std::floor(bottomY - radius))), bottom = std::min(out.h(), int(std::ceil(bottomY + radius)));
+    for (int y = top; y < bottom; ++y) for (int x = left; x < right; ++x) {
+        const double dx = x + .5 - centerX, dy = y + .5 - bottomY;
+        const double u = (dx * cs + dy * sn) / scale + width * .5;
+        const double v = (-dx * sn + dy * cs) / scale + height;
+        if (u < 0 || v < 0 || u >= width || v >= height) continue;
+        const auto color = pixels[static_cast<size_t>(y0 + int(v)) * w + x0 + int(u)];
+        if (color > 0) *out.at(x, y) = Shade(static_cast<uint8_t>(color), light);
+    }
+}
+
 // Camera-local equipment; the world depth buffer and hitscan stay untouched.
 void DrawViewEquipment(const Surface &out, const Player &player)
 {
@@ -1138,6 +1168,15 @@ void DrawViewEquipment(const Surface &out, const Player &player)
         // Native equipment and a missing HWM use the already-equipped runtime
         // CLX as fallback; no native game assets are bundled or reconstructed.
         const bool shield = item._itype == ItemType::Shield;
+        if (!shield && !FindFirearm(id)) {
+            const double swing = (player._pmode == PM_ATTACK || player._pmode == PM_RATTACK) ? std::sin(progress * 3.14159265359) : 0.;
+            const double center = .80 - .12 * swing;
+            const double angle = -.20 - (item._itype == ItemType::Bow ? .12 : 1.15) * swing;
+            DrawMeleeViewSprite(out, GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM), out.w() * (mirror ? 1. - center : center),
+                out.h() * (1.04 - .08 * swing) + bob, mirror ? -angle : angle,
+                static_cast<uint8_t>(std::clamp<int>(LightAt(player.position.tile), 2, 6)));
+            continue;
+        }
         const double block = shield ? HorizonBlockPose(player._pmode == PM_BLOCK, progress) : 0.;
         const double swing = !shield && (player._pmode==PM_ATTACK || player._pmode==PM_RATTACK) ? std::sin(progress*3.14159265359) : 0.;
         const double center = shield ? .20 + .23*block : .22 + .12*swing;

@@ -2592,6 +2592,15 @@ void PerformSecondaryAction()
 	if (pcurs > CURSOR_HAND)
 		NewCursor(CURSOR_HAND);
 
+	if (fp::IsFirstPersonActive() && !gbIsMultiplayer && !gbVanilla && !gbIsSpawn && leveltype == DTYPE_TOWN && pcursmonst != -1) {
+        NetSendCmdLocParam1(true, CMD_TALKXY, Towners[pcursmonst].position, pcursmonst);
+        return;
+    }
+    if (fp::IsFirstPersonActive() && !gbIsMultiplayer && !gbVanilla && !gbIsSpawn && leveltype != DTYPE_TOWN && pcursmonst != -1 && CanTalkToMonst(Monsters[pcursmonst])) {
+        // Native talkable-monster command starts dialogue, not a combat input.
+        NetSendCmdParam1(true, CMD_ATTACKID, pcursmonst);
+        return;
+    }
 	if (pcursitem != -1) {
 		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);
 	} else if (ObjectUnderCursor != nullptr) {

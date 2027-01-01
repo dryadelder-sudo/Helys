@@ -469,7 +469,6 @@ void ProcessHelysFirearms(Player &player)
 	using namespace two_fronts;
 	SyncHelysFirearmEquipment(player);
 	RefreshHelysZoom();
-	const std::array<unsigned,2> spinBefore {player.firearmClocks[0].SpinMs(),player.firearmClocks[1].SpinMs()};
 	if (PauseMode == 0) for (auto &clock : player.firearmClocks) clock.Advance(gnTickDelay);
 	if (!HelysFirearmContext(player) || (fp::IsFirstPersonActive() && !fp::IsMouseLookActive() && !HeadlessMode)) { ResetFirearmControls(player); return; }
 	const bool canFire = player._pmode == PM_STAND || player._pmode == PM_RATTACK;
@@ -487,10 +486,6 @@ void ProcessHelysFirearms(Player &player)
 		if (!spin[i] || !IsGatling(equipped[i])) continue;
 		auto &clock=player.firearmClocks[i];
 		clock.SpunUp(equipped[i]);
-		const unsigned now=clock.SpinMs();
-		if (spinBefore[i]==0 && now==0) PlayHelysFirearmSound(AudioTier(equipped[i]),3,player.position.tile);
-		if (spinBefore[i]<250 && now>=250) PlayHelysFirearmSound(AudioTier(equipped[i]),4,player.position.tile);
-		if (spinBefore[i]<500 && now>=500) PlayHelysFirearmSound(AudioTier(equipped[i]),5,player.position.tile);
 	}
 	if (!canFire) return;
 	bool fired = false;
@@ -2558,7 +2553,8 @@ void Player::TickHelysRegen()
     const auto effects = GetBottleEquipment(*this);
     const auto hpRate = RegenRate(_pVitality, coeff.hp, effects.hpRegen);
     const bool noMana = HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana);
-    const auto manaRate = noMana ? 0 : RegenRate(_pMagic, coeff.mana, effects.manaRegen);
+    auto manaRate = noMana ? 0 : RegenRate(_pMagic, coeff.mana, effects.manaRegen);
+    if (IsTwoFrontsMarine()) manaRate = MarineManaRegenRate(manaRate, _pBaseVit);
     Resources r { { Positive(_pHitPoints), _pMaxHP }, { Positive(_pMana), noMana ? Positive(_pMana) : _pMaxMana }, infiniteBottleEnergy };
     const auto oldHp = r.hp.value;
     const auto oldMana = r.mana.value;
@@ -3317,7 +3313,9 @@ static void AdvancePlrLevel(Player &player, two_fronts::rpg::Level target)
 
 	CalcPlrInv(player, true);
 
-	if (player.IsTwoFrontsMarine() && (!HelysRpgMode() || player.getCharacterLevel() <= 50)) {
+	if (player.IsTwoFrontsMarine() && HelysRpgMode()) {
+        player._pStatPts = std::min(CalcStatDiff(player), two_fronts::rpg::Add(player._pStatPts, two_fronts::MarineFreeStatGain(oldLevel, player.getCharacterLevel())));
+    } else if (player.IsTwoFrontsMarine()) {
 		const int level = player.getCharacterLevel();
 		ModifyPlrStr(player, two_fronts::MarineAttributeGain(level, player._pBaseStr));
 		ModifyPlrMag(player, two_fronts::MarineAttributeGain(level, player._pBaseMag));
@@ -3401,8 +3399,6 @@ void Player::_addExperience(uint64_t experience, int levelDelta)
 	// Bulk progression avoids a frame-long loop even for a saturated reward.
     if (HelysRpgMode()) {
         const auto target = two_fronts::rpg::LevelForExperience(_pExperience);
-        while (IsTwoFrontsMarine() && getCharacterLevel() < 50 && getCharacterLevel() < target)
-            NextPlrLevel(*this);
         if (target > getCharacterLevel()) AdvancePlrLevel(*this, target);
         return;
     }
@@ -4091,7 +4087,7 @@ bool SetHelysFirearmButton(bool secondary, bool down, bool common)
     }
     if (!HelysFirearmContext(player)) return false;
     if (GetMainPanel().contains(MousePosition) && ControlMode == ControlTypes::KeyboardAndMouse) return false;
-    if (!secondary && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
+    if (!secondary && !fp::IsFirstPersonActive() && (pcursitem != -1 || (ObjectUnderCursor && !ObjectUnderCursor->IsBreakable()) ||
         (pcursmonst >= 0 && CanTalkToMonst(Monsters[pcursmonst])))) return false;
     if (secondary && !HelysCanZoom() && !HelysMotorAvailable(0) && !HelysMotorAvailable(1) &&
         !two_fronts::FirearmSecondary(player.HelysEquipItem(player.InvBody[INVLOC_HAND_LEFT]).kind,

@@ -58,3 +58,6 @@ Implementation: [R14 source](https://github.com/dryadelder-sudo/Helys/commit/4c1
 
 ## Next release — KBM parity, firearm audio and viewmodels (2026-12-31)
 Maintainer requests legacy KBM parity. See [exact source comparison and open binding conflicts](KBM_AUDIO_PARITY.md); preserve current dual firing and R26 Bottle input. No implementation yet.
+
+## 2027-01-01 source checkpoint
+FPS world click is attack-only, E and R3 invoke interaction. R3 retains UI click elsewhere and the existing saved Padmapper action identifier; LT retains applicable firearm secondary action rather than world interaction. Native runtime, controller/touch, and ISO verification pending.

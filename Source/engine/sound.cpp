@@ -6,6 +6,8 @@
 #include "engine/sound.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -55,6 +57,37 @@ bool gbSoundOn = true;
 namespace {
 
 SoundSample music;
+struct HelysSoundSlot {
+    std::unique_ptr<TSnd> sound;
+    bool tried = false;
+};
+std::array<std::array<HelysSoundSlot,3>,5> HelysCombat, HelysMotor;
+unsigned HelysActiveMotor = 5, HelysLastSpin = 0;
+int HelysLastVolume = VOLUME_MIN;
+
+TSnd *LoadHelysSound(HelysSoundSlot &slot, unsigned tier, unsigned event, bool motor)
+{
+    if (!slot.tried) {
+        slot.tried = true;
+        const auto path = StrCat("two_fronts\\audio\\", tier, motor ? "_motor" : "_", event, ".wav");
+        auto loaded = SoundFileLoadWithStatus(path.c_str());
+        if (loaded && *loaded && (*loaded)->DSB.IsLoaded()) slot.sound = std::move(*loaded);
+    }
+    return slot.sound.get();
+}
+void StopHelysMotor()
+{
+    if (HelysActiveMotor < 5) for (auto &slot : HelysMotor[HelysActiveMotor])
+        if (slot.sound && slot.sound->DSB.IsLoaded()) slot.sound->DSB.Stop();
+    HelysActiveMotor = 5;
+    HelysLastSpin = 0;
+}
+void ClearHelysAudio()
+{
+    StopHelysMotor();
+    for (auto &tier : HelysCombat) for (auto &slot : tier) slot = {};
+    for (auto &tier : HelysMotor) for (auto &slot : tier) slot = {};
+}
 
 std::string GetMp3Path(const char *path)
 {
@@ -189,8 +222,41 @@ const auto OptionChangeDevice = (GetOptions().Audio.device.SetValueChangedCallba
 
 } // namespace
 
+void PlayHelysCombatAudio(unsigned tier, unsigned event, int volume, int pan)
+{
+    if (!gbSndInited || !gbSoundOn || tier >= 5 || event >= 3) return;
+    auto *sound = LoadHelysSound(HelysCombat[tier][event], tier, event, false);
+    if (sound) snd_play_snd(sound, std::max(ATTENUATION_MIN, volume - 1250), pan, *GetOptions().Audio.soundVolume);
+}
+void UpdateHelysMotorAudio(unsigned tier, unsigned spinMs)
+{
+    if (!gbSndInited || !gbSoundOn || tier >= 5 || spinMs == 0) { StopHelysMotor(); return; }
+    spinMs = std::min(500U, spinMs);
+    const int userVolume = *GetOptions().Audio.soundVolume;
+    if (HelysActiveMotor == tier && HelysLastSpin == spinMs && HelysLastVolume == userVolume) return;
+    if (HelysActiveMotor != tier) {
+        StopHelysMotor();
+        HelysActiveMotor = tier;
+        for (unsigned j = 0; j < 3; ++j) if (auto *s = LoadHelysSound(HelysMotor[tier][j], tier, j, true)) {
+            s->DSB.SetVolume(ATTENUATION_MIN, ATTENUATION_MIN, 0);
+            s->DSB.SetStereoPosition(0);
+            s->DSB.Play(0);
+        }
+    }
+    const double speed = double(spinMs) / 500;
+    const double band = std::clamp((speed - .15) / .85 * 2., 0., 2.);
+    for (unsigned j = 0; j < 3; ++j) if (auto *s = HelysMotor[tier][j].sound.get()) {
+        const double gain = std::max(0., 1. - std::abs(band - j)) * speed;
+        const int attenuation = gain <= .001 ? ATTENUATION_MIN : std::max(ATTENUATION_MIN, int(2126 * std::log10(gain)) - 1700 + userVolume * 4);
+        s->DSB.SetVolume(attenuation, ATTENUATION_MIN, 0);
+    }
+    HelysLastSpin = spinMs;
+    HelysLastVolume = userVolume;
+}
+
 void ClearDuplicateSounds()
 {
+    ClearHelysAudio();
 	// Move sound samples to a temporary list,
 	// avoiding a deadlock that involves SDL's
 	// mixer lock being taken by finalizers

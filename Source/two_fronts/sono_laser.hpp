@@ -192,7 +192,7 @@ private:
 };
 
 // Legacy reference only. The new native Marine must use rpg_rules.hpp class-based
-// regeneration and combat gate; never apply this older VIT multiplier as well.
+// regeneration and combat gate; the shared rule now applies the legacy VIT multiplier.
 class PsionicRegeneration {
 public:
 	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64, uint16_t vitality = 0, unsigned bonusMultiplier = 1, unsigned bonusPercent = 0)

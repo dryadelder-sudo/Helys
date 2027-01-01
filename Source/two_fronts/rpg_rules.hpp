@@ -283,6 +283,12 @@ constexpr Stat RegenRate(Stat attribute, Stat coefficient, Stat equipmentBonusPe
     const Stat base = Add(1000, Multiply(attribute, coefficient));
     return Scale(base, Add(100, equipmentBonusPercent), 100).value;
 }
+// Original Marine doubles mana regeneration per 50 base VIT, capped at x32.
+// This multiplies the shared Helys rate rather than running a second regen tick.
+constexpr Stat MarineManaRegenRate(Stat rate, Stat baseVitality)
+{
+    return Multiply(rate, Stat { 1 } << std::min<Stat>(5, Positive(baseVitality) / 50));
+}
 constexpr Stat ReserveLimit(Stat maxHp, Stat maxMana, Stat hpRating, Stat manaRating)
 {
     return Add(Scale(maxHp, hpRating, PercentScale).value, Scale(maxMana, manaRating, PercentScale).value);
