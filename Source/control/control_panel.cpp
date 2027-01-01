@@ -4,6 +4,15 @@
 #include "control_flasks.hpp"
 
 #include "automap.h"
+#include <cstdio>
+#include "diablo.h"
+#include "player.h"
+#include "game_mode.hpp"
+#include "controls/plrctrls.h"
+#include "engine/palette.h"
+#include "engine/render/primitive_render.hpp"
+#include "two_fronts/helys_hud.hpp"
+#include "two_fronts/overcharge.hpp"
 #include "controls/control_mode.hpp"
 #include "controls/modifier_hints.h"
 #include "diablo_msg.hpp"
@@ -47,6 +56,57 @@ Rectangle LeftPanel;
 Rectangle RightPanel;
 std::optional<OwnedSurface> BottomBuffer;
 OptionalOwnedClxSpriteList GoldBoxBuffer;
+
+namespace {
+Rectangle OverchargeHudRect()
+{
+    return { { MainPanel.position.x + (MainPanel.size.width - 288) / 2, MainPanel.position.y - 28 }, { 288, 24 } };
+}
+constexpr int OverchargeTrackOffset = 78;
+constexpr int OverchargeTrackWidth = 201;
+}
+
+bool OverchargeHudAvailable()
+{
+    return gbRunGame && MyPlayer != nullptr && !MyPlayerIsDead && !gbVanilla && !gbIsSpawn && !gbIsMultiplayer
+        && !InGameMenu() && !SpellSelectFlag && !AutomapActive && !invflag && !IsLeftPanelOpen() && !IsRightPanelOpen()
+        && !DropGoldFlag && MainPanel.position.y >= 28;
+}
+
+bool SelectOverchargeHudAt(Point position, bool dragging)
+{
+    if (!OverchargeHudAvailable()) return false;
+    const auto rect = OverchargeHudRect();
+    if (!dragging && !rect.contains(position)) return false;
+    const int step = two_fronts::hud::StepAt(position.x, rect.position.x + OverchargeTrackOffset, OverchargeTrackWidth);
+    GetOptions().Gameplay.helysOvercharge.SetValue(step);
+    RedrawEverything();
+    return true;
+}
+
+void AdjustOverchargeHud(int delta)
+{
+    if (!OverchargeHudAvailable()) return;
+    GetOptions().Gameplay.helysOvercharge.SetValue(two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge + delta));
+    RedrawEverything();
+}
+
+void DrawOverchargeHud(const Surface &out)
+{
+    if (!OverchargeHudAvailable()) return;
+    const auto rect = OverchargeHudRect();
+    const int x = rect.position.x, y = rect.position.y;
+    const int step = two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge);
+    const int offset = two_fronts::hud::TrackPosition(step, OverchargeTrackWidth);
+    FillRect(out, x, y, rect.size.width, rect.size.height, PAL16_BEIGE + 10);
+    FillRect(out, x + 1, y + 1, rect.size.width - 2, rect.size.height - 2, PAL16_GRAY + 14);
+    FillRect(out, x + OverchargeTrackOffset, y + 10, OverchargeTrackWidth + 1, 5, PAL16_BLUE + 12);
+    FillRect(out, x + OverchargeTrackOffset, y + 10, offset + 1, 5, PAL16_BLUE + 4);
+    FillRect(out, x + OverchargeTrackOffset + offset - 2, y + 5, 5, 15, PAL16_BEIGE + 3);
+    char label[24];
+    std::snprintf(label, sizeof(label), "OC %d.%dx", step / 10, step % 10);
+    DrawString(out, label, Point { x + 6, y + 5 }, { .flags = UiFlags::ColorWhite });
+}
 
 const Rectangle &GetMainPanel()
 {

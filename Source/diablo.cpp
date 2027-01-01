@@ -364,6 +364,9 @@ void LeftMouseDown(uint16_t modState)
 	if (gmenu_left_mouse(true))
 		return;
 
+	if (SelectOverchargeHudAt(MousePosition))
+		return;
+
 	if (CheckMuteButton())
 		return;
 
@@ -825,6 +828,24 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 
     // HUD view button consumes its own press/release before a weapon or movement input.
     static bool viewModeMouseOwned = false;
+    static bool overchargeMouseOwned = false;
+#ifdef USE_SDL3
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) overchargeMouseOwned = false;
+#elif SDL_VERSION_ATLEAST(2, 0, 0)
+    if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) overchargeMouseOwned = false;
+#endif
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
+        overchargeMouseOwned = SelectOverchargeHudAt({ SDLC_EventButtonIntX(event), SDLC_EventButtonIntY(event) });
+        if (overchargeMouseOwned) return;
+    }
+    if (overchargeMouseOwned && event.type == SDL_EVENT_MOUSE_MOTION) {
+        SelectOverchargeHudAt({ SDLC_EventMotionIntX(event), SDLC_EventMotionIntY(event) }, true);
+        return;
+    }
+    if (overchargeMouseOwned && event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) {
+        overchargeMouseOwned = false;
+        return;
+    }
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
         fp::SelectViewModeAt({ SDLC_EventButtonIntX(event), SDLC_EventButtonIntY(event) })) {
         viewModeMouseOwned = true;
@@ -2040,6 +2061,12 @@ void InitKeymapActions()
         "HelysRightMotor", N_("Right Gatling motor"), N_("Toggle the right Gatling motor."),
         SDLK_RALT, [] { SetHelysMotorKey(1,true); }, [] { SetHelysMotorKey(1,false); });
     options.Keymapper.AddAction(
+        "HelysOverchargeDown", N_("Overcharge decrease"), N_("Decrease mana overcharge."),
+        SDLK_LEFTBRACKET, [] { AdjustOverchargeHud(-1); }, nullptr, OverchargeHudAvailable);
+    options.Keymapper.AddAction(
+        "HelysOverchargeUp", N_("Overcharge increase"), N_("Increase mana overcharge."),
+        SDLK_RIGHTBRACKET, [] { AdjustOverchargeHud(1); }, nullptr, OverchargeHudAvailable);
+    options.Keymapper.AddAction(
         "HelysWorldInteract", N_("Interact"), N_("Interact with the world without attacking."),
         SDLK_E, [] { if (HelysSplitWorldInput() && fp::IsMouseLookActive()) PerformSecondaryAction(); }, nullptr,
         [] { return CanPlayerTakeAction() && HelysSplitWorldInput() && fp::IsMouseLookActive(); });
@@ -2361,6 +2388,12 @@ void InitPadmapActions()
 	    },
 	    nullptr,
 	    [] { return DoomFlag || SpellSelectFlag || invflag || SpellbookFlag || QuestLogIsOpen || CharFlag; });
+    options.Padmapper.AddAction(
+        "HelysOverchargeDown", N_("Overcharge decrease"), N_("Decrease mana overcharge."),
+        { ControllerButton_BUTTON_START, ControllerButton_BUTTON_LEFTSTICK }, [] { AdjustOverchargeHud(-1); }, nullptr, OverchargeHudAvailable);
+    options.Padmapper.AddAction(
+        "HelysOverchargeUp", N_("Overcharge increase"), N_("Increase mana overcharge."),
+        { ControllerButton_BUTTON_START, ControllerButton_BUTTON_RIGHTSTICK }, [] { AdjustOverchargeHud(1); }, nullptr, OverchargeHudAvailable);
     options.Padmapper.AddAction(
         "HelysInteract", N_("Interact (weapon mode)"), N_("Interact without triggering weapon fire or zoom."),
         { ControllerButton_BUTTON_START, ControllerButton_AXIS_TRIGGERLEFT },

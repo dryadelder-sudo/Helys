@@ -4,6 +4,7 @@
  * Implementation of item functionality.
  */
 #include "items.h"
+#include "two_fronts/helys_hud.hpp"
 
 #include <algorithm>
 #include <array>
@@ -3547,6 +3548,64 @@ void SetupAllItems(const Player &player, Item &item, _item_indexes idx, uint32_t
 			GetUniqueItem(player, item, (_unique_items)iseed); // uid is stored in iseed for uniques
 		}
 	}
+}
+
+bool CanSpawnHelysGodlike()
+{
+    return !gbVanilla && !gbIsSpawn && !gbIsMultiplayer && MyPlayer != nullptr && !MyPlayerIsDead && MyPlayer->_pmode != PM_DEATH;
+}
+
+bool SpawnHelysGodlikeItem(int mapping)
+{
+    using namespace two_fronts;
+    if (!CanSpawnHelysGodlike() || !hud::IsGodlikeMapping(mapping) || ActiveItemCount >= MAXITEMS)
+        return false;
+    const auto target = UniqueItemMappingIdsToIndices.find(mapping);
+    if (target == UniqueItemMappingIdsToIndices.end())
+        return false;
+    const auto spot = FindClosestValidPosition(ItemSpaceOk, MyPlayer->position.tile, 1, 50);
+    if (!spot)
+        return false;
+    for (size_t i = 0; i < AllItemsList.size(); ++i) {
+        if (!IsItemAvailable(static_cast<int>(i)) || SelectNativeUniqueMapping(AllItemsList[i].iMappingId, UniqueSeries::SuperRare) != mapping)
+            continue;
+        const auto idx = static_cast<_item_indexes>(i);
+        constexpr int Level = 30;
+        // Search the ordinary seeded unique roll. This preserves the exact item
+        // when native save/load recreates it; never force an unseeded unique ID.
+        auto seeds = ReserveSeedSequence();
+        const uint32_t previousSeed = GetLCGEngineState();
+        for (int attempt = 0; attempt < 250000; ++attempt) {
+            const uint32_t seed = seeds.next();
+            SetRndSeed(seed);
+            Item probe {};
+            GetItemAttrs(probe, idx, Level / 2);
+            const int blevel = GetItemBLevel(Level, probe._iMiscId, true, false);
+            if (blevel < 0 || CheckUnique(probe, blevel, 1) != target->second)
+                continue;
+            Item item {};
+            SetupAllItems(*MyPlayer, item, idx, seed, Level, 1, true, false);
+            if (item._iMagical != ITEM_QUALITY_UNIQUE || item._iUid != target->second)
+                continue;
+            Item recreated {};
+            RecreateItem(*MyPlayer, recreated, idx, item._iCreateInfo, item._iSeed, item._ivalue, item.dwBuff);
+            if (recreated._iMagical != ITEM_QUALITY_UNIQUE || recreated._iUid != item._iUid)
+                continue;
+            SetRndSeed(previousSeed);
+            const int ii = AllocateItem();
+            Items[ii] = std::move(item);
+            auto &spawned = Items[ii];
+            spawned.position = *spot;
+            dItem[spot->x][spot->y] = ii + 1;
+            SetupItem(spawned);
+            spawned._iIdentified = true;
+            NetSendCmdPItem(false, CMD_SPAWNITEM, spawned.position, spawned);
+            return true;
+        }
+        SetRndSeed(previousSeed);
+        return false;
+    }
+    return false;
 }
 
 void TryRandomUniqueItem(Item &item, _item_indexes idx, int8_t mLevel, int uper, bool onlygood, bool pregen)

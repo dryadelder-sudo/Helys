@@ -65,6 +65,10 @@ extern DVL_API_FOR_TEST bool CharFlag;
 extern DVL_API_FOR_TEST bool SpellSelectFlag;
 
 [[nodiscard]] const Rectangle &GetMainPanel();
+bool OverchargeHudAvailable();
+bool SelectOverchargeHudAt(Point position, bool dragging = false);
+void AdjustOverchargeHud(int delta);
+void DrawOverchargeHud(const Surface &out);
 [[nodiscard]] const Rectangle &GetLeftPanel();
 [[nodiscard]] const Rectangle &GetRightPanel();
 bool IsLeftPanelOpen();

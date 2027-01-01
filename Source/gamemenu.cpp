@@ -7,7 +7,10 @@
 
 #include <array>
 #include <cstdio>
-#include "two_fronts/overcharge.hpp"
+#include <string>
+#include "two_fronts/helys_hud.hpp"
+#include "items.h"
+#include "tables/itemdat.h"
 
 #ifdef USE_SDL3
 #include <SDL3/SDL_timer.h>
@@ -48,7 +51,9 @@ void GamemenuMusicVolume(bool bActivate);
 void GamemenuSoundVolume(bool bActivate);
 void GamemenuBrightness(bool bActivate);
 void GamemenuSpeed(bool bActivate);
-void GamemenuOvercharge(bool bActivate);
+void GamemenuGodlike(bool bActivate);
+void GamemenuGodlikeNext(bool bActivate);
+template <size_t Row> void GamemenuGodlikeSpawn(bool bActivate);
 void GamemenuCombat(bool bActivate);
 
 /** Contains the game menu items of the single player menu. */
@@ -87,8 +92,20 @@ TMenuItem sgOptionsMenu[] = {
 // Keep the options menu within the original five-row viewport at 480p.
 TMenuItem sgCombatMenu[] = {
     { GMENU_ENABLED | GMENU_SLIDER, N_("Speed"), &GamemenuSpeed },
-    { GMENU_ENABLED | GMENU_SLIDER, N_("Overcharge"), &GamemenuOvercharge },
+    { GMENU_ENABLED, N_("Godlike items"), &GamemenuGodlike },
     { GMENU_ENABLED, N_("Previous Menu"), &GamemenuOptions },
+    { GMENU_ENABLED, nullptr, nullptr },
+};
+constexpr size_t GodlikePageSize = 3;
+size_t GodlikePage = 0;
+std::array<std::string, GodlikePageSize> GodlikeLabels;
+std::array<char, 32> GodlikeNextLabel {};
+TMenuItem sgGodlikeMenu[] = {
+    { GMENU_ENABLED, "", &GamemenuGodlikeSpawn<0> },
+    { GMENU_ENABLED, "", &GamemenuGodlikeSpawn<1> },
+    { GMENU_ENABLED, "", &GamemenuGodlikeSpawn<2> },
+    { GMENU_ENABLED, "", &GamemenuGodlikeNext },
+    { GMENU_ENABLED, N_("Previous Menu"), &GamemenuCombat },
     { GMENU_ENABLED, nullptr, nullptr },
 };
 /** Specifies the menu names for music enabled and disabled. */
@@ -195,35 +212,63 @@ int GamemenuSliderBrightness()
 	return gmenu_slider_get(&sgOptionsMenu[2], 0, 100);
 }
 
-std::array<char, 24> OverchargeLabel {};
-void GamemenuGetOvercharge()
+void ShowGodlikePage()
 {
-    auto &item = sgCombatMenu[1];
-    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) {
-        item.removeFlags(GMENU_ENABLED | GMENU_SLIDER);
-        item.pszStr = N_("Overcharge");
-        return;
+    using two_fronts::hud::GodlikeMappings;
+    for (size_t row = 0; row < GodlikePageSize; ++row) {
+        const size_t index = GodlikePage * GodlikePageSize + row;
+        auto &entry = sgGodlikeMenu[row];
+        GodlikeLabels[row] = "-";
+        bool enabled = false;
+        if (index < GodlikeMappings.size()) {
+            const auto it = UniqueItemMappingIdsToIndices.find(GodlikeMappings[index]);
+            if (it != UniqueItemMappingIdsToIndices.end()) {
+                GodlikeLabels[row] = UniqueItems[it->second].UIName;
+                enabled = CanSpawnHelysGodlike();
+            }
+        }
+        entry.pszStr = GodlikeLabels[row].c_str();
+        entry.setEnabled(enabled);
     }
-    const auto step = two_fronts::overcharge::Clamp(*GetOptions().Gameplay.helysOvercharge);
-    item.addFlags(GMENU_ENABLED | GMENU_SLIDER);
-    gmenu_slider_steps(&item, 40);
-    gmenu_slider_set(&item, 10, 50, step);
-    std::snprintf(OverchargeLabel.data(), OverchargeLabel.size(), "OC %d.%dx", step/10, step%10);
-    item.pszStr = OverchargeLabel.data();
+    constexpr size_t PageCount = (GodlikeMappings.size() + GodlikePageSize - 1) / GodlikePageSize;
+    std::snprintf(GodlikeNextLabel.data(), GodlikeNextLabel.size(), "Next page (%zu/%zu)", GodlikePage + 1, PageCount);
+    sgGodlikeMenu[3].pszStr = GodlikeNextLabel.data();
+    gmenu_set_items(sgGodlikeMenu, nullptr);
 }
-void GamemenuOvercharge(bool bActivate)
+
+void GamemenuGodlike(bool bActivate)
 {
-    if (gbIsMultiplayer || gbVanilla || gbIsSpawn) return;
-    const auto step = bActivate ? (*GetOptions().Gameplay.helysOvercharge == 10 ? 50 : 10) : two_fronts::overcharge::Clamp(gmenu_slider_get(&sgCombatMenu[1], 10, 50));
-    GetOptions().Gameplay.helysOvercharge.SetValue(step);
-    GamemenuGetOvercharge();
+    if (!bActivate || !CanSpawnHelysGodlike()) return;
+    GodlikePage = 0;
+    ShowGodlikePage();
+}
+
+void GamemenuGodlikeNext(bool bActivate)
+{
+    if (!bActivate) return;
+    constexpr size_t PageCount = (two_fronts::hud::GodlikeMappings.size() + GodlikePageSize - 1) / GodlikePageSize;
+    GodlikePage = (GodlikePage + 1) % PageCount;
+    ShowGodlikePage();
+}
+
+template <size_t Row> void GamemenuGodlikeSpawn(bool bActivate)
+{
+    if (!bActivate) return;
+    const size_t index = GodlikePage * GodlikePageSize + Row;
+    if (index >= two_fronts::hud::GodlikeMappings.size()) return;
+    if (SpawnHelysGodlikeItem(two_fronts::hud::GodlikeMappings[index])) {
+        gamemenu_off();
+    } else {
+        GodlikeLabels[Row] = "No room / retry";
+        sgGodlikeMenu[Row].pszStr = GodlikeLabels[Row].c_str();
+    }
 }
 
 void GamemenuCombat(bool bActivate)
 {
     if (!bActivate) return;
     GamemenuGetSpeed();
-    GamemenuGetOvercharge();
+    sgCombatMenu[1].setEnabled(CanSpawnHelysGodlike());
     gmenu_set_items(sgCombatMenu, nullptr);
 }
 

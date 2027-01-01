@@ -42,6 +42,8 @@ using SdlEventType = uint8_t;
 VirtualGamepadEventHandler Handler(&VirtualGamepadState);
 bool ViewModeFingerOwned = false;
 SDL_FingerID ViewModeFinger {};
+bool OverchargeFingerOwned = false;
+SDL_FingerID OverchargeFinger {};
 
 Point ScaleToScreenCoordinates(float x, float y)
 {
@@ -203,6 +205,7 @@ bool HandleTouchEvent(const SDL_Event &event)
 	) {
         fp::ResetTouchLook();
         ViewModeFingerOwned = false;
+        OverchargeFingerOwned = false;
 #ifdef __ANDROID__
         if (!IsDeactivateEvent(event)) {
             const bool active = VirtualGamepadState.isActive;
@@ -232,6 +235,17 @@ bool HandleTouchEvent(const SDL_Event &event)
     }
 #endif
 
+    // The slider captures only its initiating finger, never the joystick/look fingers.
+    if (OverchargeFingerOwned && (IsFingerUp(event) || IsFingerMotion(event)) && FingerId(event.tfinger) == OverchargeFinger) {
+        if (IsFingerUp(event)) OverchargeFingerOwned = false;
+        else SelectOverchargeHudAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y), true);
+        return true;
+    }
+    if (IsFingerDown(event) && !OverchargeFingerOwned && SelectOverchargeHudAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
+        OverchargeFingerOwned = true;
+        OverchargeFinger = FingerId(event.tfinger);
+        return true;
+    }
     // The mode buttons are independent of joystick and camera-look contacts.
     if (IsFingerDown(event) && !ViewModeFingerOwned && fp::SelectViewModeAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
         ViewModeFinger = FingerId(event.tfinger);
