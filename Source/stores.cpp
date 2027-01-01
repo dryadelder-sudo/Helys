@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file stores.cpp
  *
@@ -456,9 +457,9 @@ void ScrollSmithBuy(int idx)
 	ScrollVendorStore(SmithItems, static_cast<int>(SmithItems.size()), idx);
 }
 
-uint32_t TotalPlayerGold()
+int64_t TotalPlayerGold()
 {
-	return static_cast<uint32_t>(MyPlayer->_pGold) + static_cast<uint32_t>(Stash.gold);
+	return two_fronts::GoldAdd(MyPlayer->_pGold, Stash.gold);
 }
 
 void StartSmithBuy()
@@ -562,7 +563,7 @@ void StartSmithSell()
 			if (PlayerItems[CurrentItemIndex]._iMagical != ITEM_QUALITY_NORMAL && PlayerItems[CurrentItemIndex]._iIdentified)
 				PlayerItems[CurrentItemIndex]._ivalue = PlayerItems[CurrentItemIndex]._iIvalue;
 
-			PlayerItems[CurrentItemIndex]._ivalue = std::max(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
+			PlayerItems[CurrentItemIndex]._ivalue = std::max<int64_t>(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
 			PlayerItems[CurrentItemIndex]._iIvalue = PlayerItems[CurrentItemIndex]._ivalue;
 			PlayerItemIndexes[CurrentItemIndex] = i;
 			CurrentItemIndex++;
@@ -579,7 +580,7 @@ void StartSmithSell()
 			if (PlayerItems[CurrentItemIndex]._iMagical != ITEM_QUALITY_NORMAL && PlayerItems[CurrentItemIndex]._iIdentified)
 				PlayerItems[CurrentItemIndex]._ivalue = PlayerItems[CurrentItemIndex]._iIvalue;
 
-			PlayerItems[CurrentItemIndex]._ivalue = std::max(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
+			PlayerItems[CurrentItemIndex]._ivalue = std::max<int64_t>(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
 			PlayerItems[CurrentItemIndex]._iIvalue = PlayerItems[CurrentItemIndex]._ivalue;
 			PlayerItemIndexes[CurrentItemIndex] = -(i + 1);
 			CurrentItemIndex++;
@@ -787,7 +788,7 @@ void StartWitchSell()
 			if (PlayerItems[CurrentItemIndex]._iMagical != ITEM_QUALITY_NORMAL && PlayerItems[CurrentItemIndex]._iIdentified)
 				PlayerItems[CurrentItemIndex]._ivalue = PlayerItems[CurrentItemIndex]._iIvalue;
 
-			PlayerItems[CurrentItemIndex]._ivalue = std::max(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
+			PlayerItems[CurrentItemIndex]._ivalue = std::max<int64_t>(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
 			PlayerItems[CurrentItemIndex]._iIvalue = PlayerItems[CurrentItemIndex]._ivalue;
 			PlayerItemIndexes[CurrentItemIndex] = i;
 			CurrentItemIndex++;
@@ -804,7 +805,7 @@ void StartWitchSell()
 			if (PlayerItems[CurrentItemIndex]._iMagical != ITEM_QUALITY_NORMAL && PlayerItems[CurrentItemIndex]._iIdentified)
 				PlayerItems[CurrentItemIndex]._ivalue = PlayerItems[CurrentItemIndex]._iIvalue;
 
-			PlayerItems[CurrentItemIndex]._ivalue = std::max(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
+			PlayerItems[CurrentItemIndex]._ivalue = std::max<int64_t>(PlayerItems[CurrentItemIndex]._ivalue / 4, 1);
 			PlayerItems[CurrentItemIndex]._iIvalue = PlayerItems[CurrentItemIndex]._ivalue;
 			PlayerItemIndexes[CurrentItemIndex] = -(i + 1);
 			CurrentItemIndex++;
@@ -1416,13 +1417,15 @@ bool StoreGoldFit(Item &item)
 	const int cost = item._iIvalue;
 
 	const Size itemSize = GetInventorySize(item);
-	const int itemRoomForGold = itemSize.width * itemSize.height * MaxGold;
+	if (cost > two_fronts::GoldRoom(CalculateGold(*MyPlayer))) return false;
+	int64_t itemRoomForGold = 0;
+	for (int i = 0; i < itemSize.width * itemSize.height; ++i) itemRoomForGold = two_fronts::GoldAdd(itemRoomForGold, MaxGold);
 
 	if (cost <= itemRoomForGold) {
 		return true;
 	}
 
-	return cost <= itemRoomForGold + RoomForGold();
+	return cost <= two_fronts::GoldAdd(itemRoomForGold, RoomForGold());
 }
 
 /**
@@ -1450,7 +1453,7 @@ void StoreSellItem()
 
 	AddGoldToInventory(myPlayer, cost);
 
-	myPlayer._pGold += cost;
+	myPlayer._pGold = CalculateGold(myPlayer);
 }
 
 void SmithSellEnter()
@@ -2059,7 +2062,7 @@ void DrunkEnter()
 	}
 }
 
-int TakeGold(Player &player, int cost, bool skipMaxPiles)
+int64_t TakeGold(Player &player, int64_t cost, bool skipMaxPiles)
 {
 	for (int i = 0; i < player._pNumInv; i++) {
 		auto &item = player.InvList[i];
@@ -2656,18 +2659,19 @@ void StoreNext()
 	}
 }
 
-void TakePlrsMoney(int cost)
+void TakePlrsMoney(int64_t cost)
 {
 	Player &myPlayer = *MyPlayer;
 
-	myPlayer._pGold -= std::min(cost, myPlayer._pGold);
+	cost = std::clamp<int64_t>(cost, 0, TotalPlayerGold());
 
 	cost = TakeGold(myPlayer, cost, true);
 	if (cost != 0) {
 		cost = TakeGold(myPlayer, cost, false);
 	}
 
-	Stash.gold -= cost;
+	myPlayer._pGold = CalculateGold(myPlayer);
+	Stash.gold -= std::min(cost, Stash.gold);
 	Stash.dirty = true;
 }
 
@@ -2861,7 +2865,7 @@ bool IsPlayerInStore()
 // TODO: Change `_iIvalue` to be unsigned instead of passing `int` here.
 bool PlayerCanAfford(int price)
 {
-	return TotalPlayerGold() >= static_cast<uint32_t>(price);
+	return price >= 0 && TotalPlayerGold() >= price;
 }
 
 bool SmithWillBuy(const Item &item)

@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file fp/fp_catacombs.cpp
  *
@@ -1659,6 +1660,7 @@ void TowerColumn::DrawUntil(float until, const Surface &out, std::vector<uint8_t
 
 void TowerColumn::DrawTower(const Tower &tower, const Surface &out, std::vector<uint8_t> &filled, std::vector<float> &depthBuffer, float &nearest)
 {
+	const bool vision = TeleportVisionActive();
 	const Projection &proj = *proj_;
 	const int x = x_;
 	const float ceiling = CleanCeiling();
@@ -1693,12 +1695,12 @@ void TowerColumn::DrawTower(const Tower &tower, const Surface &out, std::vector<
 		const float length = std::max(std::hypot(ax, ay), 1e-4F);
 		const float light = CleanLightAt(p.x + ax / length * 0.05F, p.y + ay / length * 0.05F);
 		if (ring.surface == CleanSurface::Pillar && ring.z0 == PlinthHeight)
-			nearest = std::min(nearest, t); // the drum, floor to ceiling: what is behind it in this column is hidden
+			if (!vision) nearest = std::min(nearest, t); // the drum, floor to ceiling: what is behind it in this column is hidden
 		PrepareCleanSampler(sampler, ring.surface, t / proj.focal);
 		const int top = std::max(0, static_cast<int>(std::ceil(rowAt(ring.z1, t) - 0.5F)));
 		const int bottom = std::min(proj.height - 1, static_cast<int>(rowAt(ring.z0, t)));
 		for (int y = top; y <= bottom; y++) {
-			if (filled[y] != 0)
+			if (filled[y] != 0 || !KeepTeleportWallPixel(vision, x, y))
 				continue;
 			const float h = EyeHeight + static_cast<float>(proj.horizon - y) / proj.focal * t;
 			*out.at(x, y) = light >= static_cast<float>(LightsMax) ? 0 : sampler.At(u, -h, LightLevel(light, x, y), x, y);
@@ -1715,7 +1717,7 @@ void TowerColumn::DrawTower(const Tower &tower, const Surface &out, std::vector<
 		const int y1 = std::min(proj.height - 1, static_cast<int>(std::max(rowAt(z, from), rowAt(z, to))));
 		PrepareCleanSampler(sampler, CleanSurface::Stone, (from + to) * 0.5F / proj.focal);
 		for (int y = y0; y <= y1; y++) {
-			if (filled[y] != 0 || (below ? y <= proj.horizon : y >= proj.horizon))
+			if (filled[y] != 0 || !KeepTeleportWallPixel(vision, x, y) || (below ? y <= proj.horizon : y >= proj.horizon))
 				continue;
 			const float t = (below ? EyeHeight - z : z - EyeHeight) * proj.focal / static_cast<float>(below ? y - proj.horizon : proj.horizon - y);
 			if (t < from || t > to)

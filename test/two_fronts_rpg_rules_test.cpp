@@ -115,7 +115,7 @@ int main()
     static_assert(CriticalDamage(1,5600,99) == (Stat{1} << 56));
     static_assert(CriticalDamage(1000,MaxStat,99) == MaxStat);
     static_assert(CriticalDamage(0,MaxStat,99) == 0);
-    static_assert(HelysGoldStackCap == 65535);
+    static_assert(HelysGoldStackCap == INT64_MAX);
     static_assert(CriticalDamage(MaxStat,MaxStat,99) == MaxStat);
     static_assert(ArmorMitigate(1000,100) == 500);
     static_assert(ArmorMitigate(MaxStat,MaxStat) == 99);

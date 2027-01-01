@@ -42,6 +42,7 @@
 #include <SDL.h>
 
 #include "diablo.h"
+#include "engine/sound.h"
 #include "cursor.h"
 #include "panels/spell_list.hpp"
 #include "spells.h"
@@ -49,6 +50,10 @@
 #include "engine/palette.h"
 #include "engine/surface.hpp"
 #include "fp/fp_view.hpp"
+#include "fp/fp_teleport_vision.hpp"
+#include "fp/fp_raycast.hpp"
+#include "fp/fp_controls.hpp"
+#include <cmath>
 #include "lua/repl.hpp"
 #include "levels/gendung.h"
 #include "game_mode.hpp"
@@ -288,6 +293,12 @@ void AutotestTick()
             LogInfo("autotest sacrificeexact hp={}/{} -> {} mana={}/{} -> {} bottle={} -> {} allowed={} expected={} recharge_bp={}",beforeHp,p._pMaxHP,p._pHitPoints,beforeMana,p._pMaxMana,p._pMana,beforeBottle,p.infiniteBottleEnergy,allowed,match,expected.rechargeBasisPoints);
             SDL_Delay(350);WriteShot(path+"-after.ppm");
         } else LogInfo("autotest sacrificeexact: rejected, select Ultimate Sacrifice first");
+    } else if (step == "audiocheck") {
+#ifndef NOSOUND
+        LogInfo("autotest audiocheck passed={}", HelysCheckAudioMix());
+#else
+        LogInfo("autotest audiocheck unavailable (NOSOUND)");
+#endif
     } else if (step == "energyclear" && !gbIsMultiplayer && MyPlayer!=nullptr) {
         // Only scripted disposable QA heroes; avoid filling their backpacks
         // while walking all twelve native unique equipment fixtures.
@@ -356,6 +367,42 @@ void AutotestTick()
         const bool tamedRejected = !SpawnHelysGodlikeItem(21015);
         LogInfo("autotest godlikecheck summary={}/{} full_inventory={} tamed_rejected={}",
             passed, two_fronts::hud::GodlikeMappings.size(), fullOk, tamedRejected);
+    } else if (step.rfind("teleportfixture:", 0) == 0) {
+        const int wanted = std::atoi(step.c_str() + 16);
+        CancelTeleportVision();
+        MyPlayer->_pRSpell = SpellID::Teleport;
+        MyPlayer->_pRSplType = SpellType::Skill;
+        bool found = false;
+        constexpr std::array<Displacement,4> dirs{{{1,0},{0,1},{-1,0},{0,-1}}};
+        for (int y=1; y<MAXDUNY-1 && !found; ++y) for(int x=1; x<MAXDUNX-1 && !found; ++x) {
+            const Point start{x,y};
+            if (!PosOkPlayer(*MyPlayer,start) || IsOpaque(start) || dMonster[x][y] != 0) continue;
+            for (int dir=0; dir<4 && !found; ++dir) {
+                int walls=0; bool wasWall=false;
+                for(int d=1; d<=20; ++d) {
+                    const Point dest=start+dirs[dir]*d;
+                    if(!InDungeonBounds(dest)) break;
+                    const bool wall=IsOpaque(dest);
+                    if(wall && !wasWall) ++walls;
+                    wasWall=wall;
+                    if(walls!=wanted || wall || !PosOkPlayer(*MyPlayer,dest) || dMonster[dest.x][dest.y]!=0 || d<3) continue;
+                    if(!TeleportPlayer(start)) break;
+                    SetViewAngles(dir*1.57079632679F, -EyeHeight/static_cast<float>(d));
+                    LogInfo("autotest teleportfixture walls={} start={},{} expected={},{} distance={}",walls,x,y,dest.x,dest.y,d);
+                    found=true; break;
+                }
+            }
+        }
+        if(!found) LogInfo("autotest teleportfixture unavailable walls={}",wanted);
+    } else if (step == "teleportstate") {
+        const auto t = GetTeleportAimTarget();
+        LogInfo("autotest teleport vision={} requested={},{} destination={},{} exact={} mana={} player={},{}", TeleportVisionActive(),
+            t.requested ? t.requested->x : -1, t.requested ? t.requested->y : -1,
+            t.destination ? t.destination->x : -1, t.destination ? t.destination->y : -1, t.exact, MyPlayer->_pMana, MyPlayer->position.tile.x, MyPlayer->position.tile.y);
+    } else if (step == "teleportcast") {
+        CheckPlrSpell(true, SpellID::Teleport, SpellType::Skill);
+    } else if (step == "teleportcancel") {
+        PressEscKey();
     } else if (step == "viewstate") {
         LogInfo("autotest viewstate fps={}", IsFirstPersonActive());
     } else if (step == "levelstate") {

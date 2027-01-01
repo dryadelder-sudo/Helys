@@ -26,7 +26,7 @@ public:
 	void RemoveStashItem(StashCell iv);
 	ankerl::unordered_dense::map<unsigned, StashGrid> stashGrids;
 	std::vector<Item> stashList;
-	int gold;
+	int64_t gold;
 	bool dirty = false;
 
 	unsigned GetPage() const

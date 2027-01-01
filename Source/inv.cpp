@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file inv.cpp
  *
@@ -469,30 +470,31 @@ int8_t GetPrevItemId(int slot, const Player &player, const Size &itemSize)
 bool ChangeInvItem(Player &player, int slot, Size itemSize)
 {
 	int8_t prevItemId = GetPrevItemId(slot, player, itemSize);
+	if (player.HoldItem.isGold() && (prevItemId != 0 || player.InvGrid[slot - SLOTXY_INV_FIRST] == 0) && player.HoldItem._ivalue > two_fronts::GoldRoom(CalculateGold(player)))
+		return false;
 	if (prevItemId < 0) return false;
 
 	if (player.HoldItem._itype == ItemType::Gold && prevItemId == 0) {
 		const int ii = slot - SLOTXY_INV_FIRST;
 		if (player.InvGrid[ii] > 0) {
 			const int invIndex = player.InvGrid[ii] - 1;
-			const int gt = player.InvList[invIndex]._ivalue;
-			int ig = player.HoldItem._ivalue + gt;
-			if (ig <= MaxGold) {
-				player.InvList[invIndex]._ivalue = ig;
+			const int64_t gt = player.InvList[invIndex]._ivalue;
+			const int64_t ig = std::min({player.HoldItem._ivalue, two_fronts::GoldRoom(gt, MaxGold), two_fronts::GoldRoom(CalculateGold(player))});
+			if (ig == player.HoldItem._ivalue) {
+				player.InvList[invIndex]._ivalue = gt + ig;
 				SetPlrHandGoldCurs(player.InvList[invIndex]);
-				player._pGold += player.HoldItem._ivalue;
+				player._pGold = two_fronts::GoldAdd(player._pGold, player.HoldItem._ivalue);
 				player.HoldItem.clear();
 			} else {
-				ig = MaxGold - gt;
-				player._pGold += ig;
+				player._pGold = two_fronts::GoldAdd(player._pGold, ig);
 				player.HoldItem._ivalue -= ig;
 				SetPlrHandGoldCurs(player.HoldItem);
-				player.InvList[invIndex]._ivalue = MaxGold;
-				player.InvList[invIndex]._iCurs = ICURS_GOLD_LARGE;
+				player.InvList[invIndex]._ivalue = gt + ig;
+				SetPlrHandGoldCurs(player.InvList[invIndex]);
 			}
 		} else {
 			const int invIndex = player._pNumInv;
-			player._pGold += player.HoldItem._ivalue;
+			player._pGold = two_fronts::GoldAdd(player._pGold, player.HoldItem._ivalue);
 			player.InvList[invIndex] = player.HoldItem.pop();
 			player._pNumInv++;
 			player.InvGrid[ii] = player._pNumInv;
@@ -508,7 +510,7 @@ bool ChangeInvItem(Player &player, int slot, Size itemSize)
 		} else {
 			const int invIndex = prevItemId - 1;
 			if (player.HoldItem._itype == ItemType::Gold)
-				player._pGold += player.HoldItem._ivalue;
+				player._pGold = two_fronts::GoldAdd(player._pGold, player.HoldItem._ivalue);
 			std::swap(player.InvList[invIndex], player.HoldItem);
 			if (player.HoldItem._itype == ItemType::Gold)
 				player._pGold = CalculateGold(player);
@@ -1103,7 +1105,7 @@ void StartGoldDrop()
 
 	const Player &myPlayer = *MyPlayer;
 
-	const int max = (invIndex <= INVITEM_INV_LAST)
+	const int64_t max = (invIndex <= INVITEM_INV_LAST)
 	    ? myPlayer.InvList[invIndex - INVITEM_INV_FIRST]._ivalue
 	    : myPlayer.SpdList[invIndex - INVITEM_BELT_FIRST]._ivalue;
 
@@ -1116,7 +1118,7 @@ void StartGoldDrop()
 	OpenGoldDrop(invIndex, max);
 }
 
-int CreateGoldItemInInventorySlot(Player &player, int slotIndex, int value)
+int64_t CreateGoldItemInInventorySlot(Player &player, int slotIndex, int64_t value)
 {
 	if (player.InvGrid[slotIndex] != 0) {
 		return value;
@@ -1492,15 +1494,15 @@ void ReorganizeInventory(Player &player)
 	}
 }
 
-int RoomForGold()
+int64_t RoomForGold()
 {
-	int amount = 0;
+	int64_t amount = 0;
 	for (const int8_t &itemIndex : MyPlayer->InvGrid) {
 		if (itemIndex < 0) {
 			continue;
 		}
 		if (itemIndex == 0) {
-			amount += MaxGold;
+			amount = two_fronts::GoldAdd(amount, MaxGold);
 			continue;
 		}
 
@@ -1509,14 +1511,16 @@ int RoomForGold()
 			continue;
 		}
 
-		amount += MaxGold - goldItem._ivalue;
+		amount = two_fronts::GoldAdd(amount, two_fronts::GoldRoom(goldItem._ivalue, MaxGold));
 	}
 
-	return amount;
+	return std::min(amount, two_fronts::GoldRoom(CalculateGold(*MyPlayer)));
 }
 
-int AddGoldToInventory(Player &player, int value)
+int64_t AddGoldToInventory(Player &player, int64_t value)
 {
+	const int64_t excess = value - std::min(value, two_fronts::GoldRoom(CalculateGold(player)));
+	value -= excess;
 	// Top off existing piles
 	for (int i = 0; i < player._pNumInv && value > 0; i++) {
 		Item &goldItem = player.InvList[i];
@@ -1524,7 +1528,7 @@ int AddGoldToInventory(Player &player, int value)
 			continue;
 		}
 
-		if (goldItem._ivalue + value > MaxGold) {
+		if (value > MaxGold - goldItem._ivalue) {
 			value -= MaxGold - goldItem._ivalue;
 			goldItem._ivalue = MaxGold;
 		} else {
@@ -1548,7 +1552,8 @@ int AddGoldToInventory(Player &player, int value)
 		}
 	}
 
-	return value;
+	player._pGold = CalculateGold(player);
+	return value + excess;
 }
 
 bool GoldAutoPlace(Player &player, Item &goldStack)
@@ -2018,9 +2023,9 @@ int8_t CheckInvHLight()
 		else
 			AddInfoBoxString(_("Fully Repaired"));
 	} else if (pi->_itype == ItemType::Gold) {
-		const int nGold = pi->_ivalue;
-		InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", nGold), FormatInteger(nGold));
-		FloatingInfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", nGold), FormatInteger(nGold));
+		const int64_t nGold = pi->_ivalue;
+		InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", static_cast<int>(nGold <= INT32_MAX ? nGold : 1000 + nGold % 1000)), FormatInteger(nGold));
+		FloatingInfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", static_cast<int>(nGold <= INT32_MAX ? nGold : 1000 + nGold % 1000)), FormatInteger(nGold));
 	} else {
 		InfoColor = pi->getTextColor();
 		InfoString = pi->getName();
@@ -2299,13 +2304,13 @@ void DoTelekinesis()
 	NewCursor(CURSOR_HAND);
 }
 
-int CalculateGold(Player &player)
+int64_t CalculateGold(const Player &player)
 {
-	int gold = 0;
+	int64_t gold = 0;
 
 	for (int i = 0; i < player._pNumInv; i++) {
 		if (player.InvList[i]._itype == ItemType::Gold)
-			gold += player.InvList[i]._ivalue;
+			gold = two_fronts::GoldAdd(gold, player.InvList[i]._ivalue);
 	}
 
 	return gold;

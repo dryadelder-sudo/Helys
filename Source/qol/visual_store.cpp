@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file qol/visual_store.cpp
  *
@@ -306,7 +307,7 @@ int GetRepairCost(const Item &item)
 	if (item._iMagical != ITEM_QUALITY_NORMAL && item._iIdentified) {
 		return 30 * item._iIvalue * due / (item._iMaxDur * 100 * 2);
 	} else {
-		return std::max(item._ivalue * due / (item._iMaxDur * 2), 1);
+		return std::max<int64_t>(item._ivalue * due / (item._iMaxDur * 2), 1);
 	}
 }
 
@@ -498,7 +499,7 @@ void DrawVisualStore(const Surface &out)
 	}
 
 	// Draw player gold at bottom
-	uint32_t totalGold = MyPlayer->_pGold + Stash.gold;
+	int64_t totalGold = two_fronts::GoldAdd(MyPlayer->_pGold, Stash.gold);
 	DrawString(out, StrCat(_("Gold: "), FormatInteger(totalGold)),
 	    { panelPos + Displacement { 20, 320 }, { 280, TextHeight } },
 	    { .flags = styleWhite });
@@ -643,8 +644,8 @@ void CheckVisualStoreItem(Point mousePosition, bool isCtrlHeld, bool isShiftHeld
 
 	// Check if player can afford the item
 	int price = item._iIvalue;
-	uint32_t totalGold = MyPlayer->_pGold + Stash.gold;
-	if (totalGold < static_cast<uint32_t>(price)) {
+	int64_t totalGold = two_fronts::GoldAdd(MyPlayer->_pGold, Stash.gold);
+	if (totalGold < price) {
 		// InitDiabloMsg(EMSG_NOT_ENOUGH_GOLD);
 		return;
 	}
@@ -715,7 +716,8 @@ void CheckVisualStorePaste(Point mousePosition)
 	// Calculate sell price
 	int sellPrice = GetSellPrice(player.HoldItem);
 
-	// Add gold to player
+	// Never consume an item if its payment cannot fit.
+	if (sellPrice > RoomForGold()) { player.SaySpecific(HeroSpeech::IHaveNoRoom); return; }
 	AddGoldToInventory(player, sellPrice);
 	PlaySFX(SfxID::ItemGold);
 
@@ -760,7 +762,8 @@ void SellItemToVisualStore(int invIndex)
 	// Calculate sell price
 	int sellPrice = GetSellPrice(item);
 
-	// Add gold to player
+	// Never consume an item if its payment cannot fit.
+	if (sellPrice > RoomForGold()) { player.SaySpecific(HeroSpeech::IHaveNoRoom); return; }
 	AddGoldToInventory(player, sellPrice);
 	PlaySFX(SfxID::ItemGold);
 

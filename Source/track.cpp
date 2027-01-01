@@ -1,3 +1,5 @@
+#include "fp/fp_view.hpp"
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file track.cpp
  *
@@ -68,7 +70,7 @@ void RepeatPlayerAction()
 	if (IsPlayerInStore())
 		return;
 
-	if (LastPlayerAction == PlayerActionType::None)
+	if (fp::TeleportVisionActive() || LastPlayerAction == PlayerActionType::None)
 		return;
 
 	Player &myPlayer = *MyPlayer;
@@ -94,16 +96,19 @@ void RepeatPlayerAction()
 			NetSendCmdParam1(true, rangedAttack ? CMD_RATTACKPID : CMD_ATTACKPID, PlayerUnderCursor->getId());
 		break;
 	case PlayerActionType::Spell:
+		if (fp::IsFirstPersonActive() && MyPlayer->_pRSpell == SpellID::Teleport) break;
 		if (ControlMode != ControlTypes::KeyboardAndMouse) {
 			UpdateSpellTarget(MyPlayer->_pRSpell);
 		}
 		CheckPlrSpell(ControlMode == ControlTypes::KeyboardAndMouse);
 		break;
 	case PlayerActionType::SpellMonsterTarget:
+		if (fp::IsFirstPersonActive() && MyPlayer->_pRSpell == SpellID::Teleport) break;
 		if (pcursmonst != -1)
 			CheckPlrSpell(false);
 		break;
 	case PlayerActionType::SpellPlayerTarget:
+		if (fp::IsFirstPersonActive() && MyPlayer->_pRSpell == SpellID::Teleport) break;
 		if (PlayerUnderCursor != nullptr && !myPlayer.friendlyMode)
 			CheckPlrSpell(false);
 		break;

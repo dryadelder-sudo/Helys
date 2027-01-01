@@ -10,6 +10,11 @@ namespace devilution {
 
 std::string FormatInteger(int n)
 {
+	return FormatInteger(static_cast<int64_t>(n));
+}
+
+std::string FormatInteger(int64_t n)
+{
 	constexpr size_t GroupSize = 3;
 
 	char buf[40];

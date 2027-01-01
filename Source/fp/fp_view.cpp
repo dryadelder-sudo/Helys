@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file fp/fp_view.cpp
  *
@@ -413,6 +414,7 @@ constexpr int DoorwayRefinements = 4;
  */
 void DrawWalls(const Surface &out, const Projection &proj, std::vector<float> &zBuffer, std::vector<float> &depthBuffer)
 {
+	const bool vision = TeleportVisionActive();
 	const float wallHeight = WallHeight();
 	const float stretch = VerticalScale();
 	const int wallRows = LevelWallRows();
@@ -431,7 +433,7 @@ void DrawWalls(const Surface &out, const Projection &proj, std::vector<float> &z
 			const RayHit hit = CastRay(proj.pos, ray, layer);
 			if (!hit.hit)
 				break;
-			if (layer == 0)
+			if (!vision && layer == 0)
 				zBuffer[x] = hit.distance;
 
 			const FaceArt art = FaceForHit(hit);
@@ -500,7 +502,7 @@ void DrawWalls(const Surface &out, const Projection &proj, std::vector<float> &z
 			const int fineU = std::clamp(static_cast<int>(along * FaceTextureWidth * TextureUpscale), 0, FaceTextureWidth * TextureUpscale - 1);
 			bool sawOpening = lowWall;
 			for (int y = top; y <= bottom; y++) {
-				if (filled[y] != 0)
+				if (filled[y] != 0 || !KeepTeleportWallPixel(vision, x, y))
 					continue;
 				const int row = std::clamp(faceHeight - shownRows + static_cast<int>((static_cast<float>(y) - topF) * rowsPerPixel), 0, faceHeight - 1);
 				const size_t at = static_cast<size_t>(row) * FaceTextureWidth + u;
@@ -1366,13 +1368,16 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
 
 void DrawCrosshair(const Surface &out)
 {
+    const bool vision = TeleportVisionActive();
+    const auto target = vision ? GetTeleportAimTarget() : TeleportAimTarget{};
+    const uint8_t color = !vision ? PAL16_GRAY : target.destination ? NearestColor(0, 255, 255) : NearestColor(255, 24, 24);
 	const int cx = out.w() / 2;
 	const int cy = out.h() / 2;
 	for (int i = 3; i <= 7; i++) {
-		out.SetPixel({ cx - i, cy }, PAL16_GRAY);
-		out.SetPixel({ cx + i, cy }, PAL16_GRAY);
-		out.SetPixel({ cx, cy - i }, PAL16_GRAY);
-		out.SetPixel({ cx, cy + i }, PAL16_GRAY);
+		out.SetPixel({ cx - i, cy }, color);
+		out.SetPixel({ cx + i, cy }, color);
+		out.SetPixel({ cx, cy - i }, color);
+		out.SetPixel({ cx, cy + i }, color);
 	}
 }
 

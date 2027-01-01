@@ -1,3 +1,5 @@
+#include "two_fronts/gold.hpp"
+#include "fp/fp_teleport_vision.hpp"
 #include "two_fronts/native_gear.hpp"
 /**
  * @file player.cpp
@@ -353,7 +355,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	    HasAnyOf(flags,ItemSpecialEffect::FastAttack) ? 2 :
 	    HasAnyOf(flags,ItemSpecialEffect::QuickAttack) ? 1 : 0;
 	const bool fired = clock.Tick(0,false,true,id,0,true,player._pMana,[&](const auto &) {
-		PlayHelysFirearmSound(AudioTier(id), 0, player.position.tile);
+		PlayHelysFirearmSound(index, AudioTier(id), 0, player.position.tile);
 		const auto lo = item._iMinDam;
 		const auto hi = std::max(lo,item._iMaxDam);
 		const auto base = RandomStatBetween(lo,hi);
@@ -421,7 +423,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 			for (unsigned i=0;i<count;++i) if (!splash[i]->tryLiftGargoyle()) apply(*splash[i],std::max<two_fronts::rpg::Stat>(1,damage/2));
 			for (unsigned i=0;i<objectCount;++i) if (objects[i]->canInteractWith()) BreakObject(player,*objects[i]);
 		}
-		if (direct || aim.wall) PlayHelysFirearmSound(AudioTier(id),victim && direct ? 1 : 2,aim.end);
+		if (direct || aim.wall) PlayHelysFirearmSound(index, AudioTier(id),victim && direct ? 1 : 2,aim.end);
 		// New R0 siphon credits the shared Bottle, not direct HP/MP. Do not
 		// reinstate the retired Engine overkill leech before Bottle integration.
 		return true;
@@ -644,7 +646,7 @@ void DeadItem(Player &player, Item &&item, Displacement direction)
 	}
 }
 
-int DropGold(Player &player, int amount, bool skipFullStacks)
+int64_t DropGold(Player &player, int64_t amount, bool skipFullStacks)
 {
 	for (int i = 0; i < player._pNumInv && amount > 0; i++) {
 		Item &item = player.InvList[i];
@@ -673,12 +675,12 @@ int DropGold(Player &player, int amount, bool skipFullStacks)
 
 void DropHalfPlayersGold(Player &player)
 {
-	const int remainingGold = DropGold(player, player._pGold / 2, true);
+	const int64_t remainingGold = DropGold(player, player._pGold / 2, true);
 	if (remainingGold > 0) {
 		DropGold(player, remainingGold, false);
 	}
 
-	player._pGold /= 2;
+	player._pGold = CalculateGold(player);
 }
 
 void InitLevelChange(Player &player)
@@ -1786,14 +1788,14 @@ void ValidatePlayer()
 		}
 	}
 
-	int gt = 0;
+	int64_t gt = 0;
 	for (int i = 0; i < myPlayer._pNumInv; i++) {
 		if (myPlayer.InvList[i]._itype == ItemType::Gold) {
-			const int maxGold = HelysRpgMode() ? two_fronts::rpg::HelysGoldStackCap : GOLD_MAX_LIMIT * (gbIsHellfire ? 2 : 1);
+			const int64_t maxGold = HelysRpgMode() ? two_fronts::rpg::HelysGoldStackCap : GOLD_MAX_LIMIT * (gbIsHellfire ? 2 : 1);
 			if (myPlayer.InvList[i]._ivalue > maxGold) {
 				myPlayer.InvList[i]._ivalue = maxGold;
 			}
-			gt += myPlayer.InvList[i]._ivalue;
+			gt = two_fronts::GoldAdd(gt, myPlayer.InvList[i]._ivalue);
 		}
 	}
 	if (gt != myPlayer._pGold)
@@ -4367,8 +4369,27 @@ void CheckPlrSpell(bool isShiftHeld, SpellID spellID, SpellType spellType)
 		return;
 	}
 
-	const int spellFrom = 0;
-	if (IsWallSpell(spellID)) {
+	if (spellID == SpellID::Teleport && fp::IsFirstPersonActive()) {
+        if (!fp::TeleportVisionActive()) {
+            fp::BeginTeleportVision();
+            LastPlayerAction = PlayerActionType::None;
+            return;
+        }
+        const auto target = fp::GetTeleportAimTarget();
+        if (!target.requested) {
+            LastPlayerAction = PlayerActionType::None;
+            return; // no in-range floor intersection
+        }
+        // Keep native fallback/fizzle semantics even for a red candidate.
+        cursPosition = *target.requested;
+        pcursmonst = -1;
+        PlayerUnderCursor = nullptr;
+        fp::CancelTeleportVision();
+    } else {
+        fp::CancelTeleportVision();
+    }
+    const int spellFrom = 0;
+    if (IsWallSpell(spellID)) {
 		LastPlayerAction = PlayerActionType::Spell;
 		const Direction sd = GetDirection(myPlayer.position.tile, cursPosition);
 		NetSendCmdLocParam4(true, CMD_SPELLXYD, cursPosition, static_cast<int8_t>(spellID), static_cast<uint8_t>(spellType), static_cast<uint16_t>(sd), spellFrom);

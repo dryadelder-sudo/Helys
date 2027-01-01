@@ -1,9 +1,11 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file msg.cpp
  *
  * Implementation of function for sending and receiving network messages.
  */
 #include "msg.h"
+#include "game_mode.hpp"
 
 #include <climits>
 #include <cmath>
@@ -2687,6 +2689,14 @@ void PrepareItemForNetwork(const Item &item, TItem &messageItem)
 	messageItem.wToHit = Swap16LE(item._iPLToHit);
 	messageItem.wMaxDam = Swap16LE(item._iMaxDam);
 	messageItem.dwBuff = Swap32LE(item.dwBuff);
+    if (item.isGold() && HelysRpgMode() && item._ivalue > UINT16_MAX) {
+        const auto p = two_fronts::SplitGold(item._ivalue);
+        messageItem.bId = two_fronts::WideGoldFlag | (item._iIdentified ? 1 : 0);
+        messageItem.wValue = Swap16LE(p.low);
+        messageItem.bDur = p.middle[0]; messageItem.bMDur = p.middle[1];
+        messageItem.bCh = p.middle[2]; messageItem.bMCh = p.middle[3];
+        messageItem.dwBuff = Swap32LE(p.high);
+    }
 }
 
 void PrepareEarForNetwork(const Item &item, TEar &ear)
@@ -2697,8 +2707,14 @@ void PrepareEarForNetwork(const Item &item, TEar &ear)
 
 void RecreateItem(const Player &player, const TItem &messageItem, Item &item)
 {
-	const uint32_t dwBuff = Swap32LE(messageItem.dwBuff);
-	RecreateItem(player, item,
+	if (static_cast<_item_indexes>(Swap16LE(messageItem.wIndx)) == IDI_GOLD && HelysRpgMode() && (messageItem.bId & two_fronts::WideGoldFlag) != 0) {
+        const auto value = two_fronts::JoinGold({Swap16LE(messageItem.wValue), {messageItem.bDur, messageItem.bMDur, messageItem.bCh, messageItem.bMCh}, static_cast<uint16_t>(Swap32LE(messageItem.dwBuff))});
+        RecreateItem(player, item, IDI_GOLD, Swap16LE(messageItem.wCI), Swap32LE(messageItem.dwSeed), value, gbIsHellfire ? CF_HELLFIRE : 0);
+        item._iIdentified = (messageItem.bId & 1) != 0;
+        return;
+    }
+    const uint32_t dwBuff = Swap32LE(messageItem.dwBuff);
+    RecreateItem(player, item,
 	    static_cast<_item_indexes>(Swap16LE(messageItem.wIndx)), Swap16LE(messageItem.wCI),
 	    Swap32LE(messageItem.dwSeed), Swap16LE(messageItem.wValue), dwBuff);
 	if (messageItem.bId != 0)

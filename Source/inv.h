@@ -180,12 +180,12 @@ void ReorganizeInventory(Player &player);
 /**
  * @brief Calculate the maximum additional gold that may fit in the user's inventory
  */
-int RoomForGold();
+int64_t RoomForGold();
 
 /**
  * @return The leftover amount that didn't fit, if any
  */
-int AddGoldToInventory(Player &player, int value);
+int64_t AddGoldToInventory(Player &player, int64_t value);
 bool GoldAutoPlace(Player &player, Item &goldStack);
 void CheckInvSwap(Player &player, inv_body_loc bLoc);
 void inv_update_rem_item(Player &player, inv_body_loc iv);
@@ -242,7 +242,7 @@ bool CanUseStaff(Player &player, SpellID spellId);
 Item &GetInventoryItem(Player &player, int location);
 bool UseInvItem(int cii);
 void DoTelekinesis();
-int CalculateGold(Player &player);
+int64_t CalculateGold(const Player &player);
 
 /**
  * @brief Gets the size, in inventory cells, of the given item.

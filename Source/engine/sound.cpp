@@ -61,9 +61,21 @@ struct HelysSoundSlot {
     std::unique_ptr<TSnd> sound;
     bool tried = false;
 };
-std::array<std::array<HelysSoundSlot,3>,5> HelysCombat, HelysMotor;
-unsigned HelysActiveMotor = 5, HelysLastSpin = 0;
-int HelysLastVolume = VOLUME_MIN;
+// A bounded per-hand voice pool: no shared 80 ms legacy SFX throttle.
+constexpr unsigned HelysVoiceCount = 12;
+struct HelysCombatSlot {
+    HelysSoundSlot sample;
+    std::array<SoundSample, HelysVoiceCount - 1> voices;
+    unsigned next = 0;
+};
+struct HelysHandAudio {
+    std::array<std::array<HelysCombatSlot, 3>, 5> combat;
+    std::array<std::array<HelysSoundSlot, 3>, 5> motor;
+    unsigned activeMotor = 5, lastSpin = 0;
+    int lastVolume = VOLUME_MIN;
+};
+std::array<HelysHandAudio, 2> HelysHands;
+constexpr int HelysHandPan(unsigned hand) { return hand == 0 ? -1400 : 1400; }
 
 TSnd *LoadHelysSound(HelysSoundSlot &slot, unsigned tier, unsigned event, bool motor)
 {
@@ -75,18 +87,24 @@ TSnd *LoadHelysSound(HelysSoundSlot &slot, unsigned tier, unsigned event, bool m
     }
     return slot.sound.get();
 }
-void StopHelysMotor()
+void StopHelysMotor(HelysHandAudio &hand)
 {
-    if (HelysActiveMotor < 5) for (auto &slot : HelysMotor[HelysActiveMotor])
+    if (hand.activeMotor < 5) for (auto &slot : hand.motor[hand.activeMotor])
         if (slot.sound && slot.sound->DSB.IsLoaded()) slot.sound->DSB.Stop();
-    HelysActiveMotor = 5;
-    HelysLastSpin = 0;
+    hand.activeMotor = 5;
+    hand.lastSpin = 0;
 }
 void ClearHelysAudio()
 {
-    StopHelysMotor();
-    for (auto &tier : HelysCombat) for (auto &slot : tier) slot = {};
-    for (auto &tier : HelysMotor) for (auto &slot : tier) slot = {};
+    for (auto &hand : HelysHands) {
+        StopHelysMotor(hand);
+        for (auto &tier : hand.combat) for (auto &slot : tier) {
+            for (auto &voice : slot.voices) if (voice.IsLoaded()) { voice.Stop(); voice.Release(); }
+            slot.sample = {};
+            slot.next = 0;
+        }
+        for (auto &tier : hand.motor) for (auto &slot : tier) slot = {};
+    }
 }
 
 std::string GetMp3Path(const char *path)
@@ -222,37 +240,90 @@ const auto OptionChangeDevice = (GetOptions().Audio.device.SetValueChangedCallba
 
 } // namespace
 
-void PlayHelysCombatAudio(unsigned tier, unsigned event, int volume, int pan)
+void PlayHelysCombatAudio(unsigned hand, unsigned tier, unsigned event, int volume, int pan)
 {
-    if (!gbSndInited || !gbSoundOn || tier >= 5 || event >= 3) return;
-    auto *sound = LoadHelysSound(HelysCombat[tier][event], tier, event, false);
-    if (sound) snd_play_snd(sound, std::max(ATTENUATION_MIN, volume - 1250), pan, *GetOptions().Audio.soundVolume);
+    if (!gbSndInited || !gbSoundOn || hand >= HelysHands.size() || tier >= 5 || event >= 3) return;
+    auto &slot = HelysHands[hand].combat[tier][event];
+    auto *sample = LoadHelysSound(slot.sample, tier, event, false);
+    if (!sample) return;
+    // Keep an independent voice per overlapping shot. Reuse idle voices first,
+    // and only steal from this same weapon/event pool if its bounded capacity is full.
+    auto voiceAt = [&](unsigned i) -> SoundSample & { return i == 0 ? sample->DSB : slot.voices[i - 1]; };
+    unsigned chosen = slot.next;
+    for (unsigned i = 0; i < HelysVoiceCount; ++i) {
+        const unsigned candidate = (slot.next + i) % HelysVoiceCount;
+        if (!voiceAt(candidate).IsPlaying()) { chosen = candidate; break; }
+    }
+    auto &voice = voiceAt(chosen);
+    if (!voice.IsLoaded() && voice.DuplicateFrom(sample->DSB) != 0) return;
+    if (voice.IsPlaying()) voice.Stop();
+    slot.next = (chosen + 1) % HelysVoiceCount;
+    if (event == 0) pan = HelysHandPan(hand); // impacts retain world panning
+    voice.PlayWithVolumeAndPan(std::max(ATTENUATION_MIN, volume - 1250), *GetOptions().Audio.soundVolume, pan);
 }
-void UpdateHelysMotorAudio(unsigned tier, unsigned spinMs)
+void UpdateHelysMotorAudio(unsigned hand, unsigned tier, unsigned spinMs)
 {
-    if (!gbSndInited || !gbSoundOn || tier >= 5 || spinMs == 0) { StopHelysMotor(); return; }
+    if (hand >= HelysHands.size()) return;
+    auto &state = HelysHands[hand];
+    if (!gbSndInited || !gbSoundOn || tier >= 5 || spinMs == 0) { StopHelysMotor(state); return; }
     spinMs = std::min(500U, spinMs);
     const int userVolume = *GetOptions().Audio.soundVolume;
-    if (HelysActiveMotor == tier && HelysLastSpin == spinMs && HelysLastVolume == userVolume) return;
-    if (HelysActiveMotor != tier) {
-        StopHelysMotor();
-        HelysActiveMotor = tier;
-        for (unsigned j = 0; j < 3; ++j) if (auto *s = LoadHelysSound(HelysMotor[tier][j], tier, j, true)) {
+    if (state.activeMotor == tier && state.lastSpin == spinMs && state.lastVolume == userVolume) return;
+    if (state.activeMotor != tier) {
+        StopHelysMotor(state);
+        state.activeMotor = tier;
+        for (unsigned j = 0; j < 3; ++j) if (auto *s = LoadHelysSound(state.motor[tier][j], tier, j, true)) {
             s->DSB.SetVolume(ATTENUATION_MIN, ATTENUATION_MIN, 0);
-            s->DSB.SetStereoPosition(0);
+            s->DSB.SetStereoPosition(HelysHandPan(hand));
             s->DSB.Play(0);
         }
     }
     const double speed = double(spinMs) / 500;
     const double band = std::clamp((speed - .15) / .85 * 2., 0., 2.);
-    for (unsigned j = 0; j < 3; ++j) if (auto *s = HelysMotor[tier][j].sound.get()) {
+    for (unsigned j = 0; j < 3; ++j) if (auto *s = state.motor[tier][j].sound.get()) {
         const double gain = std::max(0., 1. - std::abs(band - j)) * speed;
         const int attenuation = gain <= .001 ? ATTENUATION_MIN : std::max(ATTENUATION_MIN, int(2126 * std::log10(gain)) - 1700 + userVolume * 4);
         s->DSB.SetVolume(attenuation, ATTENUATION_MIN, 0);
     }
-    HelysLastSpin = spinMs;
-    HelysLastVolume = userVolume;
+    state.lastSpin = spinMs;
+    state.lastVolume = userVolume;
 }
+
+#ifdef _DEBUG
+bool HelysCheckAudioMix()
+{
+    if (!gbSndInited || !gbSoundOn) return false;
+    auto activeCombat = [](unsigned hand, unsigned tier) {
+        auto &slot = HelysHands[hand].combat[tier][0];
+        unsigned count = slot.sample.sound && slot.sample.sound->DSB.IsPlaying() ? 1 : 0;
+        for (auto &voice : slot.voices) count += voice.IsPlaying() ? 1 : 0;
+        return count;
+    };
+    auto activeMotor = [](unsigned hand, unsigned tier) {
+        unsigned count = 0;
+        for (auto &slot : HelysHands[hand].motor[tier])
+            count += slot.sound && slot.sound->DSB.IsPlaying() ? 1 : 0;
+        return count;
+    };
+    // Same tier simultaneous (the old shared throttle suppressed one shot).
+    PlayHelysCombatAudio(0, 1, 0, 0, 0);
+    PlayHelysCombatAudio(1, 1, 0, 0, 0);
+    PlayHelysCombatAudio(0, 1, 0, 0, 0);
+    const bool simultaneous = activeCombat(0, 1) >= 2 && activeCombat(1, 1) >= 1;
+    // Two distinct motor tiers, independent speeds, then stop only the left.
+    UpdateHelysMotorAudio(0, 1, 500);
+    UpdateHelysMotorAudio(1, 4, 250);
+    const bool twoMotors = activeMotor(0, 1) == 3 && activeMotor(1, 4) == 3;
+    PlayHelysCombatAudio(0, 2, 0, 0, 0);
+    PlayHelysCombatAudio(1, 4, 0, 0, 0);
+    const bool different = activeCombat(0, 2) >= 1 && activeCombat(1, 4) >= 1;
+    UpdateHelysMotorAudio(0, 5, 0);
+    const bool independent = activeMotor(0, 1) == 0 && activeMotor(1, 4) == 3;
+    UpdateHelysMotorAudio(1, 5, 0);
+    LogInfo("Helys audio QA simultaneous={} different={} twoMotors={} independentStop={}", simultaneous, different, twoMotors, independent);
+    return simultaneous && different && twoMotors && independent;
+}
+#endif
 
 void ClearDuplicateSounds()
 {

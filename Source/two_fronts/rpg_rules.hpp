@@ -165,10 +165,8 @@ constexpr SacrificeResult UltimateSacrifice(Stat hp, Stat maxHp, Stat mana, Stat
 }
 // Helys single-player progression and combat policy.
 constexpr Stat BaseAttributeCap = 6'000'000'000LL;
-// Native packed item wValue is uint16_t. Keep stack and inventory sums
-// lossless in both native pack and the wider save format.
-constexpr int HelysGoldStackCap = 65535;
-static_assert(static_cast<Stat>(HelysGoldStackCap) * 40 < std::numeric_limits<int>::max());
+// Signed 64-bit gold, with bounded addition and versioned item records.
+constexpr Stat HelysGoldStackCap = std::numeric_limits<Stat>::max();
 constexpr Level TechnicalLevelCap = 2147483647;
 constexpr Experience NormalClearExperience = 2279920;
 constexpr Experience PostNormalLevelCost = NormalClearExperience * 3 / 25;

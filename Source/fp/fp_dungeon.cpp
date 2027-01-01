@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file fp/fp_dungeon.cpp
  *
@@ -1635,6 +1636,7 @@ inline float HalfTurnAngle(float x, float y)
 
 void DrawCleanWalls(const Surface &out, const Projection &proj, std::vector<float> &zBuffer, std::vector<float> &depthBuffer)
 {
+	const bool vision = TeleportVisionActive();
 	const float ceiling = CleanCeiling();
 	const CleanOpening doorShape = CleanDoorOpening();
 	const CleanOpening stairsShape = StairsOpening();
@@ -1679,7 +1681,7 @@ void DrawCleanWalls(const Surface &out, const Projection &proj, std::vector<floa
 				// Along the diagonal, the way it runs with the rock on its left (as the crest does).
 				diagonalAlong = c.x * -ny + c.y * nx;
 			}
-			if (!hitSomething)
+			if (!vision && !hitSomething)
 				zBuffer[x] = std::min(hit.distance, towerDepth);
 			hitSomething = true;
 			const CleanKind kind = KindAt(hit.tile);
@@ -1773,7 +1775,7 @@ void DrawCleanWalls(const Surface &out, const Projection &proj, std::vector<floa
 			if (archFace)
 				samplers.Prepare(worldPerPixel, { CleanSurface::Arch, CleanSurface::Stone, CleanSurface::Band });
 			for (int y = top; y <= bottom; y++) {
-				if (filled[y] != 0)
+				if (filled[y] != 0 || !KeepTeleportWallPixel(vision, x, y))
 					continue;
 				const float slope = static_cast<float>(proj.horizon - y) / proj.focal;
 				const float h = EyeHeight + slope * d;
@@ -1910,7 +1912,7 @@ void DrawCleanWalls(const Surface &out, const Projection &proj, std::vector<floa
 				Sampler capSampler;
 				capSampler.Prepare(Textures.surfaces[static_cast<size_t>(CleanSurface::Stone)], (d + leave) * 0.5F / proj.focal);
 				for (int y = from; y <= to; y++) {
-					if (filled[y] != 0)
+					if (filled[y] != 0 || !KeepTeleportWallPixel(vision, x, y))
 						continue;
 					const float slope = static_cast<float>(proj.horizon - y) / proj.focal;
 					if (slope >= 0.0F)

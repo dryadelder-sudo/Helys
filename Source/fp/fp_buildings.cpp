@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file fp/fp_buildings.cpp
  *
@@ -4189,10 +4190,13 @@ void RasterizeTriangles(const Surface &out, const Projection &proj, std::vector<
 	ShadeEye = eye;
 	SlantFor = nullptr;
 	static const bool NoCull = std::getenv("FP_NO_CULL") != nullptr; // debug
+	const bool vision = TeleportVisionActive();
 	const size_t triangleCount = order != nullptr ? order->size() : triangles.size();
 	RasterStats[2] += triangleCount;
 	for (size_t n = 0; n < triangleCount; n++) {
 		const WorldTriangle &tri = triangles[order != nullptr ? (*order)[n] : n];
+        const bool transparentWall = vision && (tri.mapping == MeshWallFace
+            || (tri.mapping == MeshClean && (tri.cleanSurface == CleanSurface::Wall || tri.cleanSurface == CleanSurface::Base || tri.cleanSurface == CleanSurface::Top || tri.cleanSurface == CleanSurface::Arch)));
 		if (tri.cull && !NoCull && tri.normal.x * (tri.p[0].x - eye.x) + tri.normal.y * (tri.p[0].y - eye.y) + tri.normal.z * (tri.p[0].z - eye.z) > 0)
 			continue;
 		std::array<CameraVertex, 3> in { toCamera(tri.p[0]), toCamera(tri.p[1]), toCamera(tri.p[2]) };
@@ -4271,6 +4275,7 @@ void RasterizeTriangles(const Surface &out, const Projection &proj, std::vector<
 					const float w2 = 1.0F - w0 - w1;
 					if (w0 < 0.0F || w1 < 0.0F || w2 < 0.0F)
 						continue;
+					if (!KeepTeleportWallPixel(transparentWall, x, y)) continue;
 					RasterStats[0]++;
 					const float inv = w0 * v0.invDepth + w1 * v1.invDepth + w2 * v2.invDepth;
 					const float distance = 1.0F / inv;

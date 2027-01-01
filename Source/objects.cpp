@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file objects.cpp
  *
@@ -2673,11 +2674,13 @@ void OperateShrineSpiritual(DiabloGenerator &rng, Player &player)
 	for (int8_t &itemIndex : player.InvGrid) {
 		if (itemIndex == 0) {
 			Item &goldItem = player.InvList[player._pNumInv];
-			MakeGoldStack(goldItem, (5 * leveltype) + rng.generateRnd(10 * leveltype));
+			const int64_t amount = std::min<int64_t>((5 * leveltype) + rng.generateRnd(10 * leveltype), two_fronts::GoldRoom(player._pGold));
+			if (amount == 0) break;
+			MakeGoldStack(goldItem, amount);
 			player._pNumInv++;
 			itemIndex = player._pNumInv;
 
-			player._pGold += goldItem._ivalue;
+			player._pGold = two_fronts::GoldAdd(player._pGold, goldItem._ivalue);
 		}
 	}
 
@@ -2877,7 +2880,7 @@ void OperateShrineMendicant(Player &player)
 	if (&player != MyPlayer)
 		return;
 
-	const int gold = player._pGold / 2;
+	const int64_t gold = player._pGold / 2;
 	player.addExperience(gold);
 	TakePlrsMoney(gold);
 

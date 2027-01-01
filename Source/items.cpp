@@ -107,7 +107,7 @@ int8_t dItem[MAXDUNX][MAXDUNY];
 bool ShowUniqueItemInfoBox;
 CornerStoneStruct CornerStone;
 bool UniqueItemFlags[128];
-int MaxGold = GOLD_MAX_LIMIT;
+int64_t MaxGold = GOLD_MAX_LIMIT;
 
 /** Maps from item_cursor_graphic to in-memory item type. */
 int8_t ItemCAnimTbl[] = {
@@ -2959,7 +2959,7 @@ void CalcPlrAuricBonus(Player &player)
             return;
         }
 		if (player.InvBody[INVLOC_AMULET].isEmpty() || player.InvBody[INVLOC_AMULET].IDidx != IDI_AURIC) {
-			const int half = MaxGold;
+			const int64_t half = MaxGold;
 			MaxGold = GOLD_MAX_LIMIT;
 
 			if (half != MaxGold)
@@ -3171,7 +3171,7 @@ void GenerateNewSeed(Item &item)
 	item._iSeed = AdvanceRndSeed();
 }
 
-int GetGoldCursor(int value)
+int GetGoldCursor(int64_t value)
 {
 	if (value >= GOLD_MEDIUM_LIMIT)
 		return ICURS_GOLD_LARGE;
@@ -3819,7 +3819,7 @@ void CreateTypeItem(Point position, bool onlygood, ItemType itemType, int imisc,
 	SetupBaseItem(position, idx, onlygood, sendmsg, delta, spawn);
 }
 
-void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t icreateinfo, uint32_t iseed, int ivalue, uint32_t dwBuff)
+void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t icreateinfo, uint32_t iseed, int64_t ivalue, uint32_t dwBuff)
 {
 	const bool tmpIsHellfire = gbIsHellfire;
 	item.dwBuff = dwBuff;
@@ -4131,8 +4131,8 @@ void GetItemStr(Item &item)
 		InfoString = item.getName();
 		InfoColor = item.getTextColor();
 	} else {
-		const int nGold = item._ivalue;
-		InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", nGold), FormatInteger(nGold));
+		const int64_t nGold = item._ivalue;
+		InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", static_cast<int>(nGold <= INT32_MAX ? nGold : 1000 + nGold % 1000)), FormatInteger(nGold));
 	}
 }
 
@@ -5007,7 +5007,7 @@ void SpawnHealer(int lvl)
 	SortVendor(HealerItems, PinnedItemCount);
 }
 
-void MakeGoldStack(Item &goldItem, int value)
+void MakeGoldStack(Item &goldItem, int64_t value)
 {
 	InitializeItem(goldItem, IDI_GOLD);
 	GenerateNewSeed(goldItem);

@@ -177,7 +177,7 @@ void StoreUp();
 void StoreDown();
 void StorePrior();
 void StoreNext();
-void TakePlrsMoney(int cost);
+void TakePlrsMoney(int64_t cost);
 void StoreEnter();
 void CheckStoreBtn();
 void ReleaseStoreBtn();

@@ -207,7 +207,7 @@ struct Item {
 	item_equip_type _iLoc = ILOC_NONE;
 	item_class _iClass = ICLASS_NONE;
 	uint8_t _iCurs = 0;
-	int _ivalue = 0;
+	int64_t _ivalue = 0;
 	int _iIvalue = 0;
 	int64_t _iMinDam = 0;
 	int64_t _iMaxDam = 0;
@@ -510,7 +510,7 @@ void CalcPlrItemVals(Player &player, bool Loadgfx);
 void CalcPlrInv(Player &player, bool Loadgfx);
 void InitializeItem(Item &item, _item_indexes itemData);
 void GenerateNewSeed(Item &item);
-int GetGoldCursor(int value);
+int GetGoldCursor(int64_t value);
 
 /**
  * @brief Update the gold cursor on the given gold item
@@ -541,7 +541,7 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn = fals
 void CreateRndItem(Point position, bool onlygood, bool sendmsg, bool delta);
 void CreateRndUseful(Point position, bool sendmsg);
 void CreateTypeItem(Point position, bool onlygood, ItemType itemType, int imisc, bool sendmsg, bool delta, bool spawn = false);
-void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t icreateinfo, uint32_t iseed, int ivalue, uint32_t dwBuff);
+void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t icreateinfo, uint32_t iseed, int64_t ivalue, uint32_t dwBuff);
 void RecreateEar(Item &item, uint16_t ic, uint32_t iseed, uint8_t bCursval, std::string_view heroName);
 void CornerstoneSave();
 void CornerstoneLoad(Point position);
@@ -573,7 +573,7 @@ void SpawnPremium(const Player &player);
 void SpawnWitch(int lvl);
 void SpawnBoy(int lvl);
 void SpawnHealer(int lvl);
-void MakeGoldStack(Item &goldItem, int value);
+void MakeGoldStack(Item &goldItem, int64_t value);
 int ItemNoFlippy();
 void CreateSpellBook(Point position, SpellID ispell, bool sendmsg, bool delta);
 void CreateMagicArmor(Point position, ItemType itemType, int icurs, bool sendmsg, bool delta);
@@ -598,7 +598,7 @@ void UpdateHellfireFlag(Item &item, const char *identifiedItemName);
 
 /* data */
 
-extern int MaxGold;
+extern int64_t MaxGold;
 
 extern int8_t ItemCAnimTbl[];
 extern SfxID ItemInvSnds[];

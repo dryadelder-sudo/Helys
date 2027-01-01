@@ -151,9 +151,9 @@ bool HandleTextInputEvent(const SDL_Event &event, TextInputState &state)
 	    });
 }
 
-[[nodiscard]] int NumberInputState::value(int defaultValue) const
+[[nodiscard]] int64_t NumberInputState::value(int64_t defaultValue) const
 {
-	return ParseInt<int>(textInput_.value()).value_or(defaultValue);
+	return ParseInt<int64_t>(textInput_.value()).value_or(defaultValue);
 }
 
 std::string NumberInputState::filterStr(std::string_view str, bool allowMinus)
@@ -196,13 +196,15 @@ void NumberInputState::enforceRange()
 {
 	if (textInput_.empty())
 		return;
-	ParseIntResult<int> parsed = ParseInt<int>(textInput_.value());
+	ParseIntResult<int64_t> parsed = ParseInt<int64_t>(textInput_.value());
 	if (parsed.has_value()) {
 		if (*parsed > max_) {
 			textInput_.assign(StrCat(max_));
 		} else if (*parsed < min_) {
 			textInput_.assign(StrCat(min_));
 		}
+	} else if (parsed.error() == ParseIntError::OutOfRange) {
+		textInput_.assign(StrCat(textInput_.value().front() == '-' ? min_ : max_));
 	}
 }
 

@@ -401,8 +401,8 @@ void DrawInfoBox(const Surface &out)
 		InfoColor = UiFlags::ColorWhite;
 	} else if (!myPlayer.HoldItem.isEmpty()) {
 		if (myPlayer.HoldItem._itype == ItemType::Gold) {
-			const int nGold = myPlayer.HoldItem._ivalue;
-			InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", nGold), FormatInteger(nGold));
+			const int64_t nGold = myPlayer.HoldItem._ivalue;
+			InfoString = FormatRuntime(ngettext("{:s} gold piece", "{:s} gold pieces", static_cast<int>(nGold <= INT32_MAX ? nGold : 1000 + nGold % 1000)), FormatInteger(nGold));
 		} else if (!myPlayer.CanUseItem(myPlayer.HoldItem)) {
 			InfoString = _("Requirements not met");
 		} else {

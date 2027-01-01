@@ -241,12 +241,12 @@ void PlaySfxLoc(SfxID psfx, Point position, bool randomizeByCategory)
 	PlaySfxPriv(&sgSFX[static_cast<int16_t>(psfx)], true, position);
 }
 
-void PlayHelysFirearmSound(unsigned tier, unsigned event, Point position)
+void PlayHelysFirearmSound(unsigned hand, unsigned tier, unsigned event, Point position)
 {
     if (event >= 3) return;
     int volume = 0, pan = 0;
     if (event != 0 && !CalculateSoundPosition(position, &volume, &pan)) return;
-    PlayHelysCombatAudio(tier, event, volume, pan);
+    PlayHelysCombatAudio(hand, tier, event, volume, pan);
 }
 
 void sound_stop()

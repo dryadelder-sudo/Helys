@@ -381,8 +381,8 @@ class NumberInputState {
 public:
 	struct Options {
 		TextInputState::Options textOptions;
-		int min;
-		int max;
+		int64_t min;
+		int64_t max;
 	};
 	NumberInputState(const Options &options)
 	    : textInput_(options.textOptions)
@@ -396,9 +396,9 @@ public:
 		return textInput_.empty();
 	}
 
-	[[nodiscard]] int value(int defaultValue = 0) const;
+	[[nodiscard]] int64_t value(int64_t defaultValue = 0) const;
 
-	[[nodiscard]] int max() const
+	[[nodiscard]] int64_t max() const
 	{
 		return max_;
 	}
@@ -427,8 +427,8 @@ private:
 	std::string filterStr(std::string_view str, bool allowMinus);
 
 	TextInputState textInput_;
-	int min_;
-	int max_;
+	int64_t min_;
+	int64_t max_;
 };
 
 bool HandleTextInputEvent(const SDL_Event &event, TextInputState &state);

@@ -21,7 +21,7 @@ namespace {
 int8_t GoldDropInvIndex;
 std::optional<NumberInputState> GoldDropInputState;
 
-void RemoveGold(Player &player, int goldIndex, int amount)
+void RemoveGold(Player &player, int goldIndex, int64_t amount)
 {
 	const int gi = goldIndex - INVITEM_INV_FIRST;
 	player.InvList[gi]._ivalue -= amount;
@@ -38,7 +38,7 @@ void RemoveGold(Player &player, int goldIndex, int amount)
 	player._pGold = CalculateGold(player);
 }
 
-int GetGoldDropMax()
+int64_t GetGoldDropMax()
 {
 	return GoldDropInputState->max();
 }
@@ -53,7 +53,7 @@ void DrawGoldSplit(const Surface &out)
 
 	const std::string_view amountText = GoldDropText;
 	const TextInputCursorState &cursor = GoldDropCursor;
-	const int max = GetGoldDropMax();
+	const int64_t max = GetGoldDropMax();
 
 	const std::string description = FormatRuntime(
 	    ngettext(
@@ -94,7 +94,7 @@ void control_drop_gold(SDL_Keycode vkey)
 	switch (vkey) {
 	case SDLK_RETURN:
 	case SDLK_KP_ENTER:
-		if (const int value = GoldDropInputState->value(); value != 0) {
+		if (const int64_t value = GoldDropInputState->value(); value != 0) {
 			RemoveGold(myPlayer, GoldDropInvIndex, value);
 		}
 		CloseGoldDrop();
@@ -107,7 +107,7 @@ void control_drop_gold(SDL_Keycode vkey)
 	}
 }
 
-void OpenGoldDrop(int8_t invIndex, int max)
+void OpenGoldDrop(int8_t invIndex, int64_t max)
 {
 	DropGoldFlag = true;
 	GoldDropInvIndex = invIndex;

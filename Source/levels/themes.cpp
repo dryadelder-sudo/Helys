@@ -537,7 +537,7 @@ void Theme_Treasure(int t)
 				if (rv >= treasureType - 2 && leveltype != DTYPE_CATHEDRAL) {
 					Item &item = Items[ActiveItems[ActiveItemCount - 1]];
 					if (item.IDidx == IDI_GOLD) {
-						item._ivalue = std::max(item._ivalue / 2, 1);
+						item._ivalue = std::max<int64_t>(item._ivalue / 2, 1);
 					}
 				}
 			}

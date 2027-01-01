@@ -66,11 +66,14 @@ extern MIX_Mixer *CurrentMixer;
 extern _music_id sgnMusicTrack;
 
 #ifndef NOSOUND
-void PlayHelysCombatAudio(unsigned tier, unsigned event, int volume, int pan);
-void UpdateHelysMotorAudio(unsigned tier, unsigned spinMs);
+void PlayHelysCombatAudio(unsigned hand, unsigned tier, unsigned event, int volume, int pan);
+void UpdateHelysMotorAudio(unsigned hand, unsigned tier, unsigned spinMs);
 #else
-inline void PlayHelysCombatAudio(unsigned, unsigned, int, int) {}
-inline void UpdateHelysMotorAudio(unsigned, unsigned) {}
+inline void PlayHelysCombatAudio(unsigned, unsigned, unsigned, int, int) {}
+inline void UpdateHelysMotorAudio(unsigned, unsigned, unsigned) {}
+#endif
+#if defined(_DEBUG) && !defined(NOSOUND)
+bool HelysCheckAudioMix();
 #endif
 void ClearDuplicateSounds();
 void snd_play_snd(TSnd *pSnd, int lVolume, int lPan, int userVolume);

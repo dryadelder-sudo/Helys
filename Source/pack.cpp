@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file pack.cpp
  *
@@ -152,6 +153,14 @@ void PackItem(ItemPack &packedItem, const Item &item, bool isHellfire)
 			if (item.IDidx == IDI_GOLD)
 				packedItem.wValue = Swap16LE(item._ivalue);
 			packedItem.dwBuff = item.dwBuff;
+            if (item.isGold() && HelysRpgMode() && item._ivalue > UINT16_MAX) {
+                const auto p = two_fronts::SplitGold(item._ivalue);
+                packedItem.bId = two_fronts::WideGoldFlag | (item._iIdentified ? 1 : 0);
+                packedItem.wValue = Swap16LE(p.low);
+                packedItem.bDur = p.middle[0]; packedItem.bMDur = p.middle[1];
+                packedItem.bCh = p.middle[2]; packedItem.bMCh = p.middle[3];
+                packedItem.dwBuff = Swap32LE(p.high);
+            }
 		}
 	}
 }
@@ -178,7 +187,7 @@ void PackPlayer(PlayerPack &packed, const Player &player)
 	packed.pLevel = static_cast<decltype(packed.pLevel)>(std::min<uint32_t>(player.getCharacterLevel(), std::numeric_limits<decltype(packed.pLevel)>::max()));
 	packed.pStatPts = static_cast<uint8_t>(std::clamp<two_fronts::rpg::Stat>(player._pStatPts, 0, UINT8_MAX));
 	packed.pExperience = Swap32LE(two_fronts::rpg::LegacyXp(player._pExperience));
-	packed.pGold = Swap32LE(player._pGold);
+	packed.pGold = Swap32LE(two_fronts::rpg::LegacyStat(player._pGold));
 	packed.pHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pHPBase));
 	packed.pMaxHPBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pMaxHPBase));
 	packed.pManaBase = Swap32LE(two_fronts::rpg::LegacyStat(player._pManaBase));
@@ -331,8 +340,15 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 		return;
 	}
 
-	if (idx == IDI_EAR) {
-		const uint16_t ic = Swap16LE(packedItem.iCreateInfo);
+	if (idx == IDI_GOLD && HelysRpgMode() && (packedItem.bId & two_fronts::WideGoldFlag) != 0) {
+        const auto value = two_fronts::JoinGold({Swap16LE(packedItem.wValue), {packedItem.bDur, packedItem.bMDur, packedItem.bCh, packedItem.bMCh}, static_cast<uint16_t>(Swap32LE(packedItem.dwBuff))});
+        item = {};
+        RecreateItem(player, item, idx, Swap16LE(packedItem.iCreateInfo), Swap32LE(packedItem.iSeed), value, isHellfire ? CF_HELLFIRE : 0);
+        item._iIdentified = (packedItem.bId & 1) != 0;
+        return;
+    }
+    if (idx == IDI_EAR) {
+        const uint16_t ic = Swap16LE(packedItem.iCreateInfo);
 		const uint32_t iseed = Swap32LE(packedItem.iSeed);
 		const uint16_t ivalue = Swap16LE(packedItem.wValue);
 		const int32_t ibuff = Swap32LE(packedItem.dwBuff);
@@ -485,6 +501,7 @@ void UnPackPlayer(const PlayerPack &packed, Player &player)
 		UnPackItem(packed.SpdList[i], player, player.SpdList[i], isHellfire);
 
 	CalcPlrInv(player, false);
+	player._pGold = CalculateGold(player);
 	player.wReflections = Swap16LE(packed.wReflections);
 	player.pDiabloKillLevel = Swap32LE(packed.pDiabloKillLevel);
 }

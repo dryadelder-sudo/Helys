@@ -37,6 +37,11 @@
 #include "fp/fp_math.hpp"
 #include "fp/fp_touch_look.hpp"
 #include "fp/fp_view.hpp"
+#include "fp/fp_teleport_vision.hpp"
+#include "fp/fp_raycast.hpp"
+#include "engine/path.h"
+#include "levels/gendung.h"
+#include "spells.h"
 #include "game_mode.hpp"
 #include "levels/dun_tile_data.hpp"
 #include "levels/tile_properties.hpp"
@@ -70,6 +75,10 @@ constexpr float Pi = 3.14159265F;
 ViewState View {};
 Point SyncedTile { -1, -1 };
 bool MouseCaptured = false;
+bool TeleportAiming = false;
+SpellID AimSelection = SpellID::Invalid;
+SpellType AimSelectionType = SpellType::Invalid;
+int AimLevel = -1;
 uint32_t LastFrameTicks = 0;
 float PendingMouseX = 0;
 float PendingMouseY = 0;
@@ -465,6 +474,7 @@ const ViewState &GetViewState()
 
 void ResetViewState()
 {
+	CancelTeleportVision();
 	const Player &player = *MyPlayer;
 	const Vec2 center = TileCenter(player.position.tile);
 	View = { center.x, center.y, DirectionToYaw(player._pdir), 0 };
@@ -559,8 +569,53 @@ bool HandleEvent(const SDL_Event &event)
 	}
 }
 
+bool TeleportVisionActive()
+{
+    return TeleportAiming && IsFirstPersonActive() && MyPlayer != nullptr
+        && !MyPlayer->hasNoLife() && MyPlayer->_pRSpell == AimSelection
+        && MyPlayer->_pRSplType == AimSelectionType && currlevel == AimLevel
+        && !NeedsCursor() && !AutomapActive && PauseMode == 0;
+}
+
+void BeginTeleportVision()
+{
+    if (!IsFirstPersonActive() || MyPlayer == nullptr) return;
+    AimSelection = MyPlayer->_pRSpell;
+    AimSelectionType = MyPlayer->_pRSplType;
+    AimLevel = currlevel;
+    TeleportAiming = true;
+}
+
+bool CancelTeleportVision()
+{
+    const bool wasAiming = TeleportAiming;
+    TeleportAiming = false;
+    return wasAiming;
+}
+
+TeleportAimTarget GetTeleportAimTarget()
+{
+    TeleportAimTarget target;
+    if (!TeleportVisionActive()) return target;
+    const Projection proj = GetProjection();
+    const float slope = proj.rowSlope(proj.height / 2);
+    if (!(slope < 0)) return target;
+    const float depth = EyeHeight / -slope;
+    if (depth > TeleportPickDistance) return target;
+    const Vec2 ray = proj.columnRay(proj.width / 2);
+    const Point tile = TileAt(proj.pos.x + ray.x * depth, proj.pos.y + ray.y * depth);
+    if (!InDungeonBounds(tile)) return target;
+    target.requested = tile;
+    // Use the exact native AddTeleport search (including its 5-tile fallback).
+    target.exact = PosOkPlayer(*MyPlayer, tile);
+    target.destination = FindClosestValidPosition(
+        [](Point p) { return PosOkPlayer(*MyPlayer, p); }, tile, 0, 5);
+    return target;
+}
+
 void ProcessFrame()
 {
+    if (TeleportAiming && !TeleportVisionActive()) CancelTeleportVision();
 	if (!IsFirstPersonActive()) {
 #ifndef USE_SDL1
 		TouchLook.Suspend();
@@ -633,6 +688,7 @@ void PinMouseToCrosshair()
 
 void ReleaseInput()
 {
+	CancelTeleportVision();
 	ClearHelysFirearmInput();
 #ifndef USE_SDL1
 	TouchLook.Suspend();

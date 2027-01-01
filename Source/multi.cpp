@@ -431,6 +431,10 @@ void ProcessTmsgs()
 
 void SendPlayerInfo(uint8_t pnum, _cmd_id cmd)
 {
+    // Single-player's loopback has no remote peer. Serializing its wide
+    // resources through the legacy multiplayer packer would reject valid saves.
+    if (!gbIsMultiplayer)
+        return;
 	PlayerNetPack packed;
 	const Player &myPlayer = *MyPlayer;
 	PackNetPlayer(packed, myPlayer);

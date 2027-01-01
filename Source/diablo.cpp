@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file diablo.cpp
  *
@@ -967,16 +968,16 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 
 	while (gbRunGame) {
-        // Same legacy mix: strongest active Gatling hand, continuous three-layer loop.
-        unsigned motorTier = 5, motorSpin = 0;
-        if (MyPlayer != nullptr && diablo_is_focused()) {
-            for (unsigned i = 0; i < 2; ++i) if (HelysMotorAvailable(i)) {
-                const auto gun = MyPlayer->EquippedFirearm(i == 0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT);
-                const unsigned spin = MyPlayer->firearmClocks[i].SpinFor(gun);
-                if (spin > motorSpin) { motorTier = two_fronts::AudioTier(gun); motorSpin = spin; }
+        // Each Gatling is an independent three-band motor, including spin-down.
+        for (unsigned hand = 0; hand < 2; ++hand) {
+            unsigned tier = 5, spin = 0;
+            if (MyPlayer != nullptr && diablo_is_focused() && HelysMotorAvailable(hand)) {
+                const auto gun = MyPlayer->EquippedFirearm(hand == 0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT);
+                tier = two_fronts::AudioTier(gun);
+                spin = MyPlayer->firearmClocks[hand].SpinFor(gun);
             }
+            UpdateHelysMotorAudio(hand, tier, spin);
         }
-        UpdateHelysMotorAudio(motorTier, motorSpin);
 
 #ifdef _DEBUG
 		if (!gbGameLoopStartup && !DebugCmdsFromCommandLine.empty()) {
@@ -1037,7 +1038,8 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 	}
 
-	UpdateHelysMotorAudio(5, 0);
+	UpdateHelysMotorAudio(0, 5, 0);
+	UpdateHelysMotorAudio(1, 5, 0);
 	demo::NotifyGameLoopEnd();
 
 	if (gbIsMultiplayer) {
@@ -3143,7 +3145,7 @@ void diablo_focus_unpause()
 
 bool PressEscKey()
 {
-	bool rv = false;
+	bool rv = fp::CancelTeleportVision();
 
 	if (DoomFlag) {
 		doom_close();

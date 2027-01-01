@@ -1,3 +1,5 @@
+#include "two_fronts/gold.hpp"
+#include "game_mode.hpp"
 #include "qol/stash.h"
 
 #include <algorithm>
@@ -123,7 +125,7 @@ void CheckStashPaste(Point cursorPosition)
 		return;
 
 	if (player.HoldItem._itype == ItemType::Gold) {
-		if (Stash.gold > std::numeric_limits<int>::max() - player.HoldItem._ivalue)
+		if (Stash.gold > (HelysRpgMode() ? two_fronts::GoldLimit : INT32_MAX) - player.HoldItem._ivalue)
 			return;
 		Stash.gold += player.HoldItem._ivalue;
 		player.HoldItem.clear();
@@ -255,10 +257,10 @@ void CheckStashCut(Point cursorPosition, bool automaticMove)
 	}
 }
 
-void WithdrawGold(Player &player, int amount)
+void WithdrawGold(Player &player, int64_t amount)
 {
-	AddGoldToInventory(player, amount);
-	Stash.gold -= amount;
+	amount = std::clamp<int64_t>(amount, 0, Stash.gold);
+	Stash.gold -= amount - AddGoldToInventory(player, amount);
 	Stash.dirty = true;
 }
 
@@ -624,7 +626,7 @@ void WithdrawGoldKeyPress(SDL_Keycode vkey)
 	switch (vkey) {
 	case SDLK_RETURN:
 	case SDLK_KP_ENTER:
-		if (const int value = GoldWithdrawInputState->value(); value != 0) {
+		if (const int64_t value = GoldWithdrawInputState->value(); value != 0) {
 			WithdrawGold(myPlayer, value);
 			PlaySFX(SfxID::ItemGold);
 		}
@@ -690,7 +692,7 @@ bool AutoPlaceItemInStash(const Item &item, bool persistItem)
 		return false;
 
 	if (item._itype == ItemType::Gold) {
-		if (Stash.gold > std::numeric_limits<int>::max() - item._ivalue)
+		if (Stash.gold > (HelysRpgMode() ? two_fronts::GoldLimit : INT32_MAX) - item._ivalue)
 			return false;
 		if (persistItem) {
 			Stash.gold += item._ivalue;

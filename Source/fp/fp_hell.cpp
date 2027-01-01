@@ -1,3 +1,4 @@
+#include "fp/fp_teleport_vision.hpp"
 /**
  * @file fp/fp_hell.cpp
  *
@@ -916,6 +917,7 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 	const std::vector<int16_t> &blood = Blood.texels;
 	const std::vector<int16_t> &bloodFine = UpscaledTexture(blood, BloodSize);
 	constexpr int FineSize = BloodSize * TextureUpscale;
+	const bool vision = TeleportVisionActive();
 	const float drop = EyeHeight - WallTop; // how far the tops are below the eye
 	// Each column is walked once through the grid, front to back: every wall is under the eye, so what comes into view
 	// farther on lies above (on screen) what was drawn nearer. `yTop` is the highest row the walls have drawn yet.
@@ -943,7 +945,7 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 			const bool wall = isWall(tile);
 			if (wall && !previousWall && enter > 0.01F) {
 				// The side of the wall the ray comes in by, from the floor up to the top: flesh.
-				if (zBuffer[x] == MaxRayDistance)
+				if (!vision && zBuffer[x] == MaxRayDistance)
 					zBuffer[x] = enter;
 				const float scale = proj.focal / enter;
 				const int top = std::max(firstRow, static_cast<int>(std::ceil(static_cast<float>(proj.horizon) + drop * scale - 0.5F)));
@@ -954,6 +956,7 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 				PrepareCleanSampler(flesh, CleanSurface::Wall, enter / proj.focal);
 				const bool dark = light >= LightsMax;
 				for (int y = top; y <= bottom; y++) {
+					if (!KeepTeleportWallPixel(vision, x, y)) continue;
 					const float h = EyeHeight + static_cast<float>(proj.horizon - y) / proj.focal * enter;
 					const float v = std::clamp(WallTop - h, 0.0F, WallTop * 0.999F);
 					*out.at(x, y) = dark ? 0 : flesh.At(along, v, LightLevel(light, x, y), x, y);
@@ -968,6 +971,7 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 				if (!bloodTop)
 					PrepareCleanSampler(flesh, CleanSurface::Wall, (enter + leave) * 0.5F / proj.focal);
 				for (int y = from; y < yTop; y++) {
+					if (!KeepTeleportWallPixel(vision, x, y)) continue;
 					const float t = drop * proj.focal / static_cast<float>(y - proj.horizon);
 					const Vec2 p { proj.pos.x + ray.x * t, proj.pos.y + ray.y * t };
 					const float light = CleanLightAt(p.x, p.y);

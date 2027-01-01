@@ -188,3 +188,7 @@ regeneration, logs exact before/after resources and expected contract, and
 writes native viewport-only PATH-before.ppm/PATH-after.ppm. It does not
 simulate the skill or alter gameplay in release. Actual input action remains
 `sacrificecast`. Full mana plus full Bottle correctly refuses the cast.
+
+
+### Teleport Vision and audio fixtures
+Use `fp-tools/selftest/helys-teleport-vision.sh diablo|hf GAME DATA_DIR QA_FIXTURE NEW_OUTPUT_DIR` on a debug build with isolated save/config. Asserts actual one/two-wall relocation and cancel/invalid transitions; captures the full HUD. `audiocheck` debug step tests simultaneous same/different-tier voices, independent three-layer motor tiers and stop-one-hand behavior with initialized audio (dummy driver tests mixer state, not acoustic device output). No MPQ or player data committed.

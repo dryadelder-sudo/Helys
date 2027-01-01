@@ -1,3 +1,4 @@
+#include "two_fronts/gold.hpp"
 /**
  * @file loadsave.cpp
  *
@@ -271,7 +272,7 @@ struct LevelConversionData {
 
 constexpr bool IsWideItemMarker(uint32_t marker)
 {
-    return marker == two_fronts::rpg::ItemResourceMarker || marker == two_fronts::rpg::ItemStatMarker || marker == two_fronts::rpg::ItemPenMarker;
+    return marker == two_fronts::rpg::ItemResourceMarker || marker == two_fronts::rpg::ItemStatMarker || marker == two_fronts::rpg::ItemPenMarker || marker == two_fronts::ItemGoldMarker;
 }
 
 bool UseWideItemRecords()
@@ -413,7 +414,7 @@ bool UseWideItemRecords()
         item.helysHpRegen = values[7];
         item.helysManaRegen = values[8];
     }
-    if (itemMarker == two_fronts::rpg::ItemStatMarker || itemMarker == two_fronts::rpg::ItemPenMarker) {
+    if (itemMarker == two_fronts::rpg::ItemStatMarker || itemMarker == two_fronts::rpg::ItemPenMarker || itemMarker == two_fronts::ItemGoldMarker) {
         two_fronts::rpg::ItemStatRecord record {};
         two_fronts::rpg::ItemStatValues values {};
         if (!file.IsValid(record.size())) return false;
@@ -448,6 +449,13 @@ bool UseWideItemRecords()
         wideValid = two_fronts::rpg::DecodeItemPenetration(record, values) && wideValid;
         item.helysArmorPenetration = values[0];
         item.helysElementPenetration = values[1];
+    }
+    if (itemMarker == two_fronts::ItemGoldMarker) {
+        two_fronts::ItemGoldRecord record {};
+        if (!file.IsValid(record.size())) return false;
+        file.NextBytes(record.data(), record.size());
+        wideValid = wideValid && item.isGold() && two_fronts::DecodeItemGold(record, item._ivalue);
+        if (wideValid) SetPlrHandGoldCurs(item);
     }
     if (!validMapping || !wideValid) return false;
 	UpdateHellfireFlag(item, item._iIName);
@@ -751,6 +759,7 @@ void LoadPlayer(LoadHelper &file, Player &player)
         }
     }
 	CalcPlrInv(player, false);
+	player._pGold = CalculateGold(player);
 
 	player.executedSpell = player.queuedSpell; // Ensures backwards compatibility
 
@@ -1306,7 +1315,7 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<int32_t>(item.position.x);
 	file.WriteLE<int32_t>(item.position.y);
 	file.WriteLE<uint32_t>(item._iAnimFlag ? 1 : 0);
-	file.WriteLE<uint32_t>(UseWideItemRecords() ? two_fronts::rpg::ItemPenMarker : 0); // formerly pointer _iAnimData
+	file.WriteLE<uint32_t>(UseWideItemRecords() ? (item.isGold() ? two_fronts::ItemGoldMarker : two_fronts::rpg::ItemPenMarker) : 0); // formerly pointer _iAnimData
 	file.WriteLE<int32_t>(item.AnimInfo.numberOfFrames);
 	file.WriteLE<int32_t>(item.AnimInfo.currentFrame + 1);
 	// write _iAnimWidth for vanilla compatibility
@@ -1325,7 +1334,7 @@ void SaveItem(SaveHelper &file, const Item &item)
 	file.WriteLE<uint8_t>(item._iClass);
 	file.Skip(1); // Alignment
 	file.WriteLE<int32_t>(item._iCurs);
-	file.WriteLE<int32_t>(item._ivalue);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._ivalue));
 	file.WriteLE<int32_t>(item._iIvalue);
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iMinDam));
 	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(item._iMaxDam));
@@ -1383,7 +1392,13 @@ void SaveItem(SaveHelper &file, const Item &item)
         const auto stats = two_fronts::rpg::EncodeItemStats({ item._iMinDam, item._iMaxDam, item._iAC, item._iPLDam, item._iPLToHit, item._iPLAC, item._iPLStr, item._iPLMag, item._iPLDex, item._iPLVit, item._iPLDamMod, item._iPLGetHit, item._iPLEnAc, item._iFMinDam, item._iFMaxDam, item._iLMinDam, item._iLMaxDam, item._iMinStr, item._iMinMag, item._iMinDex });
         file.WriteBytes(stats.data(), stats.size());
         const auto pen = two_fronts::rpg::EncodeItemPenetration({item.helysArmorPenetration,item.helysElementPenetration});
-        file.WriteBytes(pen.data(),pen.size());
+        if (item.isGold()) {
+            const auto gold = two_fronts::EncodeItemGold(item._ivalue);
+            static_assert(gold.size() == pen.size());
+            file.WriteBytes(gold.data(), gold.size());
+        } else {
+            file.WriteBytes(pen.data(), pen.size());
+        }
     }
 }
 
@@ -1516,7 +1531,7 @@ void SavePlayer(SaveHelper &file, const Player &player)
 	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pMagResist, 0, MaxResistance))); // derived from equipment on load
 	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pFireResist, 0, MaxResistance))); // derived from equipment on load
 	file.WriteLE<int8_t>(static_cast<int8_t>(std::clamp<two_fronts::rpg::Stat>(player._pLghtResist, 0, MaxResistance))); // derived from equipment on load
-	file.WriteLE<int32_t>(player._pGold);
+	file.WriteLE<int32_t>(two_fronts::rpg::LegacyStat(player._pGold));
 	file.WriteLE<uint32_t>(player._pInfraFlag ? 1 : 0);
 
 	int32_t tempPositionX = player.position.temp.x;
@@ -2275,7 +2290,7 @@ bool IsStashSizeValid(size_t stashSize, uint32_t pages, uint32_t itemCount, uint
 	const size_t itemSize = (gbIsHellfire ? HellfireItemSaveSize : DiabloItemSaveSize) + (version >= 1 ? two_fronts::rpg::ItemResourceRecord{}.size() : 0) + (version >= 2 ? two_fronts::rpg::ItemStatRecord{}.size() : 0) + (version >= 3 ? two_fronts::rpg::ItemPenRecord{}.size() : 0);
 
 	const size_t expectedSize = sizeof(uint8_t)
-	    + sizeof(uint32_t)
+	    + (version >= 4 ? sizeof(int64_t) : sizeof(uint32_t))
 	    + sizeof(uint32_t)
 	    + ((sizeof(uint32_t) + 10 * 10 * sizeof(uint16_t)) * pages)
 	    + sizeof(uint32_t)
@@ -2568,7 +2583,7 @@ void LoadHeroItems(Player &player)
 	gbIsHellfireSaveGame = gbIsHellfire;
 }
 
-constexpr uint8_t StashVersion = 3;
+constexpr uint8_t StashVersion = 4;
 
 void LoadStash()
 {
@@ -2590,7 +2605,7 @@ void LoadStash()
 		return;
 	}
 
-	Stash.gold = file.NextLE<uint32_t>();
+	Stash.gold = version >= 4 ? std::max<int64_t>(0, file.NextLE<int64_t>()) : static_cast<int64_t>(file.NextLE<uint32_t>());
 
 	auto pages = file.NextLE<uint32_t>();
 	for (unsigned i = 0; i < pages; i++) {
@@ -2922,7 +2937,7 @@ void SaveStash(SaveWriter &stashWriter)
 	    stashWriter,
 	    filename,
 	    sizeof(uint8_t)
-	        + sizeof(uint32_t)
+	        + (UseWideItemRecords() ? sizeof(int64_t) : sizeof(uint32_t))
 	        + sizeof(uint32_t)
 	        + ((sizeof(uint32_t) + 10 * 10 * sizeof(uint16_t)) * Stash.stashGrids.size())
 	        + sizeof(uint32_t)
@@ -2931,7 +2946,10 @@ void SaveStash(SaveWriter &stashWriter)
 
 	file.WriteLE<uint8_t>(UseWideItemRecords() ? StashVersion : 0);
 
-	file.WriteLE<uint32_t>(Stash.gold);
+	if (UseWideItemRecords())
+		file.WriteLE<int64_t>(Stash.gold);
+	else
+		file.WriteLE<uint32_t>(std::min<int64_t>(Stash.gold, UINT32_MAX));
 
 	std::vector<unsigned> pagesToSave;
 	for (const auto &[page, grid] : Stash.stashGrids) {

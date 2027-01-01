@@ -344,7 +344,7 @@ struct Player {
 	int destParam2;
 	int destParam3;
 	int destParam4;
-	int _pGold;
+	int64_t _pGold;
 
 	/**
 	 * @brief Contains Information for current Animation

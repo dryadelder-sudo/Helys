@@ -8,83 +8,39 @@
 #include <sol/sol.hpp>
 
 #include "items.h"
+#include "inv.h"
 #include "lua/metadoc.hpp"
 #include "player.h"
 
 namespace devilution {
 namespace {
 
-std::string DebugCmdGiveGoldCheat(std::optional<int> amount)
+std::string DebugCmdGiveGoldCheat(std::optional<int64_t> amount)
 {
-	int goldToAdd = amount.value_or(GOLD_MAX_LIMIT * InventoryGridCells);
-	if (goldToAdd <= 0) return "amount must be positive";
-	Player &myPlayer = *MyPlayer;
-	const int goldAmountBefore = myPlayer._pGold;
-	for (int8_t &itemIndex : myPlayer.InvGrid) {
-		if (itemIndex < 0)
-			continue;
-
-		Item &item = myPlayer.InvList[itemIndex != 0 ? itemIndex - 1 : myPlayer._pNumInv];
-
-		if (itemIndex != 0) {
-			if ((!item.isGold() && !item.isEmpty()) || (item.isGold() && item._ivalue == GOLD_MAX_LIMIT))
-				continue;
-		} else {
-			if (item.isEmpty()) {
-				MakeGoldStack(item, 0);
-				myPlayer._pNumInv++;
-				itemIndex = myPlayer._pNumInv;
-			}
-		}
-
-		int goldThatCanBeAdded = (GOLD_MAX_LIMIT - item._ivalue);
-		if (goldThatCanBeAdded >= goldToAdd) {
-			item._ivalue += goldToAdd;
-			myPlayer._pGold += goldToAdd;
-			break;
-		}
-
-		item._ivalue += goldThatCanBeAdded;
-		goldToAdd -= goldThatCanBeAdded;
-		myPlayer._pGold += goldThatCanBeAdded;
-	}
-
-	CalcPlrInv(myPlayer, true);
-
-	return StrCat("Set your gold to ", myPlayer._pGold, ", added ", myPlayer._pGold - goldAmountBefore, ".");
+    Player &player = *MyPlayer;
+    const int64_t requested = amount.value_or(RoomForGold());
+    if (requested <= 0) return "amount must be positive";
+    const int64_t added = requested - AddGoldToInventory(player, requested);
+    return StrCat("Set your gold to ", player._pGold, ", added ", added, ".");
 }
 
-std::string DebugCmdTakeGoldCheat(std::optional<int> amount)
+std::string DebugCmdTakeGoldCheat(std::optional<int64_t> amount)
 {
-	Player &myPlayer = *MyPlayer;
-	int goldToRemove = amount.value_or(GOLD_MAX_LIMIT * InventoryGridCells);
-	if (goldToRemove <= 0) return "amount must be positive";
-
-	const int goldAmountBefore = myPlayer._pGold;
-	for (auto itemIndex : myPlayer.InvGrid) {
-		itemIndex -= 1;
-
-		if (itemIndex < 0)
-			continue;
-
-		Item &item = myPlayer.InvList[itemIndex];
-		if (!item.isGold())
-			continue;
-
-		if (item._ivalue >= goldToRemove) {
-			myPlayer._pGold -= goldToRemove;
-			item._ivalue -= goldToRemove;
-			if (item._ivalue == 0)
-				myPlayer.RemoveInvItem(itemIndex);
-			break;
-		}
-
-		myPlayer._pGold -= item._ivalue;
-		goldToRemove -= item._ivalue;
-		myPlayer.RemoveInvItem(itemIndex);
-	}
-
-	return StrCat("Set your gold to ", myPlayer._pGold, ", removed ", goldAmountBefore - myPlayer._pGold, ".");
+    Player &player = *MyPlayer;
+    const int64_t before = CalculateGold(player);
+    int64_t remaining = std::min(before, amount.value_or(before));
+    if (remaining <= 0) return "amount must be positive";
+    for (int i = 0; i < player._pNumInv && remaining > 0;) {
+        Item &item = player.InvList[i];
+        if (!item.isGold()) { ++i; continue; }
+        const int64_t taken = std::min(remaining, item._ivalue);
+        remaining -= taken;
+        item._ivalue -= taken;
+        if (item._ivalue == 0) player.RemoveInvItem(i);
+        else { SetPlrHandGoldCurs(item); ++i; }
+    }
+    player._pGold = CalculateGold(player);
+    return StrCat("Set your gold to ", player._pGold, ", removed ", before - player._pGold, ".");
 }
 
 } // namespace
