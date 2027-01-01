@@ -55,7 +55,9 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
     if(family>2||width<=0||height<=0)return result;
     const double scale=std::array<double,3>{0.55,0.93,0.86}[family];
     const double focal=height*1.05,offsetX=zoom?0.0:0.29;
-    const double offsetZ=zoom?-0.25:-0.31,offsetY=0.82;
+    // Headless QA #21: move the unzoomed models slightly forward to reduce near-edge clipping.
+    // Keep the existing zoom/aim transform unchanged.
+    const double offsetZ=zoom?-0.25:-0.31,offsetY=zoom?0.82:0.90;
     // The camera-local barrel points toward the common center ray at a finite convergence distance.
     const double yaw=std::atan2(-offsetX, 4.0-offsetY);
     const double pitch=std::atan2(-offsetZ, 4.0-offsetY);
