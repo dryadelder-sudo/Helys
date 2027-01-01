@@ -13,8 +13,8 @@ using namespace devilution::two_fronts;
 
 static_assert(MarineStartingInventory.size() == 2);
 static_assert(MarineStartingInventory[0] == StarterItem::ConventionalPistol);
-static_assert(FindFirearm(MarineStartingInventory[0])->minDamage == 1);
-static_assert(FindFirearm(MarineStartingInventory[0])->maxDamage == 4);
+static_assert(FindFirearm(MarineStartingInventory[0])->minDamage == 2);
+static_assert(FindFirearm(MarineStartingInventory[0])->maxDamage == 5);
 static_assert(MarineStartingInventory[1] == StarterItem::WarriorBuckler);
 static_assert(ProjectileTier(StarterItem::ConventionalPistol) == -1);
 static_assert(ProjectileTier(StarterItem::GravityGatling) == 3);
@@ -22,7 +22,7 @@ static_assert(FindFirearm(StarterItem::WarriorBuckler) == nullptr);
 static_assert(FindFirearm(StarterItem::Pistol)->shotIntervalMs == 500);
 static_assert(FindFirearm(StarterItem::Sniper)->shotIntervalMs == 1500);
 static_assert(FindFirearm(StarterItem::Gatling)->shotIntervalMs == 100);
-static_assert(SniperDamage(7) == 24 && SniperDamage(20) == 76);
+static_assert(SniperDamage(5) == 19 && SniperDamage(8) == 31 && SniperDamage(20) == 79 && SniperDamage(25) == 99 && SniperDamage(50) == 199);
 static_assert(FirearmBaseDurability==84 && FirearmMaxRepairableDurability==250);
 static_assert(FirearmDurabilityBonus(84,26)==21 && FirearmDurabilityBonus(84,75)==63);
 static_assert(FirearmDurabilityBonus(84,51)==42 && FirearmDurabilityBonus(84,100)==84);
@@ -51,8 +51,10 @@ void CheckCadence(StarterItem item, uint32_t stepMs, unsigned expected, int expe
 // Registry order is a stable save/mapping ID contract (Laser precedes Conventional).
 void CheckDamageAndItemTable()
 {
-    constexpr std::array<int,5> mins {3,1,5,10,15};
-    constexpr std::array<int,5> maxs {7,4,9,15,20};
+    constexpr std::array<int,5> pistolMins {5,2,8,20,25};
+    constexpr std::array<int,5> pistolMaxs {8,5,20,25,50};
+    constexpr std::array<int,5> gatlingMins {3,1,5,10,15};
+    constexpr std::array<int,5> gatlingMaxs {7,4,9,15,20};
     constexpr std::array<std::string_view,5> tiers {"Sono-Laser","Conventional","Sono-Plasma","Sono-Resonance","Gravity"};
     constexpr std::array<std::string_view,3> families {"Pistol","Sniper Rifle","Gatling"};
     std::ifstream table("Source/two_fronts/catalog/items/two_fronts_sono.tsv");
@@ -63,8 +65,8 @@ void CheckDamageAndItemTable()
         const auto *weapon=FindFirearm(static_cast<StarterItem>(i));
         CHECK(weapon!=nullptr);
         const auto tier=i/3, family=i%3;
-        const int lo=family==1?SniperDamage(maxs[tier]):mins[tier];
-        const int hi=family==1?SniperDamage(maxs[tier]):maxs[tier];
+        const int lo=family==1?SniperDamage(pistolMaxs[tier]):family==0?pistolMins[tier]:gatlingMins[tier];
+        const int hi=family==1?SniperDamage(pistolMaxs[tier]):family==0?pistolMaxs[tier]:gatlingMaxs[tier];
         const std::string name=std::string(tiers[tier])+" "+std::string(families[family]);
         CHECK(weapon->minDamage==lo && weapon->maxDamage==hi && weapon->name==name);
         CHECK(bool(std::getline(table,line)));
@@ -82,6 +84,11 @@ void CheckDamageAndItemTable()
 
     }
     CHECK(!std::getline(table,line));
+    std::ifstream native("assets/txtdata/items/helys_firearms.tsv"), catalog("Source/two_fronts/catalog/items/two_fronts_sono.tsv");
+    CHECK(native.good() && catalog.good());
+    std::string nativeLine, catalogLine;
+    while (std::getline(native,nativeLine)) { CHECK(bool(std::getline(catalog,catalogLine))); CHECK(nativeLine==catalogLine); }
+    CHECK(!std::getline(catalog,catalogLine));
 }
 
 int main()

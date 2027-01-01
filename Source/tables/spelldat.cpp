@@ -12,6 +12,7 @@
 #include "data/file.hpp"
 #include "data/iterators.hpp"
 #include "data/record_reader.hpp"
+#include "game_mode.hpp"
 
 namespace devilution {
 
@@ -223,6 +224,7 @@ std::expected<SpellID, std::string> ParseSpellId(std::string_view value)
 	if (value == "RuneOfNova") return SpellID::RuneOfNova;
 	if (value == "RuneOfImmolation") return SpellID::RuneOfImmolation;
 	if (value == "RuneOfStone") return SpellID::RuneOfStone;
+	if (value == "UltimateSacrifice") return SpellID::UltimateSacrifice;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -253,7 +255,28 @@ void LoadSpellData()
 		reader.readInt("staffMin", item.sStaffMin);
 		reader.readInt("staffMax", item.sStaffMax);
 	}
+	if (HelysRpgMode()) EnsureHelysSpellData();
 	SpellsData.shrink_to_fit();
+}
+
+void EnsureHelysSpellData()
+{
+	if (!HelysRpgMode()) return;
+	const auto id = static_cast<size_t>(SpellID::UltimateSacrifice);
+	if (SpellsData.size() > id) return;
+	// Diablo's table omits the Hellfire-only tail. Keep those stable IDs
+	// reserved, inert and excluded from books and staves.
+	while (SpellsData.size() < id) {
+		AddNullSpell();
+		SpellsData.back().sBookLvl = SpellsData.back().sStaffLvl = -1;
+	}
+	AddNullSpell();
+	auto &skill = SpellsData.back();
+	skill.sNameText = "Ultimate Sacrifice";
+	skill.sSFX = SfxID::CastSkill;
+	skill.flags = SpellDataFlags::Magic | SpellDataFlags::AllowedInTown;
+	skill.sBookLvl = skill.sStaffLvl = -1;
+	skill.sStaffMin = skill.sStaffMax = 0;
 }
 
 } // namespace devilution

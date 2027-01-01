@@ -83,7 +83,9 @@ enum class SpellID : int8_t {
 	RuneOfImmolation,
 	RuneOfStone,
 
-	LAST = RuneOfStone,
+	LastHellfire = RuneOfStone,
+	UltimateSacrifice,
+	LAST = UltimateSacrifice,
 	Invalid = -1,
 };
 
@@ -272,5 +274,6 @@ inline const SpellData &GetSpellData(SpellID spellId)
 }
 
 void LoadSpellData();
+void EnsureHelysSpellData();
 
 } // namespace devilution

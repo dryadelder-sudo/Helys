@@ -161,3 +161,30 @@ Follow [CONTROLS.md](CONTROLS.md) for shared firearm input, controller remap, du
 - Real Helys executable ran offscreen on SDL2 with dummy audio, disposable Normal Warrior named HelysQA, fresh isolated save and config, then a copied scratch save for dungeon; both runs exited 0 in bounded timeout. Actual old native 2D and Kayo FPS full framebuffer rendered with HUD, no GPU rendering requested. Town (level 0) and cathedral level 1 seed 12345 (quest activation and warp reported successful by dev Lua); 4 captures at 640x480, PPM to PNG pixel-identical and each visually inspected. All four saved privately for maintainer (not Git artifacts): Helys-town-2d.png, Helys-town-fps.png, Helys-dungeon-2d.png, Helys-dungeon-fps.png.
 - Evidence SHA256 respectively 49934b0ad85e146e9261a55eccce48e679ea43e73f77c9e756f2b2bf9a0963c6, ba7831383a361ea193b74e86bfb0f18dad7944bf09afb0c85d34a86a6d947497, c1f9cdd1da460baef1b7b425b57cca587219eb4c99b5f4e17cdc9ceb38737baf, 8c1e867c94227fb952cfdbe0d32fdddabef9611ab10de85c32cda6353eea8f76.
 - Findings: actual 2D HUD works and bottle is visible in starter belt. FPS geometry visible in town/dungeon; scenes are dark (night/lighting), and Linux desktop HUD is legacy-looking. SDL emitted nonfatal udev/relative-mode warnings. No proof of Windows/Android touch overlay, 3D ISO, firing, class balance, zoom, motor UI or controller inputs; not a device release or full P0 acceptance. Frame waits are not tick-exact. No Vulkan, APK, EXE, or new build dispatched. Next: use this existing runtime for full inventory/combat/equipment/UI scenarios, address actual defects; native Android/Windows UI/device acceptance separate. Do not repeat this already passed smoke unless relevant source changes.
+
+### Energy-model scripted QA (DEBUG)
+For disposable single-player test saves only: `energyclear` removes both
+equipped hands via the native inventory path, `energymana:0|25|50|100`
+sets the live fixed-point resource, `energyfire:left|leftup|right|rightup`
+calls native firearm input, `energymotor:0|1` toggles the native motor,
+and `energytrace` logs hand, item ID, paid-shot serial, rotor angle, spin time,
+shot age and real mana. Use full `frame:PATH` for screenshots including HUD.
+The commands are not release cheats (compiled only in _DEBUG); the
+private game MPQ/save must never be embedded in CI artifacts. Frame waits
+are not tick-exact. Asset inspection separately uses the same native
+reciprocal-depth raster with orthographic coordinates, not game simulation.
+
+Use `raycapture:N:PATH` after pressing the real firearm button via
+`energyfire:left` (debug singleplayer disposable fixture). The command waits
+at most 180 rendering frames for N distinct paid rendered rays and writes
+PATH-1.ppm etc with the full HUD. Logs include the projected muzzle, endpoint,
+rotor, first visible ray step and actual written pixels. Release the input
+with `energyfire:leftup` and stop a manually spun motor afterwards.
+
+`sacrificeexact:H:M:PATH` uses current selected Ultimate Sacrifice skill
+after `sacrificebook;sacrificeselect`; sets current HP and mana percentages
+on a disposable debug live hero, records the actual native cast before
+regeneration, logs exact before/after resources and expected contract, and
+writes native viewport-only PATH-before.ppm/PATH-after.ppm. It does not
+simulate the skill or alter gameplay in release. Actual input action remains
+`sacrificecast`. Full mana plus full Bottle correctly refuses the cast.

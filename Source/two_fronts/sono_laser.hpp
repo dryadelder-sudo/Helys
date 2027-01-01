@@ -40,24 +40,27 @@ struct FirearmDefinition {
 
 constexpr int SniperDamage(uint16_t pistolMax)
 {
-	return pistolMax > 1 ? 4 * (pistolMax - 1) : 0;
+	return pistolMax > 0 ? 4 * pistolMax - 1 : 0;
 }
 
+// Conventional, Sono-Laser, Sono-Plasma, Sono-Resonance, Gravity.
+inline constexpr std::array<uint16_t, 5> PistolMaxDamage { 5, 8, 20, 25, 50 };
+
 inline constexpr std::array<FirearmDefinition, WeaponCount> SonoLaserWeapons {{
-    { StarterItem::Pistol, "Sono-Laser Pistol", 500, 2, 3, 7, 12, false },
-    { StarterItem::Sniper, "Sono-Laser Sniper Rifle", 1500, 10, 24, 24, 0, true },
+    { StarterItem::Pistol, "Sono-Laser Pistol", 500, 2, 5, PistolMaxDamage[1], 12, false },
+    { StarterItem::Sniper, "Sono-Laser Sniper Rifle", 1500, 10, SniperDamage(PistolMaxDamage[1]), SniperDamage(PistolMaxDamage[1]), 0, true },
     { StarterItem::Gatling, "Sono-Laser Gatling", 100, 1, 3, 7, 12, true },
-    { StarterItem::ConventionalPistol, "Conventional Pistol", 500, 2, 1, 4, 12, false },
-    { StarterItem::ConventionalSniper, "Conventional Sniper Rifle", 1500, 10, 12, 12, 0, true },
+    { StarterItem::ConventionalPistol, "Conventional Pistol", 500, 2, 2, PistolMaxDamage[0], 12, false },
+    { StarterItem::ConventionalSniper, "Conventional Sniper Rifle", 1500, 10, SniperDamage(PistolMaxDamage[0]), SniperDamage(PistolMaxDamage[0]), 0, true },
     { StarterItem::ConventionalGatling, "Conventional Gatling", 100, 1, 1, 4, 12, true },
-    { StarterItem::PlasmaPistol, "Sono-Plasma Pistol", 500, 2, 5, 9, 12, false },
-    { StarterItem::PlasmaSniper, "Sono-Plasma Sniper Rifle", 1500, 10, 32, 32, 0, true },
+    { StarterItem::PlasmaPistol, "Sono-Plasma Pistol", 500, 2, 8, PistolMaxDamage[2], 12, false },
+    { StarterItem::PlasmaSniper, "Sono-Plasma Sniper Rifle", 1500, 10, SniperDamage(PistolMaxDamage[2]), SniperDamage(PistolMaxDamage[2]), 0, true },
     { StarterItem::PlasmaGatling, "Sono-Plasma Gatling", 100, 1, 5, 9, 12, true },
-    { StarterItem::ResonancePistol, "Sono-Resonance Pistol", 500, 2, 10, 15, 12, false },
-    { StarterItem::ResonanceSniper, "Sono-Resonance Sniper Rifle", 1500, 10, 56, 56, 0, true },
+    { StarterItem::ResonancePistol, "Sono-Resonance Pistol", 500, 2, 20, PistolMaxDamage[3], 12, false },
+    { StarterItem::ResonanceSniper, "Sono-Resonance Sniper Rifle", 1500, 10, SniperDamage(PistolMaxDamage[3]), SniperDamage(PistolMaxDamage[3]), 0, true },
     { StarterItem::ResonanceGatling, "Sono-Resonance Gatling", 100, 1, 10, 15, 12, true },
-    { StarterItem::GravityPistol, "Gravity Pistol", 500, 2, 15, 20, 12, false },
-    { StarterItem::GravitySniper, "Gravity Sniper Rifle", 1500, 10, 76, 76, 0, true },
+    { StarterItem::GravityPistol, "Gravity Pistol", 500, 2, 25, PistolMaxDamage[4], 12, false },
+    { StarterItem::GravitySniper, "Gravity Sniper Rifle", 1500, 10, SniperDamage(PistolMaxDamage[4]), SniperDamage(PistolMaxDamage[4]), 0, true },
     { StarterItem::GravityGatling, "Gravity Gatling", 100, 1, 15, 20, 12, true },
 }};
 

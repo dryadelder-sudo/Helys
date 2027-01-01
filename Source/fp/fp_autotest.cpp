@@ -9,6 +9,12 @@
  *   wait:N            do nothing for N frames
  *   key:NAME          queue real SDL keyboard input after entering the game
  *   state             log the current menu-active and Overcharge state
+ *   sacrificebook     open and highlight Ultimate Sacrifice in the real speedbook
+ *   sacrificeselect   select highlighted skill using native UI selection
+ *   sacrificecast     cast via the native player spell action
+ *   sacrificeexact:H:M:PATH   set live current HP/mana %, invoke native selected skill, capture before/after viewport before regeneration
+ *   resources         log live HP, mana and Bottle resource state
+ *   raycapture:N:PATH capture N distinct paid rendered rays with full HUD; bounded wait
  *   lua:CODE          run a Lua console line (CODE may contain ':' but not ';')
  *   shot:PATH         render the first-person view into a PPM file
  *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
@@ -24,6 +30,8 @@
 #include "fp/fp_autotest.hpp"
 
 #include <chrono>
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,6 +42,9 @@
 #include <SDL.h>
 
 #include "diablo.h"
+#include "cursor.h"
+#include "panels/spell_list.hpp"
+#include "spells.h"
 #include "engine/dx.h"
 #include "engine/palette.h"
 #include "engine/surface.hpp"
@@ -44,6 +55,8 @@
 #include "gmenu.h"
 #include "options.h"
 #include "player.h"
+#include "inv.h"
+#include "items.h"
 #include "utils/log.hpp"
 #include "utils/ui_fwd.h"
 
@@ -51,7 +64,7 @@ namespace devilution::fp {
 
 namespace {
 
-constexpr int WarmupFrames = 45;
+const int WarmupFrames = [] { const char *value=std::getenv("FP_TEST_WARMUP"); return value?std::clamp(std::atoi(value),1,45):45; }();
 
 std::vector<std::string> Steps;
 size_t NextStep = 0;
@@ -60,6 +73,11 @@ int WaitFrames = 0;
 int BenchFrames = 0;
 int BenchTotal = 0;
 std::string PendingBlockCapture;
+std::string RayPrefix;
+unsigned RayRemaining=0, RayFrames=0, RayCaptured=0;
+std::array<uint64_t,2> RayLastSerial{};
+bool RayReady=false;
+
 Uint32 BenchStart = 0;
 
 void PushMenuKey(SDL_Keycode key)
@@ -191,7 +209,12 @@ void AutotestTick()
 		return;
 	if (++Frame < WarmupFrames)
 		return;
-	if (WaitFrames > 0) {
+	if (RayRemaining>0) {
+        if(++RayFrames<=180) return;
+        LogInfo("autotest raycapture timeout: {} remaining={}",RayPrefix,RayRemaining);
+        RayRemaining=0;RayReady=false;
+    }
+    if (WaitFrames > 0) {
 		WaitFrames--;
 		return;
 	}
@@ -213,6 +236,95 @@ void AutotestTick()
         } else {
             LogInfo("autotest unknown game key: {}", token);
         }
+    } else if (step == "sacrificebook") {
+        DoSpeedBook();
+        for (const auto &item : GetSpellListItems()) {
+            if (item.id != SpellID::UltimateSacrifice || item.type != SpellType::Skill) continue;
+            MousePosition = { item.location.x + 10, item.location.y - 10 };
+            SetCursorPos(MousePosition);
+            LogInfo("autotest sacrificebook: skill present, x={} y={}", MousePosition.x, MousePosition.y);
+            break;
+        }
+    } else if (step == "sacrificeselect") {
+        for (const auto &item : GetSpellListItems()) {
+            if (item.id == SpellID::UltimateSacrifice && item.type == SpellType::Skill) {
+                MousePosition = { item.location.x + 10, item.location.y - 10 };
+                SetCursorPos(MousePosition);
+                break;
+            }
+        }
+        SetSpell();
+        LogInfo("autotest selected spell={} type={}", static_cast<int>(MyPlayer->_pRSpell), static_cast<int>(MyPlayer->_pRSplType));
+    } else if (step == "sacrificecast") {
+        MousePosition = { 200, 150 };
+        cursPosition = MyPlayer->position.tile;
+        CheckPlrSpell(true);
+    } else if (step.rfind("sacrificeexact:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        auto &p=*MyPlayer;
+        const auto first=step.find(':',15),second=first==std::string::npos?first:step.find(':',first+1);
+        if(first!=std::string::npos && second!=std::string::npos && p._pRSpell==SpellID::UltimateSacrifice && p._pRSplType==SpellType::Skill){
+            using namespace two_fronts::rpg;
+            const int hp=std::clamp(std::atoi(step.c_str()+15),1,100),mana=std::clamp(std::atoi(step.c_str()+first+1),0,100);
+            const auto path=step.substr(second+1);
+            SetPlayerHitPoints(p,Scale(p._pMaxHP,hp,100).value);
+            p._pMana=Scale(p._pMaxMana,mana,100).value;
+            p._pManaBase=SignedSub(p._pMana,SignedSub(p._pMaxMana,p._pMaxManaBase));
+            const auto beforeHp=p._pHitPoints,beforeMana=p._pMana,beforeBottle=p.infiniteBottleEnergy;
+            const auto expected=UltimateSacrifice(beforeHp,p._pMaxHP,beforeMana,p._pMaxMana,p.HasInfiniteBottle()?MaxStat-Positive(beforeBottle):0);
+            // Only debug fixtures may establish resource ratios. The actual
+            // selected native skill performs the trade, never this harness.
+            SDL_Delay(350);WriteShot(path+"-before.ppm");
+            const auto oldExecuted=p.executedSpell;
+            p.executedSpell.spellType=p._pRSplType;
+            const bool allowed=CheckSpell(p,p._pRSpell,p._pRSplType,true)==SpellCheckResult::Success;
+            if(allowed)CastSpell(p,p._pRSpell,{},{},0);
+            p.executedSpell=oldExecuted;
+            const bool match=allowed==(expected.hpCost!=0) && beforeHp-p._pHitPoints==expected.hpCost
+                && p._pMana-beforeMana==expected.manaGain && p.infiniteBottleEnergy-beforeBottle==expected.bottleGain;
+            LogInfo("autotest sacrificeexact hp={}/{} -> {} mana={}/{} -> {} bottle={} -> {} allowed={} expected={} recharge_bp={}",beforeHp,p._pMaxHP,p._pHitPoints,beforeMana,p._pMaxMana,p._pMana,beforeBottle,p.infiniteBottleEnergy,allowed,match,expected.rechargeBasisPoints);
+            SDL_Delay(350);WriteShot(path+"-after.ppm");
+        } else LogInfo("autotest sacrificeexact: rejected, select Ultimate Sacrifice first");
+    } else if (step == "energyclear" && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        // Only scripted disposable QA heroes; avoid filling their backpacks
+        // while walking all twelve native unique equipment fixtures.
+        for(auto hand:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT})
+            if(!MyPlayer->InvBody[hand].isEmpty())RemoveEquipment(*MyPlayer,hand,false);
+        CalcPlrInv(*MyPlayer,true);
+        LogInfo("autotest energyclear: hands cleared");
+    } else if (step.rfind("energymana:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        auto &p=*MyPlayer;
+        const int percent=std::clamp(std::atoi(step.c_str()+11),0,100);
+        p._pMana=two_fronts::rpg::Scale(p._pMaxMana,percent,100).value;
+        p._pManaBase=two_fronts::rpg::SignedSub(p._pMana,two_fronts::rpg::SignedSub(p._pMaxMana,p._pMaxManaBase));
+        LogInfo("autotest mana fixture {}: {}/{}",percent,p._pMana,p._pMaxMana);
+        const size_t path=step.find(':',11);
+        if(path!=std::string::npos){ SDL_Delay(350); WriteShot(step.substr(path+1)); }
+    } else if (step.rfind("energyfire:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        const auto token=step.substr(11);
+        MousePosition={gnScreenWidth/2,gnViewportHeight/2};
+        const bool owned=SetHelysFirearmButton(token=="right"||token=="rightup",token=="left"||token=="right");
+        LogInfo("autotest energyfire {} owned={}",token,owned);
+    } else if (step.rfind("energymotor:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        const unsigned hand=unsigned(std::atoi(step.c_str()+12));
+        LogInfo("autotest energymotor {} result={}",hand,hand<2 && ToggleHelysMotor(hand));
+    } else if(step=="energytrace" && MyPlayer!=nullptr) {
+        const auto &p=*MyPlayer;
+        for(unsigned i=0;i<2;++i){
+            const auto &t=p.firearmTraces[i];
+            const auto id=p.EquippedFirearm(i?INVLOC_HAND_RIGHT:INVLOC_HAND_LEFT);
+            LogInfo("autotest energytrace hand={} id={} serial={} rotor={} spin={} age={} mana={}",i,static_cast<int>(id),t.serial,p.firearmClocks[i].RotorMilliradians(id),p.firearmClocks[i].SpinFor(id),p.firearmClocks[i].ShotAgeMs(id),p._pMana);
+        }
+    } else if(step.rfind("raycapture:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        const auto sep=step.find(':',11);
+        if(sep!=std::string::npos){
+            RayRemaining=unsigned(std::clamp(std::atoi(step.c_str()+11),1,24));
+            RayPrefix=step.substr(sep+1);RayFrames=RayCaptured=0;RayLastSerial={};RayReady=false;
+        }
+    } else if (step == "resources") {
+        const auto &p = *MyPlayer;
+        LogInfo("autotest resources: class={} hp={}/{} mana={}/{} bottle={} mode={} spell={}",
+            static_cast<int>(p._pClass), p._pHitPoints, p._pMaxHP, p._pMana, p._pMaxMana,
+            p.infiniteBottleEnergy, static_cast<int>(p._pmode), static_cast<int>(p.executedSpell.spellId));
     } else if (step == "state") {
         LogInfo("autotest state: menu={} overcharge={}", gmenu_is_active(), *GetOptions().Gameplay.helysOvercharge);
 	} else if (step.rfind("bench:", 0) == 0) {
@@ -249,8 +361,19 @@ void AutotestTick()
 	}
 }
 
+void AutotestRayFrame(unsigned hand,unsigned family,uint64_t serial,unsigned muzzle,unsigned rotor,unsigned age,double x,double y,double ex,double ey,int pixels,int firstStep,int steps,int lastStep,int flashPixels)
+{
+    if(!RayRemaining||RayReady||hand>=2||RayLastSerial[hand]==serial) return;
+    RayLastSerial[hand]=serial;RayReady=true;
+    LogInfo("autotest rendered ray hand={} family={} serial={} muzzle={} rotor={} age={} start={},{} end={},{} pixels={} firstStep={} steps={} lastStep={} flashPixels={}",hand,family,serial,muzzle,rotor,age,x,y,ex,ey,pixels,firstStep,steps,lastStep,flashPixels);
+}
 void AutotestCaptureFrame()
 {
+    if(RayRemaining && RayReady){
+        WriteIsoShot(RayPrefix+"-"+std::to_string(++RayCaptured)+".ppm",true);
+        --RayRemaining;RayReady=false;
+    }
+
 	if (PendingBlockCapture.empty())
 		return;
 	if (MyPlayer != nullptr && MyPlayer->_pmode == PM_BLOCK) {

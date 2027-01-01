@@ -8,3 +8,7 @@ quantized triangle export, original Helys receiver-to-barrel sleeve added to sni
 placeholder materials; no original studio scenes or HDR,
 normal textures or other extraneous third-party data distributed here.
 Original authors retain their rights. License texts enclosed.
+Helys energy models: maintainer-supplied modely.zip, Revolver V5, Sniper V3,
+Gatling V2; source hashes and triangle counts in energy-models.json.
+Runtime HWM2 conversion preserves every triangle with a uniform coordinate
+transform; no third-party conventional model has been replaced or relicensed.

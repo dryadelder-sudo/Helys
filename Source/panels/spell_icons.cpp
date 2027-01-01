@@ -79,6 +79,7 @@ const SpellIcon SpellITbl[] = {
 /* SpellID::RuneOfNova       */ SpellIcon::PentaStar,
 /* SpellID::RuneOfImmolation */ SpellIcon::PentaStar,
 /* SpellID::RuneOfStone      */ SpellIcon::PentaStar,
+/* SpellID::UltimateSacrifice */ SpellIcon::BloodStar,
 	// clang-format on
 };
 

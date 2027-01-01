@@ -428,7 +428,7 @@ bool TryHelysFirearmShot(Player &player, inv_body_loc hand, Point target)
 	},speed,unique,static_cast<unsigned>(ResonanceCooldown(profile.cooldown,rings)),rings,manaCost);
 	if (!fired) return false;
 	auto &trace = player.firearmTraces[index];
-	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1};
+	trace = {player.position.tile.x,player.position.tile.y,aim.end.x,aim.end.y,id,trace.serial+1,overchargeStep,clock.RotorMilliradians(id),unique && profile.element > 0};
 	player._pManaBase = two_fronts::rpg::SignedAdd(player._pMana, two_fronts::rpg::SignedSub(player._pMaxManaBase, player._pMaxMana));
 	RedrawComponent(PanelDrawComponent::Mana);
 	if (rings == 0 && item._iDurability != DUR_INDESTRUCTIBLE && item._iDurability > 0 && FlipCoin(FirearmWearFrequency(id))) {
@@ -3486,6 +3486,12 @@ void InitPlayer(Player &player, bool firstTime)
 	}
 
 	player._pAblSpells = GetSpellBitmask(GetPlayerStartingLoadoutForClass(player._pClass).skill);
+	// Shared utilities are innate skills for every class in the Helys ruleset.
+	if (HelysRpgMode()) {
+		EnsureHelysSpellData();
+		for (const auto &innate : two_fronts::SharedHelysInnates)
+			player._pAblSpells |= GetSpellBitmask(two_fronts::NativeSpell<SpellID>(innate.skill));
+	}
 	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
 		for (const auto &innate : two_fronts::Classes[0].innates)
 			player._pAblSpells |= GetSpellBitmask(two_fronts::NativeSpell<SpellID>(innate.skill));

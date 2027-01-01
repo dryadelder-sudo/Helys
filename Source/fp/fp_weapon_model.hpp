@@ -5,16 +5,61 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 #include <utility>
 
 namespace devilution::first_person {
 struct WeaponPoint { double x=0,y=0,z=0; };
-struct WeaponFace { std::array<WeaponPoint,3> points{}; uint8_t role=0; };
-struct WeaponModel { WeaponPoint pivot{}; std::vector<WeaponFace> faces; };
+struct WeaponFace { std::array<WeaponPoint,3> points{}; uint8_t role=0; bool rotor=false; };
+enum WeaponAttachment : unsigned { Chamber, Muzzle, Barrel0, Orb0=8, Grip=14, Trigger, Optic, BarrelPivot, AttachmentCount };
+struct WeaponModel {
+    WeaponPoint pivot{};
+    std::vector<WeaponFace> faces;
+    std::array<WeaponPoint,AttachmentCount> attachments{};
+    bool energy=false;
+    double orbRadius=0.;
+};
+inline bool ParseEnergyWeaponModel(const uint8_t *bytes,size_t size,WeaponModel &out)
+{
+    constexpr size_t header=8+AttachmentCount*12;
+    if(size<header)return false;
+    const auto u32=[](const uint8_t *p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+    const auto scalar=[&](const uint8_t *p){const uint32_t bits=u32(p);float v;std::memcpy(&v,&bits,sizeof(v));return double(v);};
+    const auto point=[&](const uint8_t *p){return WeaponPoint{scalar(p),scalar(p+4),scalar(p+8)};};
+    const auto valid=[](WeaponPoint p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::max({std::abs(p.x),std::abs(p.y),std::abs(p.z)})<=1.5;};
+    const auto n=u32(bytes+4);
+    if(!n||n>25000||size!=header+size_t(n)*37)return false;
+    WeaponModel candidate;
+    candidate.energy=true;
+    for(unsigned i=0;i<AttachmentCount;++i){
+        candidate.attachments[i]=point(bytes+8+i*12);
+        if(!valid(candidate.attachments[i]))return false;
+    }
+    candidate.pivot=candidate.attachments[Chamber];
+    candidate.faces.reserve(n);
+    for(unsigned i=0;i<n;++i){
+        const auto *p=bytes+header+i*37;
+        if(*p>6||(*p&3)==3)return false;
+        WeaponFace f{{point(p+1),point(p+13),point(p+25)},uint8_t(*p&3),bool(*p&4)};
+        for(auto v:f.points)if(!valid(v))return false;
+        candidate.faces.push_back(f);
+        if(f.role==2)for(const auto &v:f.points){
+            double nearest=10.;
+            for(unsigned j=0;j<6;++j){
+                const auto &c=candidate.attachments[Orb0+j];
+                nearest=std::min(nearest,std::hypot(v.x-c.x,v.z-c.z));
+            }
+            candidate.orbRadius=std::max(candidate.orbRadius,nearest);
+        }
+    }
+    out=std::move(candidate);return true;
+}
 inline bool ParseWeaponModel(const uint8_t *bytes,size_t size,WeaponModel &out)
 {
-    if(!bytes||size<12||bytes[0]!='H'||bytes[1]!='W'||bytes[2]!='M'||bytes[3]!='1')return false;
+    if(!bytes||size<12||bytes[0]!='H'||bytes[1]!='W'||bytes[2]!='M')return false;
+    if(bytes[3]=='2')return ParseEnergyWeaponModel(bytes,size,out);
+    if(bytes[3]!='1')return false;
     const auto u16=[](const uint8_t *p){return unsigned(p[0])|(unsigned(p[1])<<8);};
     const auto field=[&](const uint8_t *p){const int v=int(u16(p));return (v>=32768?v-65536:v)/16384.0;};
     const auto point=[&](const uint8_t *p){return WeaponPoint{field(p),field(p+2),field(p+4)};};
@@ -28,7 +73,7 @@ inline bool ParseWeaponModel(const uint8_t *bytes,size_t size,WeaponModel &out)
     for(unsigned i=0;i<n;++i){
         const auto *p=bytes+12+i*19;
         if(*p>2)return false;
-        WeaponFace f{{point(p+1),point(p+7),point(p+13)},*p};
+        WeaponFace f{{point(p+1),point(p+7),point(p+13)},*p,*p==1};
         for(auto v:f.points)if(!valid(v))return false;
         candidate.faces.push_back(f);
     }
@@ -48,21 +93,55 @@ inline WeaponPoint SpinWeaponPoint(WeaponPoint p,WeaponPoint pivot,double angle)
     const double c=std::cos(angle),s=std::sin(angle);
     return {pivot.x+x*c+z*s,p.y,pivot.z+z*c-x*s};
 }
-inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model,unsigned family,
-    int width,int height,double bob,double spin,bool zoom,double recoil=0,bool mirror=false)
+struct WeaponViewPose {
+    double scale, focal, offsetX, offsetY, offsetZ, yawC, yawS, pitchC, pitchS, bob;
+    int width,height;
+    bool mirror;
+    WeaponViewPose(unsigned family,int w,int h,double b,bool zoom,double recoil,bool mirrored,bool energetic=false)
+        : scale(std::array<double,3>{0.55,0.93,0.86}[family]), focal(h*1.05), offsetX(zoom?0.:.24),
+          offsetY(zoom?.82:std::array<double,3>{1.02,1.15,1.15}[family]),
+          offsetZ(zoom?-.25:std::array<double,3>{-.14,-.13,-.12}[family]),
+          bob(b),width(w),height(h),mirror(mirrored)
+    {
+        // Extended-arm FPS pose: move the energy mesh away from the
+        // camera and reduce inward/upward rotation. Preserve zoom and T1.
+        // T1 retains the exact accepted legacy pose.
+        if(energetic){
+            scale=zoom?.57:std::array<double,3>{.47,.75,.66}[family];
+            offsetX=zoom?0.:std::array<double,3>{.47,.60,.60}[family];
+            offsetY=zoom?1.30:std::array<double,3>{1.85,2.10,2.13}[family];
+            offsetZ=zoom?-.29:std::array<double,3>{-.28,-.30,-.28}[family];
+        }
+        const double yaw=energetic&&!zoom?-(.30-0.17453292519943295):std::atan2(-offsetX,4.-offsetY);
+        const double pitch=(energetic&&!zoom?.22:std::atan2(-offsetZ,4.-offsetY))+recoil;
+        yawC=std::cos(yaw);yawS=std::sin(yaw);pitchC=std::cos(pitch);pitchS=std::sin(pitch);
+    }
+    WeaponPoint Camera(WeaponPoint v) const
+    {
+        v={v.x,v.y*pitchC-v.z*pitchS,v.y*pitchS+v.z*pitchC};
+        WeaponPoint p{offsetX+scale*(v.x*yawC+v.y*yawS),offsetY+scale*(v.y*yawC-v.x*yawS),offsetZ+scale*v.z};
+        if(mirror)p.x=-p.x;
+        return p;
+    }
+    std::array<float,2> Screen(WeaponPoint p) const
+    {
+        return {float(width*.5+focal*p.x/p.y),float(height*.5-focal*p.z/p.y+bob)};
+    }
+};
+inline WeaponPoint WeaponAnchor(const WeaponModel &model,unsigned anchor,unsigned family,double spin)
 {
-    std::vector<WeaponScreenFace> result;
-    if(family>2||width<=0||height<=0)return result;
-    const double scale=std::array<double,3>{0.55,0.93,0.86}[family];
-    const double focal=height*1.05,offsetX=zoom?0.0:0.24;
-    // Keep the muzzle above the full HUD at 480p. Long models need a little
-    // extra forward clearance; zoom and the gameplay ray are unchanged.
-    const double offsetZ=zoom?-0.25:std::array<double,3>{-0.14,-0.13,-0.12}[family];
-    const double offsetY=zoom?0.82:std::array<double,3>{1.02,1.15,1.15}[family];
-    // The camera-local barrel points toward the common center ray at a finite convergence distance.
-    const double yaw=std::atan2(-offsetX, 4.0-offsetY);
-    const double pitch=std::atan2(-offsetZ, 4.0-offsetY);
-    const double c=std::cos(yaw),s=std::sin(yaw);
+    auto p=model.attachments[anchor];
+    if((family==2 && anchor>=Barrel0 && anchor<Orb0)||(family!=1 && anchor>=Orb0 && anchor<Grip))
+        p=SpinWeaponPoint(p,model.pivot,spin);
+    return p;
+}
+inline void ProjectWeaponModelInto(const WeaponModel &model,unsigned family,
+    int width,int height,double bob,double spin,bool zoom,double recoil,bool mirror,std::vector<WeaponScreenFace> &result)
+{
+    result.clear();
+    if(family>2||width<=0||height<=0)return;
+    const WeaponViewPose pose(family,width,height,bob,zoom,recoil,mirror,model.energy);
+    const double rotorC=std::cos(spin),rotorS=std::sin(spin);
     result.reserve(model.faces.size());
     for(const auto &face:model.faces){
         std::array<WeaponPoint,3> p{};
@@ -70,12 +149,13 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
         bool valid=true;
         for(unsigned i=0;i<3;++i){
             auto v=face.points[i];
-            if(face.role==1)v=SpinWeaponPoint(v,model.pivot,spin);
-            {const double cr=std::cos(pitch+recoil),sr=std::sin(pitch+recoil);v={v.x,v.y*cr-v.z*sr,v.y*sr+v.z*cr};}
-            p[i]={offsetX+scale*(v.x*c+v.y*s),offsetY+scale*(v.y*c-v.x*s),offsetZ+scale*v.z};
-            if(mirror)p[i].x=-p[i].x;
+            if(face.rotor){
+                const double x=v.x-model.pivot.x,z=v.z-model.pivot.z;
+                v={model.pivot.x+x*rotorC+z*rotorS,v.y,model.pivot.z+z*rotorC-x*rotorS};
+            }
+            p[i]=pose.Camera(v);
             if(p[i].y<=0.12){valid=false;break;}
-            f.points[i]={float(width*.5+focal*p[i].x/p[i].y),float(height*.5-focal*p[i].z/p[i].y+bob)};
+            f.points[i]=pose.Screen(p[i]);
             f.depth+=p[i].y/3;
             f.reciprocalDepth[i]=1.0/p[i].y;
         }
@@ -89,7 +169,19 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
         f.shade=uint8_t(std::clamp(int(7*std::abs((n.x*.35-n.y*.5+n.z*.79)/len)),0,7));
         result.push_back(f);
     }
+}
+inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model,unsigned family,
+    int width,int height,double bob,double spin,bool zoom,double recoil=0,bool mirror=false)
+{
+    std::vector<WeaponScreenFace> result;
+    ProjectWeaponModelInto(model,family,width,height,bob,spin,zoom,recoil,mirror,result);
     return result;
+}
+// Lower only the single, unzoomed pistol and sniper view models a little.
+inline double SingleWeaponVerticalOffset(unsigned family,int height,bool zoom,bool dual)
+{
+    if(zoom||dual||family>2)return 0.;
+    return height*std::array<double,3>{8.0/480.0,5.0/480.0,0.0}[family];
 }
 // Shrink both hands around screen center, then lift and separate them so the
 // front portions remain visible above the shared Overcharge HUD.

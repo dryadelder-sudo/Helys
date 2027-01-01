@@ -46,7 +46,17 @@ int main() {
         for (bool dual : {false,true}) for (bool mirror : {false,true}) {
             TestSurface hud {854,480};
             std::vector<float> z(hud.pixels.size());
-            auto faces=ProjectWeaponModel(model,family,hud.w(),hud.h(),0,0,false,0,mirror);
+            const auto vertical=SingleWeaponVerticalOffset(family,hud.h(),false,dual);
+            const auto baselineFaces=ProjectWeaponModel(model,family,hud.w(),hud.h(),0,0,false,0,mirror);
+            auto faces=ProjectWeaponModel(model,family,hud.w(),hud.h(),vertical,0,false,0,mirror);
+            assert(vertical==(dual ? 0. : std::array<double,3>{8.,5.,0.}[family]));
+            assert(SingleWeaponVerticalOffset(family,hud.h(),true,dual)==0.);
+            assert(baselineFaces.size()==faces.size());
+            for(size_t k=0;k<faces.size();++k) for(unsigned j=0;j<3;++j) {
+                assert(faces[k].points[j][0]==baselineFaces[k].points[j][0]);
+                assert(std::abs(faces[k].points[j][1]-baselineFaces[k].points[j][1]-vertical)<.001);
+                assert(faces[k].reciprocalDepth[j]==baselineFaces[k].reciprocalDepth[j]);
+            }
             for (auto &face:faces) {
                 if (dual) ApplyDualWeaponPose(face,hud.w(),hud.h(),mirror);
                 RasterWeaponFace(hud,face,7,z);

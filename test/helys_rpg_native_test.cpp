@@ -10,6 +10,7 @@
 #include "headless_mode.hpp"
 #include "items.h"
 #include "menu.h"
+#include "nthread.h"
 #include "loadsave.h"
 #include "pfile.h"
 #include "utils/paths.h"
@@ -21,6 +22,7 @@
 #include "tables/misdat.h"
 #include "tables/playerdat.hpp"
 #include "tables/spelldat.h"
+#include "two_fronts/sono_laser.hpp"
 
 using namespace devilution;
 using namespace devilution::two_fronts::rpg;
@@ -41,6 +43,22 @@ int main(int argc, char **argv)
     const std::filesystem::path saveDir(argv[1]);
     Require(std::filesystem::is_directory(saveDir) && std::filesystem::is_empty(saveDir),"save directory exists and is empty");
     HeadlessMode = true; // Disable error dialogs only.
+    // Marine cast animation distributes only the prefix before its action.
+    // The full FPS animation fraction must remain valid in later frames.
+    AnimationInfo castAnimation{};
+    castAnimation.setNewAnimation(std::nullopt,6,1,AnimationDistributionFlags::ProcessAnimationPending,0,3);
+    for (int tick=0;tick<5;++tick) {
+        castAnimation.processAnimation();
+        for (auto part:{0,64,127}) {
+            ProgressToNextGameTick=static_cast<uint8_t>(part);
+            const auto progress=castAnimation.getAnimationProgress();
+            Require(progress<=128,"cast progress is bounded at 100 percent");
+            if (castAnimation.currentFrame>=2)
+                Require(progress==(castAnimation.currentFrame*128+part)/6,"post-action animation follows native frame clock");
+        }
+    }
+    ProgressToNextGameTick=0;
+    std::cout << "[QA] Marine cast animation progress PASS\n";
     gbVanilla = gbIsSpawn = gbIsMultiplayer = gbIsHellfire = false;
     std::cout << "[QA] load core archives\n";
     LoadCoreArchives();
@@ -52,6 +70,15 @@ int main(int argc, char **argv)
     LoadPlayerDataFiles();
     std::cout << "[QA] load item data\n";
     LoadItemData();
+    std::cout << "[QA] native loaded firearms damage: all fifteen variants\n";
+    for (unsigned id=0;id<two_fronts::WeaponCount;++id) {
+        const auto mapping=ItemMappingIdsToIndices.find(20000+id);
+        Require(mapping!=ItemMappingIdsToIndices.end(),"firearm mapping present");
+        Item gun;
+        InitializeItem(gun,static_cast<_item_indexes>(mapping->second));
+        const auto *definition=two_fronts::FindFirearm(static_cast<two_fronts::StarterItem>(id));
+        Require(definition!=nullptr && gun._iMinDam==definition->minDamage && gun._iMaxDam==definition->maxDamage,"loaded base firearm matches agreed registry damage");
+    }
     std::cout << "[QA] initialize player fixtures\n";
     Players.resize(2);
     MyPlayer = &Players[0];
@@ -72,6 +99,54 @@ int main(int argc, char **argv)
     player.SpdList[0]._iSeed = 123456;
     Require(player.HasInfiniteBottle(),"native Bottle recognition");
     Require(player.DepositInfiniteBottle(6000000000LL),"wide Bottle deposit");
+
+    // Real game initialization and CastSpell (no isolated imitation of the skill).
+    std::cout << "[QA] all seven class innate skills and Ultimate Sacrifice\n";
+    Require(GetNumPlayerClasses()==7,"seven class tables loaded");
+    Require(IsValidSpell(SpellID::UltimateSacrifice),"sacrifice spell metadata loaded in Diablo assets");
+    Player &fixture=Players[1];
+    Player savedFixture=std::move(fixture);
+    for (unsigned id=0;id<7;++id) {
+        fixture={}; fixture._pClass=static_cast<HeroClass>(id);
+        fixture.setCharacterLevel(1); fixture.setLevel(1);
+        Require(!fixture.isOnActiveLevel(),"isolated innate test is outside active level");
+        InitPlayer(fixture,false);
+        for (auto spell:{SpellID::Identify,SpellID::Teleport,SpellID::Telekinesis,SpellID::TownPortal,SpellID::UltimateSacrifice})
+            Require((fixture._pAblSpells & GetSpellBitmask(spell))!=0,"shared innate present");
+        for (auto spell:{SpellID::Teleport,SpellID::Telekinesis,SpellID::TownPortal})
+            Require(fixture.GetSpellLevel(spell,SpellType::Skill)==15,"shared utility level 15");
+        if (fixture.IsTwoFrontsMarine()) {
+            Require((fixture._pAblSpells & GetSpellBitmask(SpellID::Healing))==0,"Marine no innate heal");
+            Require((fixture._pAblSpells & GetSpellBitmask(SpellID::TrapDisarm))==0,"Marine no innate disarm");
+        }
+        InitializeItem(fixture.SpdList[0], static_cast<_item_indexes>(item->second));
+        fixture.executedSpell.spellType=SpellType::Skill;
+        fixture.SetResourceValues({6400,6400,6400,6400,12800,12800,12800,12800});
+        Require(CheckSpell(fixture,SpellID::UltimateSacrifice,SpellType::Skill,true)==SpellCheckResult::Success,"sacrifice cast permitted");
+        CastSpell(fixture,SpellID::UltimateSacrifice,{},{},0);
+        Require(fixture._pHitPoints==3200 && fixture._pMana==12800 && fixture.infiniteBottleEnergy==2880,"real sacrifice overflow limited by sacrificed HP");
+        fixture.UseInfiniteBottle(DamageKind::Physical);
+        Require(fixture._pHitPoints==6080 && fixture.infiniteBottleEnergy==0,"bottle loop has ten percent loss");
+        fixture.SetResourceValues({3200,6400,3200,6400,0,12800,0,12800});
+        CastSpell(fixture,SpellID::UltimateSacrifice,{},{},0);
+        Require(fixture._pHitPoints==64 && fixture._pMana==12544,"low HP proportional recharge reserves one HP");
+        Require(CheckSpell(fixture,SpellID::UltimateSacrifice,SpellType::Skill,true)!=SpellCheckResult::Success,"cannot sacrifice final HP");
+        fixture.SetResourceValues({6400,6400,6400,6400,0,12800,0,12800});
+        CastSpell(fixture,SpellID::UltimateSacrifice,{},{},0);
+        Require(fixture._pHitPoints==3200 && fixture._pMana==12800 && fixture.infiniteBottleEnergy==0,"real direct mana recharge is uncapped");
+        fixture._pIFlags |= ItemSpecialEffect::NoMana;
+        Require(CheckSpell(fixture,SpellID::UltimateSacrifice,SpellType::Skill,true)!=SpellCheckResult::Success,"NoMana prevents sacrifice");
+        fixture._pIFlags &= ~ItemSpecialEffect::NoMana;
+        fixture.SetResourceValues({32000000,64000000,32000000,64000000,0,64000000,0,64000000});
+        CastSpell(fixture,SpellID::UltimateSacrifice,{},{},0);
+        Require(fixture._pHitPoints==64 && fixture._pMana==63999872,"million-HP cast retains exact fixed-point precision");
+        Item repair; repair._iMaxDur=84; repair._iDurability=1;
+        RepairItem(repair,1); Require(repair._iDurability==84 && repair._iMaxDur==84,"repair has no permanent drawback");
+        Item recharge; recharge._itype=ItemType::Staff; recharge._iSpell=SpellID::Firebolt; recharge._iMaxCharges=40; recharge._iCharges=1;
+        RechargeItem(recharge,fixture); Require(recharge._iCharges==40 && recharge._iMaxCharges==40,"recharge has no permanent drawback");
+        std::cout << "[QA] class " << id << " PASS\n";
+    }
+    fixture=std::move(savedFixture);
 
     // Real quick-use handler works with the bottle in inventory, not only in the belt.
     Player &local = *MyPlayer;

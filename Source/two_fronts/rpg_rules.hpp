@@ -118,6 +118,51 @@ constexpr Stat DamageWithBonuses(Stat base, Stat percent, Stat flat, Stat attrib
     return Positive(SignedAdd(SignedAdd(SignedAdd(base, SignedScale(base, percent, 100)), flat), attribute));
 }
 constexpr Stat Percent(Stat value, Stat rating) { return Scale(value, rating, 100).value; }
+
+// Exact floor(value * numerator / denominator) for a bounded 64-bit ratio.
+// Each intermediate remainder is below denominator before doubling/addition,
+// so uint64_t suffices even when denominator is INT64_MAX.
+constexpr Stat ScaleWideRatio(Stat value, Stat numerator, Stat denominator)
+{
+    if (value <= 0 || numerator <= 0 || denominator <= 0) return 0;
+    if (numerator >= denominator) return value;
+    const auto d = static_cast<std::uint64_t>(denominator);
+    const auto n = static_cast<std::uint64_t>(numerator);
+    const auto v = static_cast<std::uint64_t>(value);
+    std::uint64_t q = 0, r = 0;
+    for (int bit = 62; bit >= 0; --bit) {
+        q *= 2;
+        r *= 2;
+        if (r >= d) { r -= d; ++q; }
+        if ((v >> bit) & 1U) {
+            r += n;
+            if (r >= d) { r -= d; ++q; }
+        }
+    }
+    return static_cast<Stat>(q);
+}
+
+struct SacrificeResult { Stat hpCost; Stat manaGain; Stat bottleGain; unsigned rechargeBasisPoints; };
+// Reserve one full HP (64 fixed-point units). The energy yield is exact
+// down to the resource unit; basis points are diagnostic only. Overflow
+// goes directly to the bottle, never back into the sacrificed HP.
+// Bottle overflow is capped at half maximum mana and 90% of HP paid.
+// Refilling the sacrificed HP from that overflow alone must lose energy.
+constexpr SacrificeResult UltimateSacrifice(Stat hp, Stat maxHp, Stat mana, Stat maxMana, Stat bottleSpace = 0)
+{
+    if (maxHp <= 0 || hp <= 64 || maxMana <= 0) return {0, 0, 0, 0};
+    const Stat target = maxHp / 2;
+    const Stat paid = std::min(target, hp - 64);
+    if (paid == 0) return {0, 0, 0, 0};
+    const Stat numerator = paid == target ? maxHp : paid * 2;
+    const Stat generated = ScaleWideRatio(maxMana, numerator, maxHp);
+    const Stat manaGain = std::min(generated, maxMana - std::min(Positive(mana), maxMana));
+    const Stat overflow = generated - manaGain;
+    const Stat transferable = std::min({overflow, maxMana / 2, Percent(paid, 90)});
+    const Stat bottleGain = std::min(transferable, Positive(bottleSpace));
+    if (manaGain == 0 && bottleGain == 0) return {0, 0, 0, 0};
+    return {paid, manaGain, bottleGain, static_cast<unsigned>(ScaleWideRatio(10000, numerator, maxHp))};
+}
 // Helys single-player progression and combat policy.
 constexpr Stat BaseAttributeCap = 6'000'000'000LL;
 // Native packed item wValue is uint16_t. Keep stack and inventory sums

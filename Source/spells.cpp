@@ -71,6 +71,10 @@ void ClearReadiedSpell(Player &player)
 
 bool IsValidSpell(SpellID spl)
 {
+	if (spl == SpellID::UltimateSacrifice)
+		return HelysRpgMode() && static_cast<size_t>(spl) < SpellsData.size();
+	if (!gbIsHellfire && spl > SpellID::LastDiablo)
+		return false;
 	return spl > SpellID::Null && static_cast<size_t>(spl) < SpellsData.size();
 }
 
@@ -220,8 +224,27 @@ void EnsureValidReadiedSpell(Player &player)
 	}
 }
 
+namespace {
+two_fronts::rpg::SacrificeResult GetUltimateSacrificeTrade(const Player &player)
+{
+    using namespace two_fronts::rpg;
+    const Stat space = player.HasInfiniteBottle() ? MaxStat - Positive(player.infiniteBottleEnergy) : 0;
+    return UltimateSacrifice(player._pHitPoints, player._pMaxHP, player._pMana, player._pMaxMana, space);
+}
+
+bool CanUltimateSacrifice(const Player &player, SpellType type)
+{
+    return HelysRpgMode() && type == SpellType::Skill
+        && (player._pAblSpells & GetSpellBitmask(SpellID::UltimateSacrifice)) != 0
+        && !player.hasNoLife() && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)
+        && GetUltimateSacrificeTrade(player).hpCost != 0;
+}
+}
+
 SpellCheckResult CheckSpell(const Player &player, SpellID sn, SpellType st, bool manaonly)
 {
+    if (sn == SpellID::UltimateSacrifice && !CanUltimateSacrifice(player, st))
+        return SpellCheckResult::Fail_Busy;
 #ifdef _DEBUG
 	if (DebugGodMode)
 		return SpellCheckResult::Success;
@@ -243,6 +266,18 @@ SpellCheckResult CheckSpell(const Player &player, SpellID sn, SpellType st, bool
 void CastSpell(Player &player, SpellID spl, WorldTilePosition src, WorldTilePosition dst, int spllvl)
 {
     const auto type = player.executedSpell.spellType;
+    if (spl == SpellID::UltimateSacrifice) {
+        if (!CanUltimateSacrifice(player, type)) return;
+        using namespace two_fronts::rpg;
+        const auto trade = GetUltimateSacrificeTrade(player);
+        if (trade.hpCost == 0) return;
+        if (trade.bottleGain != 0 && !player.DepositInfiniteBottle(trade.bottleGain)) return;
+        SetPlayerHitPoints(player, player._pHitPoints - trade.hpCost);
+        player._pMana = std::min(player._pMaxMana, SignedAdd(player._pMana, trade.manaGain));
+        player._pManaBase = SignedAdd(player._pMana, SignedSub(player._pMaxManaBase, player._pMaxMana));
+        if (&player == MyPlayer) RedrawComponent(PanelDrawComponent::Mana);
+        return;
+    }
     const int step = IsOverchargeSpell(spl) ? player.spellOverchargeStep : two_fronts::overcharge::MinStep;
     const auto cost = GetSpellActionMana(player, spl, type, step);
     if (type == SpellType::Scroll && !CanUseScroll(player, spl)) return;

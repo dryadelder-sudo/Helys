@@ -216,6 +216,11 @@ set(devilutionx_assets
   two_fronts/mk3/motion/unarmed_idle.clx
   two_fronts/mk3/motion/unarmed_walk.clx
   two_fronts/models/CREDITS.txt
+  two_fronts/models/energy-models.json
+  two_fronts/models/energy-palette.txt
+  two_fronts/models/energy-revolver.hwm
+  two_fronts/models/energy-sniper.hwm
+  two_fronts/models/energy-gatling.hwm
   two_fronts/models/minigun-CC-BY-3.0.txt
   two_fronts/models/minigun.hwm
   two_fronts/models/pistol-CC-BY-4.0.txt

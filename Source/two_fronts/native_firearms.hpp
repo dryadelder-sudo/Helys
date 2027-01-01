@@ -35,6 +35,9 @@ struct FirearmShotTrace {
     int fromX=0,fromY=0,toX=0,toY=0;
     StarterItem item=StarterItem::WarriorBuckler;
     uint64_t serial=0;
+    int overchargeStep=10;
+    unsigned rotorMilliradians=0;
+    bool elemental=false;
 };
 
 struct FirearmInput {

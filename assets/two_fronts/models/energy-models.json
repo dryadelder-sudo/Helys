@@ -1,0 +1,83 @@
+{
+  "helys_revolver_v5.glb": {
+    "triangles": 14208,
+    "nodes": 24,
+    "source_sha256": "291d63dd06adbd7b5d4e8b8b2d34726c290cd433129bfc429b1a85267340fb2d",
+    "runtime_sha256": "b09e40962cc21cdb022f21fdb3ef435b369371bb7d0a855ff26c432930bff23a",
+    "source_scale": 0.6430868384123776,
+    "attachments": [
+      "chamber_pivot",
+      "muzzle",
+      "barrel_muzzle_0",
+      "barrel_muzzle_1",
+      "barrel_muzzle_2",
+      "barrel_muzzle_3",
+      "barrel_muzzle_4",
+      "barrel_muzzle_5",
+      "orb_0",
+      "orb_1",
+      "orb_2",
+      "orb_3",
+      "orb_4",
+      "orb_5",
+      "grip",
+      "trigger",
+      "optic",
+      "barrel_pivot"
+    ]
+  },
+  "helys_sniper_v3.glb": {
+    "triangles": 17024,
+    "nodes": 28,
+    "source_sha256": "f574fe361db568e250eb99924328e7979cb835d61698798f0b635aae155e4ddd",
+    "runtime_sha256": "faecc6589cfb9d9ac1fefe8f25db63d0a9593b5f8fedc43eb5b19609ed0d9902",
+    "source_scale": 0.34482757486713095,
+    "attachments": [
+      "chamber_pivot",
+      "muzzle",
+      "barrel_muzzle_0",
+      "barrel_muzzle_1",
+      "barrel_muzzle_2",
+      "barrel_muzzle_3",
+      "barrel_muzzle_4",
+      "barrel_muzzle_5",
+      "orb_0",
+      "orb_1",
+      "orb_2",
+      "orb_3",
+      "orb_4",
+      "orb_5",
+      "grip",
+      "trigger",
+      "optic",
+      "barrel_pivot"
+    ]
+  },
+  "helys_gatling_v2.glb": {
+    "triangles": 15744,
+    "nodes": 36,
+    "source_sha256": "b7f0f3f39a1c28cdd5e77770ccce031cb8b0b2a2ea37fa80e7eb38284f4c047b",
+    "runtime_sha256": "d88756c58898a624b0d08a67b61243f58ff3bceb6c9dabe38e320c91cc5495c1",
+    "source_scale": 0.4132231274684204,
+    "attachments": [
+      "chamber_pivot",
+      "muzzle",
+      "barrel_muzzle_0",
+      "barrel_muzzle_1",
+      "barrel_muzzle_2",
+      "barrel_muzzle_3",
+      "barrel_muzzle_4",
+      "barrel_muzzle_5",
+      "orb_0",
+      "orb_1",
+      "orb_2",
+      "orb_3",
+      "orb_4",
+      "orb_5",
+      "grip",
+      "trigger",
+      "optic",
+      "barrel_pivot"
+    ]
+  }
+}

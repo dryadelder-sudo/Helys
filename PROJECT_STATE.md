@@ -371,3 +371,42 @@ Overcharge is in the gameplay HUD above the belt (1.0–5.0x damage, unchanged m
 - [Native CPU QA #22](https://github.com/dryadelder-sudo/Helys/actions/runs/53095580965) SUCCESS on exact `f18211482ead732d61172d2bd3f2988e487026e2`; artifact 18383713287 ZIP SHA256 `9b2bad0261bebf93330cd0826a9dca1fe122a33cc94e021a97897b374d6f7dac`, inner tar SHA256 `28cec54f47a2bcfa1881071d51af723bf383cd861bf75343a0b9d54783041e8c`, SOURCE_SHA matched and Linux dependency check clear. Actual isolated copied Marine fixture, authorized local DIABDAT.MPQ, seed 12345, SDL offscreen/software/dummy audio, seven 854x480 full HUD captures, exit 0. No commercial MPQ or player save uploaded. Actual Overcharge 1.0x HUD visible; script equipped Photon Fang, Horizon, dual Photon Fang, sniper Lightbreaker and Gatling Solar Fury; native PM_BLOCK frame captured. Visual comparison against maintainer's three 1039x480 refs: pistol below desired position, sniper and Gatling too low/mostly covered by OC and bottom HUD, dual too low, ordinary and Horizon standby shields almost entirely hidden. Active Horizon block looks present; preserve it. Menu key sweep of #22 returned identical town frames; Godlike menu and OC adjustment still UNVERIFIED. Privately saved QA22 evidence: pistol https://chatgpt.com/library?file_id=libfile_e2dac5baf2408191805f55e984900227&account_id=personal ; sniper https://chatgpt.com/library?file_id=libfile_72aec984ca60819190731dd2a8e00c47&account_id=personal ; Gatling https://chatgpt.com/library?file_id=libfile_60fdf36fd4b08191a3e84ac8978709e5&account_id=personal ; dual https://chatgpt.com/library?file_id=libfile_10072e9080e08191b7bb31295ddcf407&account_id=personal ; active block https://chatgpt.com/library?file_id=libfile_124b402b24f481919a4cdcf15c044d01&account_id=personal .
 - Corrected candidate: unzoomed x=.24, family z=-.14/-.13/-.12 and depth=1.02/1.15/1.15; exact zoom unchanged. Dual pose y=.72*y+.17*h, separate each side symmetrically; ordinary shield standby bottom .80h, Horizon standby .82h; full block anchors unchanged. Original assets, combat ray, gameplay, signing and version unchanged. C++17 strict warnings + UBSan native production HWM projection/raster and Horizon portable tests PASS on all supplied models at 854x480, both hands and single/dual; single upper y229/255/260, dual y247/265/269, all >1000 actual projected/raster pixels above OC, center crosshair clear, preserved mirrored coverage and rotor. These are portable raster checks, NOT a new in-game capture. Debug-only frame script extends with key:esc/enter/up/down/left/right/[/] and state so subsequent native headless QA can drive menu and report real Overcharge setting. Native compile and menu capture pending.
 - NEXT: exact main source after this coherent correction; verify existing workflow_dispatch on its SHA, dispatch native QA exactly once if none (maintainer authorized). After QA is green and approx one hour since dispatch, verify new artifact SHA and run real 854x480 same isolated script, plus frame-driven OC and Godlike input/menu checks. Only on positive visual/gameplay HUD verification, dispatch Windows and Android once each; do not publish. No platform build dispatched on #22. Prior screenshot files remain private. User-authorized hourly automation tracks the corrected candidate.
+
+## Unified energy weapons — 2027-01-01 local WIP
+Maintainer-supplied three GLBs integrated in the FPS CPU renderer as shared
+HWM2 geometry, with original T1 assets kept. See [pokračuj.md](pokračuj.md)
+and [weapon model source and configuration](tools/weapon-models/README.md).
+No main commit, distribution or release build. Scope is visual; current
+gameplay Overcharge remains 1–5x, despite the broader visual parameter
+contract. Native/headless evidence and known limitations must be checked
+before release.
+
+Final-pose Linux native build and 12 real 854×480 full-HUD captures PASS;
+zero-to-full mana viewport, dual and shield captures reviewed. Numerical
+192-case contract and seven-class innate Sacrifice native QA PASS. Provisional
+palette T2/T3 differentiation, complete final-pose combat QA, ISO and device
+acceptance remain open. No commit or distribution. See latest pokračuj.md.
+
+Extended-arm energetic FPS pose: native compile, 12 projection/depth cases
+and real 854x480 HUD three-family/dual captures passed. Smaller apparent
+silhouette; maintainer visual approval pending. No commit/build distribution.
+
+Actual rendered-ray QA on approved extended-arm pose: all 16 captured paid
+shots have nonzero ray and muzzle flash (two each revolver and sniper,
+12 Gatling; four distinct Gatling barrel slots captured). Native compile and
+runtime exit 0. Depth clipping on four Gatling shots and tile-center rather
+than exact crosshair endpoint documented in pokračuj.md. No commit.
+
+Energy nonzoom yaw 7.2 degrees (10 outward) local candidate. Native build,
+projection and actual 854x480 idle renders PASS. Exact live native Sacrifice
+full/half/quarter HP casts and full-Bottle no-op PASS; visible mana light
+changes. Seven-class native integration (positive overflow) PASS. No commit.
+
+Maintainer approved 7.2-degree pose. T5 red ceramic/metal + gold energy,
+unified reticle-screen endpoint (native depth preserved); native compile,
+material/projection/reticle contracts and 10/10 live paid T5 ray frames
+reaching center pixel at 854x480 PASS. No commit or distribution.
+
+Maintainer authorized cumulative commit and Android-only candidate build.
+Android preflight: 7 FP hashes + 7 Python tests PASS. No Windows dispatch,
+no published release, platform/device acceptance remains separate.

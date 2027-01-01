@@ -61,10 +61,15 @@ int8_t AnimationInfo::getFrameToUseForRendering() const
 
 uint8_t AnimationInfo::getAnimationProgress() const
 {
-	int16_t ticksSinceSequenceStarted = std::max<int16_t>(0, ticksSinceSequenceStarted_);
+	if (numberOfFrames <= 0)
+		return 0;
+	int32_t ticksSinceSequenceStarted = std::max<int16_t>(0, ticksSinceSequenceStarted_);
 	int32_t tickModifier = tickModifier_;
 
-	if (relevantFramesForDistributing_ <= 0) {
+	// Distribution is only valid up to the action frame. Afterwards the
+	// original frame clock resumes (as in getFrameToUseForRendering).
+	// Applying the accelerated prefix to the entire cast overflows 100%.
+	if (relevantFramesForDistributing_ <= 0 || currentFrame >= relevantFramesForDistributing_) {
 		if (ticksPerFrame <= 0) {
 			Log("getAnimationProgress: Invalid ticksPerFrame {}", ticksPerFrame);
 			return 0;
@@ -76,10 +81,9 @@ uint8_t AnimationInfo::getAnimationProgress() const
 	}
 
 	const int32_t totalTicksForCurrentAnimationSequence = getProgressToNextGameTick() + ticksSinceSequenceStarted;
-	const int32_t progressInAnimationFrames = totalTicksForCurrentAnimationSequence * tickModifier;
-	const int32_t animationFraction = progressInAnimationFrames / numberOfFrames / baseValueFraction;
-	assert(animationFraction <= baseValueFraction);
-	return static_cast<uint8_t>(animationFraction);
+	const int64_t progressInAnimationFrames = static_cast<int64_t>(totalTicksForCurrentAnimationSequence) * tickModifier;
+	const int64_t animationFraction = progressInAnimationFrames / numberOfFrames / baseValueFraction;
+	return static_cast<uint8_t>(std::clamp<int64_t>(animationFraction, 0, baseValueFraction));
 }
 
 void AnimationInfo::setNewAnimation(OptionalClxSpriteList celSprite, int8_t numberOfFrames, int8_t ticksPerFrame, AnimationDistributionFlags flags /*= AnimationDistributionFlags::None*/, int8_t numSkippedFrames /*= 0*/, int8_t distributeFramesBeforeFrame /*= 0*/, uint8_t previewShownGameTickFragments /*= 0*/)

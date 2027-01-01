@@ -21,12 +21,23 @@ enum class InnateSkill : uint8_t {
 	TownPortal,
 	TrapDisarm,
 	StaffRecharge,
+	Identify,
+	UltimateSacrifice,
 };
 
 struct InnateDefinition {
 	InnateSkill skill;
 	uint8_t effectiveSpellLevel; // zero denotes a non-leveled utility skill
 };
+
+// Utilities shared by every class in the Helys ruleset, including Diablo mode.
+inline constexpr std::array<InnateDefinition, 5> SharedHelysInnates { {
+	{ InnateSkill::Identify, 0 },
+	{ InnateSkill::Teleport, 15 },
+	{ InnateSkill::Telekinesis, 15 },
+	{ InnateSkill::TownPortal, 15 },
+	{ InnateSkill::UltimateSacrifice, 0 },
+} };
 
 struct ClassDefinition {
 	ClassId id;
@@ -78,13 +89,13 @@ constexpr bool MarineHeavyShieldTalent(int64_t dexterity, int64_t vitality)
 inline constexpr std::array<ClassDefinition, 1> Classes { {
 	{ ClassId::PsionicMarine, "Psionic Marine", { {
 		{ InnateSkill::Repair, 0 },
-		{ InnateSkill::Healing, 15 },
 		{ InnateSkill::ManaShield, 15 },
 		{ InnateSkill::Teleport, 15 },
 		{ InnateSkill::Telekinesis, 15 },
 		{ InnateSkill::TownPortal, 15 },
-		{ InnateSkill::TrapDisarm, 0 },
 		{ InnateSkill::StaffRecharge, 0 },
+		{ InnateSkill::Identify, 0 },
+		{ InnateSkill::UltimateSacrifice, 0 },
 	} } },
 } };
 
@@ -129,8 +140,21 @@ constexpr SpellId NativeSpell(InnateSkill skill)
 		return SpellId::TrapDisarm;
 	case InnateSkill::StaffRecharge:
 		return SpellId::StaffRecharge;
+	case InnateSkill::Identify:
+		return SpellId::Identify;
+	case InnateSkill::UltimateSacrifice:
+		return SpellId::UltimateSacrifice;
 	}
 	return SpellId::Null;
+}
+
+template <typename SpellId>
+constexpr const InnateDefinition *FindSharedHelysInnate(SpellId spell)
+{
+	for (const auto &innate : SharedHelysInnates)
+		if (NativeSpell<SpellId>(innate.skill) == spell)
+			return &innate;
+	return nullptr;
 }
 
 template <typename SpellId>

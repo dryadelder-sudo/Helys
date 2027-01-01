@@ -8,6 +8,7 @@
  * so the handedness matches a y-down top-down map.
  */
 #include "fp/fp_view.hpp"
+#include "fp/fp_autotest.hpp"
 
 #include <algorithm>
 #include <unordered_map>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <sstream>
 #include <vector>
 
 #include "engine/light_tables.hpp"
@@ -51,6 +53,8 @@
 #include "utils/clx_decode.hpp"
 #include "two_fronts/horizon_render.hpp"
 #include "fp/fp_weapon_model.hpp"
+#include "fp/fp_weapon_energy.hpp"
+#include "two_fronts/helys_unique.hpp"
 #include "two_fronts/resonance.hpp"
 #include "two_fronts/native_gear.hpp"
 #include "utils/str_cat.hpp"
@@ -1109,19 +1113,28 @@ void DrawMeleeViewSprite(const Surface &out, ClxSprite sprite, double centerX, d
 }
 
 // Camera-local equipment; the world depth buffer and hitscan stay untouched.
-void DrawViewEquipment(const Surface &out, const Player &player)
+void DrawViewEquipment(const Surface &out, const Player &player, const Projection &proj, const std::vector<float> &worldDepth)
 {
     using namespace two_fronts;
     using namespace first_person;
     if (player._pmode == PM_DEATH || player.hasNoLife() || out.w() <= 0 || out.h() <= 0)
         return;
     static const auto models = [] {
-        std::array<WeaponModel, 3> result;
-        constexpr const char *paths[] = { "two_fronts/models/pistol.hwm", "two_fronts/models/sniper.hwm", "two_fronts/models/minigun.hwm" };
+        std::array<WeaponModel, 6> result;
+        constexpr const char *paths[] = { "two_fronts/models/pistol.hwm", "two_fronts/models/sniper.hwm", "two_fronts/models/minigun.hwm", "two_fronts/models/energy-revolver.hwm", "two_fronts/models/energy-sniper.hwm", "two_fronts/models/energy-gatling.hwm" };
         for (unsigned i = 0; i < result.size(); ++i) {
             const auto asset = LoadAsset(paths[i]);
             if (!asset || !ParseWeaponModel(reinterpret_cast<const uint8_t *>(asset->data.get()), asset->size, result[i]))
                 LogInfo("Helys FPS model unavailable: {}", paths[i]);
+        }
+        return result;
+    }();
+    static const auto presentation=[] {
+        EnergyPresentation result;
+        const auto asset=LoadAsset("two_fronts/models/energy-palette.txt");
+        if(asset){
+            std::istringstream stream(std::string(reinterpret_cast<const char *>(asset->data.get()),asset->size));
+            if(!ReadEnergyPresentation(stream,result))LogInfo("Helys energy palette invalid; using defaults");
         }
         return result;
     }();
@@ -1133,6 +1146,13 @@ void DrawViewEquipment(const Surface &out, const Player &player)
     static std::vector<float> equipmentDepth;
     equipmentDepth.assign(size_t(out.w()) * out.h(), 0.0F);
     NearestColor.Prepare();
+    static std::vector<WeaponScreenFace> projected;
+    struct ManaDisplay { const Player *owner=nullptr; uint32_t last=0; double shown=0.; };
+    static ManaDisplay display;
+    const auto now=SDL_GetTicks();
+    const double mana=ManaRatio(player._pMana,player._pMaxMana);
+    if(display.owner!=&player || now-display.last>1000) display={&player,now,mana};
+    else { display.shown=SmoothMana(display.shown,mana,now-display.last); display.last=now; }
     constexpr std::array<std::array<int,3>,5> tints {{ {{124,128,134}}, {{92,135,150}}, {{91,163,116}}, {{162,120,183}}, {{84,102,183}} }};
     static const auto identity = [] {
         std::array<uint8_t,256> result {};
@@ -1147,20 +1167,149 @@ void DrawViewEquipment(const Surface &out, const Player &player)
         const auto id = equipped[i];
         if (player.HelysEquipItem(item).kind == EquipKind::Horizon) continue;
         const bool mirror = i==1;
-        if (FindFirearm(id) && !models[Family(id)].faces.empty()) {
-            const unsigned family = Family(id);
-            const auto &clock = player.firearmClocks[i];
-            const double age = clock.ShotAgeMs(id);
-            const double recoil = age < 180.0 ? (family==0 ? .19 : family==1 ? .13 : .045) * std::sin(3.14159265359 * std::pow(age / 180.0, .45)) : 0.;
-            auto faces = ProjectWeaponModel(models[family], family, out.w(), out.h(), bob, clock.RotorMilliradians(id)/1000.0, zoom, recoil, mirror);
-            const auto &tint = tints[AudioTier(id)];
-            for (auto &face : faces) {
-                if (dual) ApplyDualWeaponPose(face, out.w(), out.h(), mirror);
-                const double k = .44 + .10 * face.shade;
-                const auto color = NearestColor(std::clamp(int(tint[0]*k),0,255), std::clamp(int(tint[1]*k),0,255), std::clamp(int(tint[2]*k),0,255));
-                RasterWeaponFace(out, face, color, equipmentDepth);
+        if (FindFirearm(id)) {
+            const unsigned family = Family(id), tier=AudioTier(id);
+            const auto &model=models[family+(tier>0?3:0)];
+            if (!model.faces.empty()) {
+                const auto &clock = player.firearmClocks[i];
+                const auto &trace = player.firearmTraces[i];
+                const unsigned age = clock.ShotAgeMs(id);
+                const double recoil = age < 180.0 ? (family==0 ? .19 : family==1 ? .13 : .045) * std::sin(3.14159265359 * std::pow(age / 180.0, .45)) : 0.;
+                const double weaponBob = bob + SingleWeaponVerticalOffset(family, out.h(), zoom, dual);
+                const double spin=family==0 && model.energy ? RevolverSpin(trace.item==id?trace.serial:0,age) : clock.RotorMilliradians(id)/1000.0;
+                ProjectWeaponModelInto(model,family,out.w(),out.h(),weaponBob,spin,zoom,recoil,mirror,projected);
+                const auto &tint=tints[tier];
+                const auto visual=WeaponEnergy(display.shown,player.GetOverchargeStep()/10.,age);
+                std::array<std::array<uint8_t,8>,3> colors{};
+                for(unsigned role=0;role<3;++role) for(unsigned shade=0;shade<8;++shade){
+                    EnergyRGB rgb{};
+                    if(model.energy) rgb=MaterialColor(presentation.palette[tier-1],visual,role,shade);
+                    else for(unsigned c=0;c<3;++c)rgb[c]=std::clamp(int(tint[c]*(.44+.10*shade)),0,255);
+                    colors[role][shade]=NearestColor(rgb[0],rgb[1],rgb[2]);
+                }
+                for(auto &face:projected){
+                    if(dual) ApplyDualWeaponPose(face,out.w(),out.h(),mirror);
+                    RasterWeaponFace(out,face,colors[face.role][face.shade],equipmentDepth);
+                }
+                if(model.energy) {
+                    const WeaponViewPose pose(family,out.w(),out.h(),weaponBob,zoom,recoil,mirror,true);
+                    const auto anchor=[&](unsigned index,double angle){
+                        auto p=pose.Camera(WeaponAnchor(model,index,family,angle));
+                        const auto screen=pose.Screen(p);
+                        WeaponScreenFace f;
+                        f.points[0]=screen;
+                        if(dual)ApplyDualWeaponPose(f,out.w(),out.h(),mirror);
+                        return std::array<double,3>{f.points[0][0],f.points[0][1],1./std::max(.12,p.y)};
+                    };
+                    const auto color=[&](EnergyRGB rgb,double k){
+                        for(auto &c:rgb)c=std::clamp(int(c*k),0,255);
+                        return NearestColor(rgb[0],rgb[1],rgb[2]);
+                    };
+                    // Bounded palette-space particle/line fallback. No allocations,
+                    // no game RNG, and no damage or collision side effects.
+                    const auto line=[&](auto from,auto to,uint8_t col,int radius,bool world=false, std::array<int,4>* debug=nullptr){
+                        const auto dx=to[0]-from[0],dy=to[1]-from[1];
+                        const int steps=std::clamp(int(std::max(std::abs(dx),std::abs(dy))),1,2*std::max(out.w(),out.h()));
+                        if(debug) (*debug)[2]=steps;
+                        for(int j=0;j<=steps;++j){
+                            const double t=double(j)/steps,inv=from[2]+(to[2]-from[2])*t;
+                            const int x=int(from[0]+dx*t),y=int(from[1]+dy*t);
+                            for(int yy=y-radius;yy<=y+radius;++yy)for(int xx=x-radius;xx<=x+radius;++xx){
+                                if(xx<0||xx>=out.w()||yy<0||yy>=out.h())continue;
+                                const auto idx=size_t(yy)*out.w()+xx;
+                                if(inv+.025<equipmentDepth[idx])continue;
+                                if(world && xx<proj.width && yy<proj.height && worldDepth[size_t(yy)*proj.width+xx]+.15<1./std::max(inv,.001))continue;
+                                *out.at(xx,yy)=col;
+                                if(debug){ ++(*debug)[0];if((*debug)[1]<0)(*debug)[1]=j;(*debug)[3]=j; }
+                            }
+                        }
+                    };
+                    const auto &palette=presentation.palette[tier-1];
+                    const double aura=visual.Aura();
+                    const auto rarity=player.HelysEquipItem(item).rarity;
+                    const auto series=rarity==EquipRarity::Godlike?UniqueSeries::SuperRare:rarity==EquipRarity::Tamed?UniqueSeries::Standard:UniqueSeries::None;
+                    // Current native firearm damage grants both elements only
+                    // through this unique profile (ordinary affixes aren't applied).
+                    const bool elemental=UniqueProfile(series).element>0;
+                    for(unsigned j=0;j<6;++j) {
+                        auto a=anchor(Orb0+j,spin),b=anchor(Orb0+(j+1)%6,spin);
+                        // Draw around the near sphere surface rather than through it.
+                        const double front=.14*std::min(a[2],b[2]);
+                        a[2]+=front;b[2]+=front;
+                        const double glow=std::max(aura,visual.pulse*.8);
+                        if(presentation.effectsQuality>0 && glow>.04){
+                            // Palette-compatible outer corona, independently
+                            // scaled by OC/shot pulse; the sphere color is untouched.
+                            const double radius=std::clamp(model.orbRadius*pose.scale*pose.focal*a[2]*(dual?.72:1.)*(1.12+.40*glow),3.,out.h()*.12);
+                            const unsigned segments=presentation.effectsQuality==2?16:8;
+                            auto prev=a;prev[0]+=radius;
+                            for(unsigned k=1;k<=segments;++k){
+                                auto next=a;
+                                const double angle=6.28318530718*k/segments;
+                                next[0]+=radius*std::cos(angle);next[1]+=radius*std::sin(angle);
+                                line(prev,next,color(palette.energy,glow*.65),presentation.effectsQuality==2?1:0);
+                                prev=next;
+                            }
+                        }
+                        if(presentation.effectsQuality>0 && elemental && mana>0.){
+                            auto mid=a;
+                            for(unsigned c=0;c<3;++c)mid[c]=(a[c]+b[c])*.5;
+                            mid[0]+=(int((trace.serial+j*13+age/30)%7)-3)*out.h()/480.;
+                            mid[1]-=4*out.h()/480.;
+                            line(a,mid,color({100,180,255},display.shown),0);
+                            line(mid,b,color({100,180,255},display.shown),0);
+                            auto spark=a;spark[1]-=(4+(j*7+age/20)%11)*out.h()/480.;
+                            spark[0]+=(int(j%3)-1)*3*out.h()/480.;
+                            line(a,spark,color({255,115,24},display.shown),0);
+                        }
+                    }
+                    // One visual ray reader for all energy tiers. The paid native
+                    // trace supplies native impact depth; screen endpoint is the reticle.
+                    // This is visual only, never a new hit test.
+                    if(age<100 && trace.serial && trace.item==id){
+                        const unsigned muzzle=family==2?unsigned(Barrel0)+unsigned(trace.serial%6):unsigned(Muzzle);
+                        auto a=anchor(muzzle,spin);
+                        const double dx=trace.toX+.5-proj.pos.x,dy=trace.toY+.5-proj.pos.y;
+                        const double distance=dx*proj.dir.x+dy*proj.dir.y;
+#ifdef _DEBUG
+                        std::array<int,4> rayDiag{0,-1,0,-1},flashDiag{0,-1,0,-1};
+                        std::array<double,3> rayEnd=a;
+#endif
+                        if(distance>.15){
+                            const int cx=out.w()/2,cy=out.h()/2;
+                            const double surfaceDepth=cx<proj.width && cy<proj.height
+                                ? worldDepth[size_t(cy)*proj.width+cx] : std::numeric_limits<double>::infinity();
+                            const auto end=ReticleRayEnd(out.w(),out.h(),distance,surfaceDepth);
+                            const auto shot=WeaponEnergy(1.,trace.overchargeStep/10.,age);
+                            const int radius=std::clamp(int(1.+shot.Aura()*(presentation.effectsQuality==2?5.:3.)),1,4);
+                            #ifdef _DEBUG
+                            rayEnd=end;
+                            line(a,end,color(palette.energy,.7+.3*shot.pulse),radius,true,&rayDiag);
+#else
+                            line(a,end,color(palette.energy,.7+.3*shot.pulse),radius,true);
+#endif
+                            if(presentation.effectsQuality>0 && trace.elemental){
+                                // Independent accents bend away from the core
+                                // between muzzle and reticle, but converge at
+                                // exactly the same endpoint.
+                                std::array<double,3> b{(a[0]+end[0])*.5,(a[1]+end[1])*.5,(a[2]+end[2])*.5};
+                                b[1]-=3;const auto electric=color({125,185,255},.85);
+                                line(a,b,electric,0,true);line(b,end,electric,0,true);
+                                b[1]+=6;const auto fire=color({255,115,24},.85);
+                                line(a,b,fire,0,true);line(b,end,fire,0,true);
+                            }
+                        }
+                        auto flash=a;flash[2]+=.08;
+                        #ifdef _DEBUG
+                        line(flash,flash,color(palette.energy,1.),std::clamp(int(2+visual.Aura()*5),2,7),false,&flashDiag);
+                        fp::AutotestRayFrame(i,family,trace.serial,muzzle,clock.RotorMilliradians(id),age,a[0],a[1],rayEnd[0],rayEnd[1],rayDiag[0],rayDiag[1],rayDiag[2],rayDiag[3],flashDiag[0]);
+#else
+                        line(flash,flash,color(palette.energy,1.),std::clamp(int(2+visual.Aura()*5),2,7));
+#endif
+                    }
+                }
+                continue;
             }
-            continue;
         }
         // Native equipment and a missing HWM use the already-equipped runtime
         // CLX as fallback; no native game assets are bundled or reconstructed.
@@ -1343,7 +1492,7 @@ void DrawFirstPersonView(const Surface &out)
 	lap(2);
 	DrawEntities(out, proj, zBuffer, &depthBuffer);
 	if (MyPlayer != nullptr)
-		DrawViewEquipment(out, *MyPlayer);
+		DrawViewEquipment(out, *MyPlayer, proj, depthBuffer);
 	lap(3);
 	if (timePhases) {
 		for (size_t i = 0; i < phase.size(); i++)

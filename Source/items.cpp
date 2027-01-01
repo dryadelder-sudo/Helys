@@ -634,7 +634,10 @@ void GetBookSpell(Item &item, int lvl)
 	if (lvl == 0)
 		lvl = 1;
 
-	int rv = GenerateRnd(static_cast<int32_t>(SpellsData.size())) + 1;
+	// Keep original seeded book/staff selection independent of the custom skill.
+	const size_t nativeSpellCount = std::min(SpellsData.size(),
+	    static_cast<size_t>(gbIsHellfire ? SpellID::LastHellfire : SpellID::LastDiablo) + 1);
+	int rv = GenerateRnd(static_cast<int32_t>(nativeSpellCount)) + 1;
 
 	if (gbIsSpawn && lvl > 5)
 		lvl = 5;
@@ -656,7 +659,7 @@ void GetBookSpell(Item &item, int lvl)
 			if (s == static_cast<int8_t>(SpellID::HealOther))
 				s = static_cast<int8_t>(SpellID::BloodStar);
 		}
-		if (static_cast<size_t>(s) == SpellsData.size())
+		if (static_cast<size_t>(s) == nativeSpellCount)
 			s = 1;
 	}
 	const std::string_view spellName = GetSpellData(bs).sNameText;
@@ -1346,7 +1349,10 @@ void GetStaffSpell(const Player &player, Item &item, int lvl, bool onlygood)
 	int l = lvl / 2;
 	if (l == 0)
 		l = 1;
-	int rv = GenerateRnd(static_cast<int32_t>(SpellsData.size())) + 1;
+	// Keep original seeded book/staff selection independent of the custom skill.
+	const size_t nativeSpellCount = std::min(SpellsData.size(),
+	    static_cast<size_t>(gbIsHellfire ? SpellID::LastHellfire : SpellID::LastDiablo) + 1);
+	int rv = GenerateRnd(static_cast<int32_t>(nativeSpellCount)) + 1;
 
 	if (gbIsSpawn && lvl > 10)
 		lvl = 10;
@@ -1364,7 +1370,7 @@ void GetStaffSpell(const Player &player, Item &item, int lvl, bool onlygood)
 			s = static_cast<int8_t>(SpellID::Telekinesis);
 		if (!gbIsMultiplayer && s == static_cast<int8_t>(SpellID::HealOther))
 			s = static_cast<int8_t>(SpellID::BloodStar);
-		if (static_cast<size_t>(s) == SpellsData.size())
+		if (static_cast<size_t>(s) == nativeSpellCount)
 			s = static_cast<int8_t>(SpellID::Firebolt);
 	}
 
@@ -5194,28 +5200,13 @@ void initItemGetRecords()
 	gnNumGetRecords = 0;
 }
 
-void RepairItem(Item &item, int lvl)
+void RepairItem(Item &item, int /*lvl*/)
 {
-	if (item._iDurability == item._iMaxDur) {
+	// Repair restores current durability without permanently degrading the item.
+	if (item._iMaxDur <= 0 || item._iDurability >= item._iMaxDur)
 		return;
-	}
 
-	if (item._iMaxDur <= 0) {
-		item.clear();
-		return;
-	}
-
-	int rep = 0;
-	do {
-		rep += lvl + GenerateRnd(lvl);
-		item._iMaxDur -= std::max(item._iMaxDur / (lvl + 9), 1);
-		if (item._iMaxDur == 0) {
-			item.clear();
-			return;
-		}
-	} while (rep + item._iDurability < item._iMaxDur);
-
-	item._iDurability = std::min<int>(item._iDurability + rep, item._iMaxDur);
+	item._iDurability = item._iMaxDur;
 }
 
 void RechargeItem(Item &item, Player &player)
@@ -5223,20 +5214,11 @@ void RechargeItem(Item &item, Player &player)
 	if (item._itype != ItemType::Staff || !IsValidSpell(item._iSpell))
 		return;
 
-	if (item._iCharges == item._iMaxCharges)
+	// Recharge restores charges without reducing their maximum.
+	if (item._iMaxCharges <= 0 || item._iCharges >= item._iMaxCharges)
 		return;
 
-	const int rechargeStrength = RandomIntBetween(1, player.getCharacterLevel() / GetSpellStaffLevel(item._iSpell));
-
-	do {
-		item._iMaxCharges--;
-		if (item._iMaxCharges == 0) {
-			return;
-		}
-		item._iCharges += rechargeStrength;
-	} while (item._iCharges < item._iMaxCharges);
-
-	item._iCharges = std::min(item._iCharges, item._iMaxCharges);
+	item._iCharges = item._iMaxCharges;
 
 	if (&player != MyPlayer)
 		return;

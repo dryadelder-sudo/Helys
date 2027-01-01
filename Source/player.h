@@ -761,11 +761,19 @@ public:
 
 	int GetInnateSpellLevel(SpellID spell) const
 	{
+		if (HelysRpgMode()) {
+			if (const auto *innate = two_fronts::FindSharedHelysInnate(spell))
+				return innate->effectiveSpellLevel;
+		}
 		return two_fronts::NativeInnateLevel(static_cast<uint8_t>(_pClass), spell);
 	}
 
 	int GetSpellLevel(SpellID spell, SpellType type) const
 	{
+		if (type == SpellType::Skill && HelysRpgMode()) {
+			if (const auto *innate = two_fronts::FindSharedHelysInnate(spell))
+				return innate->effectiveSpellLevel;
+		}
 		if (IsTwoFrontsMarine() && type == SpellType::Skill)
 			return GetInnateSpellLevel(spell);
 		return GetSpellLevel(spell);
