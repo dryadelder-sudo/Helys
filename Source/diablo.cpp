@@ -826,8 +826,7 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 		return;
 	}
 
-    // HUD view button consumes its own press/release before a weapon or movement input.
-    static bool viewModeMouseOwned = false;
+    // HUD Overcharge consumes its own press/release before gameplay input.
     static bool overchargeMouseOwned = false;
 #ifdef USE_SDL3
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) overchargeMouseOwned = false;
@@ -844,15 +843,6 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
     }
     if (overchargeMouseOwned && event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) {
         overchargeMouseOwned = false;
-        return;
-    }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
-        fp::SelectViewModeAt({ SDLC_EventButtonIntX(event), SDLC_EventButtonIntY(event) })) {
-        viewModeMouseOwned = true;
-        return;
-    }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT && viewModeMouseOwned) {
-        viewModeMouseOwned = false;
         return;
     }
 	if (fp::HandleEvent(event)) {

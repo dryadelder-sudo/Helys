@@ -40,8 +40,6 @@ using SdlEventType = uint8_t;
 #endif
 
 VirtualGamepadEventHandler Handler(&VirtualGamepadState);
-bool ViewModeFingerOwned = false;
-SDL_FingerID ViewModeFinger {};
 bool OverchargeFingerOwned = false;
 SDL_FingerID OverchargeFinger {};
 
@@ -204,7 +202,6 @@ bool HandleTouchEvent(const SDL_Event &event)
 #endif
 	) {
         fp::ResetTouchLook();
-        ViewModeFingerOwned = false;
         OverchargeFingerOwned = false;
 #ifdef __ANDROID__
         if (!IsDeactivateEvent(event)) {
@@ -244,16 +241,6 @@ bool HandleTouchEvent(const SDL_Event &event)
     if (IsFingerDown(event) && !OverchargeFingerOwned && SelectOverchargeHudAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
         OverchargeFingerOwned = true;
         OverchargeFinger = FingerId(event.tfinger);
-        return true;
-    }
-    // The mode buttons are independent of joystick and camera-look contacts.
-    if (IsFingerDown(event) && !ViewModeFingerOwned && fp::SelectViewModeAt(ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y))) {
-        ViewModeFinger = FingerId(event.tfinger);
-        ViewModeFingerOwned = true;
-        return true;
-    }
-    if (ViewModeFingerOwned && (IsFingerUp(event) || IsFingerMotion(event)) && FingerId(event.tfinger) == ViewModeFinger) {
-        if (IsFingerUp(event)) ViewModeFingerOwned = false;
         return true;
     }
     // The joystick and HUD get first refusal, including their captured finger's motion/up.

@@ -216,7 +216,7 @@ steps, each one frame apart:
 
 ```
 wait:N        lua:<console line>      shot:/path.ppm (first-person frame)
-iso:/path.ppm (original view; switch with lua:dev.fp.on(false) a few frames earlier)
+viewstate (log FPS activation; iso: and dev.fp.on(false) cannot enable 2D gameplay)
 bench:N       quit
 ```
 
@@ -239,13 +239,13 @@ Ready-made scripts:
 T=fp-tools/selftest
 TOGGLE=housemeshes $T/town_sweep.sh tag true "66,62 58,72"        # 4 views from each town spot
 LEVEL=2 SEED=4242 $T/dsweep.sh tag "55,42 54,37"                  # 4 views from each dungeon spot
-LEVEL=1 $T/dungeon_cmp.sh tag 777 "lua:dev.fp.teleport(48,32)"    # FP views + original iso view side by side
+LEVEL=1 $T/dungeon_cmp.sh tag 777 "lua:dev.fp.teleport(48,32)"    # four FP views side by side
 $T/levelsweep.sh tag 5 500 "47,26 29,88"                          # every quest active, labelled sheet out/tag_sheet.png
 HF=1 GAME=/path/to/old/devilutionx $T/levelsweep.sh old 21 2100 "71,51"   # the crypt, with another build
 ```
 The `.ppm` files can be opened directly, or turned into a contact sheet with Python/PIL (every script does this).
 
-**The working loop:** reproduce the issue with a fixed seed → shoot FP and iso views of the same spot → change the
+**The working loop:** reproduce the issue with a fixed seed → shoot FP views of the same spot from fixed angles → change the
 code → rebuild → shoot again → compare. Run a benchmark before committing:
 ```bash
 FP_PHASE_TIMES=1 fp-tools/selftest/headless.sh "lua:dev=require('devilutionx.dev');lua:dev.fp.on(true);lua:dev.fp.teleport(26,34);wait:8;bench:250;quit"
@@ -843,7 +843,7 @@ Landmarks (smithy, tavern, church, Adria's shack) are full models placed by hand
    - `posts`: wooden posts under an open roof.
    - `projective = true`: texture it by projecting its own iso art (best for buildings whose model matches the art
      closely, like the church). Otherwise it gets wall/thatch patches.
-7. Rebuild and look at it from 4–6 angles. Compare with `iso:`.
+7. Rebuild and look at it from 4–6 angles. Compare fixed-angle FPS captures.
 
 Landmarks wear the model's own textures by default (exported with texture coordinates in `landmarks.bin`, converted
 to the level palette and darkened by `TextureDim` in `QuantizeMeshTextures`, shaded by the sun in `MakeProjective`).
@@ -953,7 +953,7 @@ Texturing modes for structure faces (`AddStructureFace(..., mapping)`):
 
 **"Something looks wrong at spot X"**
 1. Ask for the level and seed (`dev.level.seed()`) and the tile shown in the HUD.
-2. Reproduce it with `dungeon_cmp.sh` or `dsweep.sh` and compare the FP view against the `iso` view.
+2. Reproduce it with `dungeon_cmp.sh` or `dsweep.sh` and compare fixed-angle FPS captures.
 3. Find what draws it:
    - Is the tile a wall (`tilemap`, `#`/`s`), a structure, or a sprite?
    - Turn features off one at a time with `dev.fp.*(false)`.

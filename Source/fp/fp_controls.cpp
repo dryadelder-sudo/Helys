@@ -561,7 +561,6 @@ bool HandleEvent(const SDL_Event &event)
 
 void ProcessFrame()
 {
-	UpdateFirstPersonActivation();
 	if (!IsFirstPersonActive()) {
 #ifndef USE_SDL1
 		TouchLook.Suspend();

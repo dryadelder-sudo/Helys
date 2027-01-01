@@ -35,7 +35,6 @@
 #include "diablo.h"
 #include "gmenu.h"
 #include "utils/display.h"
-#include "engine/demomode.h"
 #include "items.h"
 #include "monster.h"
 #include "objects.h"
@@ -65,7 +64,6 @@ namespace {
 
 bool FirstPersonActive = false;
 /** First person was switched on while the town's models were still being built: it comes on once they are. */
-bool ActivationPending = false;
 
 uint8_t Shade(uint8_t color, uint8_t light)
 {
@@ -1395,43 +1393,8 @@ bool IsFirstPersonActive()
 	return FirstPersonActive;
 }
 
-void ToggleFirstPerson()
-{
-    // Temporarily FPS-only in normal play; non-game demo path remains intact.
-    if (demo::IsRunning() || demo::IsRecording() || FirstPersonActive)
-        return;
-    if (IsTownBuilding()) {
-        ActivationPending = true;
-        return;
-    }
-    FirstPersonActive = true;
-    ResetViewState();
-}
-
-bool SelectViewModeAt(Point)
-{
-    return false;
-}
-
-void DrawViewModeButtons(const Surface &)
-{
-    // The disabled 2D and redundant FPS selector are not interactive.
-}
-
-void UpdateFirstPersonActivation()
-{
-    if (ActivationPending && !IsTownBuilding()) {
-        ActivationPending = false;
-        FinishTownBuild();
-        ToggleFirstPerson();
-    }
-}
-
 void ApplyStartView()
 {
-    if (FirstPersonActive || demo::IsRunning() || demo::IsRecording())
-        return;
-    ActivationPending = false;
     FirstPersonActive = true;
     ResetViewState();
 }

@@ -484,7 +484,7 @@ void DoLoad(interface_mode uMsg)
 		return;
 	}
 
-	if (uMsg == WM_DIABNEWGAME || uMsg == WM_DIABLOADGAME)
+	if (uMsg == WM_DIABNEWGAME || uMsg == WM_DIABLOADGAME || !fp::IsFirstPersonActive())
 		fp::ApplyStartView(); // before PrepareTown: the town is then built on the loading screen
 	fp::PrepareTown();
 

@@ -344,11 +344,12 @@ std::string DebugCmdFpLowWalls()
 
 std::string DebugCmdFpOn(bool enabled)
 {
-	fp::FinishTownBuild(); // at once, not once the town's models are built
-	fp::UpdateFirstPersonActivation();
-	if (fp::IsFirstPersonActive() != enabled)
-		fp::ToggleFirstPerson();
-	return enabled ? "First person on." : "First person off.";
+	if (!enabled)
+		return "2D gameplay disabled; FPS only.";
+	fp::FinishTownBuild();
+	if (!fp::IsFirstPersonActive())
+		fp::ApplyStartView();
+	return "First person on.";
 }
 
 std::string DebugCmdFpOperate(int x, int y)
@@ -601,7 +602,7 @@ sol::table LuaDevFirstPersonModule(sol::state_view &lua)
 	LuaSetDocFn(table, "sarcophagus", "(enabled: boolean)", "Use the dungeon kit's 3D sarcophagus model (default), or a box of its sprite.", &DebugCmdFpSarcophagus);
 	LuaSetDocFn(table, "townwarps", "(mask: number)", "Open the town's warps to the catacombs (1), the caves (2), hell (4): the town shows their entrances when entered again.", &DebugCmdFpTownWarps);
 	LuaSetDocFn(table, "operate", "(x: number, y: number)", "Operate the object at a tile, as a click on it does (open a sarcophagus, a door...).", &DebugCmdFpOperate);
-	LuaSetDocFn(table, "on","(enabled: boolean)", "Switch between first-person and the original view.", &DebugCmdFpOn);
+	LuaSetDocFn(table, "on","(enabled: boolean)", "FPS only; disabling first person is not supported.", &DebugCmdFpOn);
 	LuaSetDocFn(table, "buildings", "(enabled: boolean)", "Draw town houses as reconstructed 3D models (default) or flat billboards.", &DebugCmdFpBuildings);
 	return table;
 }

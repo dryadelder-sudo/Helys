@@ -1240,7 +1240,7 @@ void CalcFirstTilePosition(Point &position, Displacement &offset)
  * @param position First tile of view in dPiece coordinate
  * @param offset Amount to offset the rendering in screen space
  */
-void DrawGame(const Surface &fullOut, Point position, Displacement offset)
+[[maybe_unused]] void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 {
 	// Limit rendering to the view area
 	const Surface &out = !HelysWorldZoomed()
@@ -1324,20 +1324,17 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
  * @param out Buffer to render to
  * @param startPosition Center of view in dPiece coordinates
  */
-void DrawView(const Surface &out, Point startPosition)
+void DrawView(const Surface &out, Point /*startPosition*/)
 {
 #ifdef _DEBUG
 	DebugCoordsMap.clear();
 #endif
-	Displacement offset = {};
+	// FPS is the sole gameplay renderer, including legacy saves and demos.
+	if (!fp::IsFirstPersonActive())
+		fp::ApplyStartView();
 	fp::AutotestTick();
-	if (fp::IsFirstPersonActive()) {
-		UpdateMissilesRendererData();
-		fp::DrawFirstPersonView(out.subregionY(0, gnViewportHeight));
-	} else {
-		CalcFirstTilePosition(startPosition, offset);
-		DrawGame(out, startPosition, offset);
-	}
+	UpdateMissilesRendererData();
+	fp::DrawFirstPersonView(out.subregionY(0, gnViewportHeight));
 	if (AutomapActive) {
 		DrawAutomap(out.subregionY(0, gnViewportHeight));
 	}
@@ -1411,8 +1408,6 @@ void DrawView(const Surface &out, Point startPosition)
 #endif
 	DrawItemNameLabels(out);
 	DrawMonsterHealthBar(out);
-	if (!fp::IsFirstPersonActive())
-		DrawFloatingNumbers(out, startPosition, offset);
 
 	if (IsPlayerInStore() && !qtextflag)
 		DrawSText(out);
@@ -1924,7 +1919,6 @@ void DrawAndBlit()
 		DrawPartyMemberInfoPanel(out);
 
 	DrawOverchargeHud(out);
-	fp::DrawViewModeButtons(out);
 	DrawCursor(out);
 
 	DrawFPS(out);

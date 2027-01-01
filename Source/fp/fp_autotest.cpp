@@ -17,7 +17,7 @@
  *   raycapture:N:PATH capture N distinct paid rendered rays with full HUD; bounded wait
  *   lua:CODE          run a Lua console line (CODE may contain ':' but not ';')
  *   shot:PATH         render the first-person view into a PPM file
- *   iso:PATH          save the previous frame as drawn by the original view (switch it on a few frames earlier)
+ *   iso:PATH          rejected: FPS-only gameplay
  *   frame:PATH        save the full previous framebuffer, including the HUD
  *   horizonface:N    face one of 8 native directions using the real standing animation (any equipment)
  *   blockframe:PATH   initiate native block animation and capture that exact completed frame (visual QA)
@@ -356,6 +356,8 @@ void AutotestTick()
         const bool tamedRejected = !SpawnHelysGodlikeItem(21015);
         LogInfo("autotest godlikecheck summary={}/{} full_inventory={} tamed_rejected={}",
             passed, two_fronts::hud::GodlikeMappings.size(), fullOk, tamedRejected);
+    } else if (step == "viewstate") {
+        LogInfo("autotest viewstate fps={}", IsFirstPersonActive());
     } else if (step == "levelstate") {
         LogInfo("autotest levelstate hf={} level={} setlevel={} setlvlnum={} type={}",
             gbIsHellfire, currlevel, setlevel, static_cast<int>(setlvlnum), static_cast<int>(leveltype));
@@ -376,7 +378,7 @@ void AutotestTick()
 		BenchTotal = BenchFrames = std::atoi(step.c_str() + 6);
 		BenchStart = SDL_GetTicks();
 	} else if (step.rfind("iso:", 0) == 0) {
-		WriteIsoShot(step.substr(4));
+		LogInfo("autotest iso rejected: FPS-only gameplay");
 	} else if (step.rfind("frame:", 0) == 0) {
 		WriteIsoShot(step.substr(6), true);
 	} else if (step.rfind("horizonface:", 0) == 0) {
