@@ -43,6 +43,7 @@ android {
 		}
 	}
     sourceSets.main.assets.srcDir 'src/main/helys-notices'
+    sourceSets.main.assets.srcDir 'src/main/helys-mod-assets'
 	namespace 'org.diasurgical.devilutionx'
 	buildFeatures {
 		buildConfig true

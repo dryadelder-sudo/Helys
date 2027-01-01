@@ -3564,13 +3564,10 @@ bool CanSpawnHelysGodlike()
 bool SpawnHelysGodlikeItem(int mapping)
 {
     using namespace two_fronts;
-    if (!CanSpawnHelysGodlike() || !hud::IsGodlikeMapping(mapping) || ActiveItemCount >= MAXITEMS)
+    if (!CanSpawnHelysGodlike() || !hud::IsGodlikeMapping(mapping))
         return false;
     const auto target = UniqueItemMappingIdsToIndices.find(mapping);
     if (target == UniqueItemMappingIdsToIndices.end())
-        return false;
-    const auto spot = FindClosestValidPosition(ItemSpaceOk, MyPlayer->position.tile, 1, 50);
-    if (!spot)
         return false;
     for (size_t i = 0; i < AllItemsList.size(); ++i) {
         if (!IsItemAvailable(static_cast<int>(i)) || SelectNativeUniqueMapping(AllItemsList[i].iMappingId, UniqueSeries::SuperRare) != mapping)
@@ -3598,19 +3595,20 @@ bool SpawnHelysGodlikeItem(int mapping)
             if (recreated._iMagical != ITEM_QUALITY_UNIQUE || recreated._iUid != item._iUid)
                 continue;
             SetRndSeed(previousSeed);
-            const int ii = AllocateItem();
-            Items[ii] = std::move(item);
-            auto &spawned = Items[ii];
-            spawned.position = *spot;
-            dItem[spot->x][spot->y] = ii + 1;
-            SetupItem(spawned);
-            spawned._iIdentified = true;
-            NetSendCmdPItem(false, CMD_SPAWNITEM, spawned.position, spawned);
+            item._iIdentified = true;
+            item.updateRequiredStatsCacheForPlayer(*MyPlayer);
+            if (!AutoPlaceItemInInventory(*MyPlayer, item)) {
+                LogInfo("HELYS Godlike picker: inventory full for mapping {}", mapping);
+                return false;
+            }
+            LogInfo("HELYS Godlike picker: added {} to inventory (mapping {})", item._iIName, mapping);
             return true;
         }
         SetRndSeed(previousSeed);
+        LogWarn("HELYS Godlike picker: no recreatable seed for mapping {}", mapping);
         return false;
     }
+    LogWarn("HELYS Godlike picker: base mapping not found for {}", mapping);
     return false;
 }
 

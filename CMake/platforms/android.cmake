@@ -23,6 +23,8 @@ set(DEVILUTIONX_SYSTEM_BZIP2 OFF)
 # Package the assets with the APK.
 set(BUILD_ASSETS_MPQ OFF)
 set(DEVILUTIONX_ASSETS_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/android-project/app/src/main/assets")
+# Keep generated mod assets separate from the core asset trim target.
+set(DEVILUTIONX_MODS_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/android-project/app/src/main/helys-mod-assets/mods")
 
 # Disable sanitizers. They're not supported out-of-the-box.
 set(ASAN OFF)

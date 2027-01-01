@@ -57,6 +57,8 @@
 #include "player.h"
 #include "inv.h"
 #include "items.h"
+#include "tables/itemdat.h"
+#include "two_fronts/helys_hud.hpp"
 #include "utils/log.hpp"
 #include "utils/ui_fwd.h"
 
@@ -124,7 +126,8 @@ void MenuScriptThread(std::string script)
         } else {
             const auto key = token == "enter" ? SDLK_RETURN : token == "esc" ? SDLK_ESCAPE :
                 token == "up" ? SDLK_UP : token == "down" ? SDLK_DOWN :
-                token == "left" ? SDLK_LEFT : token == "right" ? SDLK_RIGHT : SDLK_UNKNOWN;
+                token == "left" ? SDLK_LEFT : token == "right" ? SDLK_RIGHT :
+            token == "i" ? SDLK_i : token == "q" ? SDLK_q : token == "f2" ? SDLK_F2 : SDLK_UNKNOWN;
             if (key != SDLK_UNKNOWN) PushMenuKey(key);
             else LogInfo("autotest unknown menu command: {}", token);
         }
@@ -229,6 +232,7 @@ void AutotestTick()
         const auto key = token == "enter" ? SDLK_RETURN : token == "esc" ? SDLK_ESCAPE :
             token == "up" ? SDLK_UP : token == "down" ? SDLK_DOWN :
             token == "left" ? SDLK_LEFT : token == "right" ? SDLK_RIGHT :
+            token == "i" ? SDLK_i : token == "q" ? SDLK_q : token == "f2" ? SDLK_F2 :
             token == "[" ? SDLK_LEFTBRACKET : token == "]" ? SDLK_RIGHTBRACKET : SDLK_UNKNOWN;
         if (key != SDLK_UNKNOWN) {
             PushMenuKey(key);
@@ -319,6 +323,47 @@ void AutotestTick()
         if(sep!=std::string::npos){
             RayRemaining=unsigned(std::clamp(std::atoi(step.c_str()+11),1,24));
             RayPrefix=step.substr(sep+1);RayFrames=RayCaptured=0;RayLastSerial={};RayReady=false;
+        }
+    } else if (step == "godlikecheck" && !gbIsMultiplayer && MyPlayer != nullptr) {
+        // Disposable single-player QA fixture only. Use the actual picker action
+        // and inventory insertion, then remove only the newly added item.
+        auto &p = *MyPlayer;
+        unsigned passed = 0;
+        for (const int mapping : two_fronts::hud::GodlikeMappings) {
+            const int count = p._pNumInv;
+            const int floor = ActiveItemCount;
+            const auto target = UniqueItemMappingIdsToIndices.find(mapping);
+            const bool spawned = SpawnHelysGodlikeItem(mapping);
+            const bool ok = spawned && p._pNumInv == count + 1 && ActiveItemCount == floor
+                && target != UniqueItemMappingIdsToIndices.end()
+                && p.InvList[count]._iUid == target->second
+                && p.InvList[count]._iMagical == ITEM_QUALITY_UNIQUE
+                && p.InvList[count]._iIdentified;
+            LogInfo("autotest godlikecheck mapping={} success={} count={} -> {} floor={} -> {}",
+                mapping, ok, count, p._pNumInv, floor, ActiveItemCount);
+            if (p._pNumInv == count + 1)
+                p.RemoveInvItem(count);
+            passed += ok;
+        }
+        // Real insertion must fail harmlessly if no inventory slot is free.
+        auto grid = std::to_array(p.InvGrid);
+        std::fill(std::begin(p.InvGrid), std::end(p.InvGrid), int8_t{1});
+        const int before = p._pNumInv;
+        const int floor = ActiveItemCount;
+        const bool rejected = !SpawnHelysGodlikeItem(two_fronts::hud::GodlikeMappings.front());
+        std::copy(grid.begin(), grid.end(), std::begin(p.InvGrid));
+        const bool fullOk = rejected && p._pNumInv == before && ActiveItemCount == floor;
+        const bool tamedRejected = !SpawnHelysGodlikeItem(21015);
+        LogInfo("autotest godlikecheck summary={}/{} full_inventory={} tamed_rejected={}",
+            passed, two_fronts::hud::GodlikeMappings.size(), fullOk, tamedRejected);
+    } else if (step == "levelstate") {
+        LogInfo("autotest levelstate hf={} level={} setlevel={} setlvlnum={} type={}",
+            gbIsHellfire, currlevel, setlevel, static_cast<int>(setlvlnum), static_cast<int>(leveltype));
+    } else if (step == "inventory") {
+        LogInfo("autotest inventory count={} floor={}", MyPlayer->_pNumInv, ActiveItemCount);
+        for (int i = 0; i < MyPlayer->_pNumInv; ++i) {
+            const auto &item = MyPlayer->InvList[i];
+            LogInfo("autotest inventory item={} uid={} identified={}", item._iIName, static_cast<int>(item._iUid), item._iIdentified);
         }
     } else if (step == "resources") {
         const auto &p = *MyPlayer;

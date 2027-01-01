@@ -256,6 +256,10 @@ void LuaReloadActiveMods()
 		RunScript(CreateLuaSandbox(), packageName, /*optional=*/true);
 	}
 
+	// Never silently enter basic Diablo when the selected Hellfire mod did not load.
+	if (std::find(modnames.begin(), modnames.end(), std::string_view("hf")) != modnames.end() && !gbIsHellfire)
+		app_fatal("Hellfire was selected but the internal hf mod failed to load.");
+
 	for (const tl::function_ref<void()> handler : IsModChangeHandlers) {
 		handler();
 	}

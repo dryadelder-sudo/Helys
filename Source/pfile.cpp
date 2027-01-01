@@ -78,7 +78,7 @@ char hero_names[MAX_CHARACTERS][PlayerNameLength];
 std::string_view GetSaveExtension()
 {
 	const std::string_view modExtension = GetActiveModSaveExtension();
-	return modExtension.empty() ? std::string_view("sv") : modExtension;
+	return modExtension.empty() ? std::string_view(gbIsHellfire ? "hsv" : "sv") : modExtension;
 }
 
 std::string GetSavePath(uint32_t saveNum, std::string_view savePrefix = {})

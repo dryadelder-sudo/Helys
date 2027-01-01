@@ -1385,6 +1385,7 @@ void DiabloInit()
 
 	if (wasHellfireDiscovered) {
 		UiSelStartUpGameOption();
+		gbIsHellfireSaveGame = gbIsHellfire;
 		if (!gbIsHellfire) {
 			// Reinitialize the UI Elements because we changed the game
 			UnloadUiGFX();

@@ -29,6 +29,7 @@
 #include "loadsave.h"
 #include "multi.h"
 #include "options.h"
+#include "plrmsg.h"
 #include "pfile.h"
 #include "qol/floatingnumbers.h"
 #include "utils/language.h"
@@ -258,8 +259,9 @@ template <size_t Row> void GamemenuGodlikeSpawn(bool bActivate)
     if (index >= two_fronts::hud::GodlikeMappings.size()) return;
     if (SpawnHelysGodlikeItem(two_fronts::hud::GodlikeMappings[index])) {
         gamemenu_off();
+        EventPlrMsg("Godlike item added to inventory");
     } else {
-        GodlikeLabels[Row] = "No room / retry";
+        GodlikeLabels[Row] = "Unable to add / retry";
         sgGodlikeMenu[Row].pszStr = GodlikeLabels[Row].c_str();
     }
 }

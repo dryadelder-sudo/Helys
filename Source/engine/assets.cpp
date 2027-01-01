@@ -40,6 +40,9 @@
 namespace devilution {
 
 std::vector<std::string> OverridePaths;
+#if defined(__ANDROID__) && !defined(TERMUX) && !defined(UNPACKED_MPQS)
+static bool BundledHellfireActive = false;
+#endif
 std::map<int, MpqArchiveT, std::greater<>> MpqArchives;
 bool HasHellfireMpq;
 bool IsAssetIntegrityViolated = false;
@@ -213,6 +216,17 @@ AssetRef FindAsset(std::string_view filename)
 			}
 		}
 	}
+
+#if defined(__ANDROID__) && !defined(TERMUX)
+	// APK assets are not filesystem directories. Load the active bundled Hellfire
+	// overlay through SDL before the original game archives and core assets.
+	if (BundledHellfireActive) {
+		const std::string modPath = "mods/hf/" + relativePath;
+		result.directHandle = SDL_IOFromFile(modPath.c_str(), "rb");
+		if (result.directHandle != nullptr)
+			return result;
+	}
+#endif
 
 	// Look for the file in all the MPQ archives:
 	if (FindMpqFile(filename, &result.archive, &result.hashIndex)) {
@@ -592,6 +606,9 @@ void LoadHellfireArchives()
 void UnloadModArchives()
 {
 	OverridePaths.clear();
+#if defined(__ANDROID__) && !defined(TERMUX) && !defined(UNPACKED_MPQS)
+	BundledHellfireActive = false;
+#endif
 
 #ifndef UNPACKED_MPQS
 	for (auto it = MpqArchives.begin(); it != MpqArchives.end();) {
@@ -692,10 +709,28 @@ ModManifest ReadModManifestByName(std::string_view name)
 	}
 
 #ifndef UNPACKED_MPQS
+
 	// Packed mod archive.
 	std::expected<ModManifest, int32_t> manifest = ReadPackedModManifest(searchPaths, name);
 	if (manifest.has_value())
 		return std::move(*manifest);
+#if defined(__ANDROID__) && !defined(TERMUX)
+	if (name == "hf") {
+		SDL_IOStream *file = SDL_IOFromFile("mods/hf/manifest.ini", "rb");
+		if (file != nullptr) {
+			const auto size = SDL_GetIOSize(file);
+			std::string contents;
+			if (size > 0 && size <= 65536) {
+				contents.resize(static_cast<size_t>(size));
+				if (SDL_ReadIO(file, contents.data(), contents.size()) != contents.size())
+					contents.clear();
+			}
+			SDL_CloseIO(file);
+			if (!contents.empty())
+				return ParseModManifest(contents);
+		}
+	}
+#endif
 #endif
 
 	return {};
@@ -760,9 +795,31 @@ void LoadModArchives(std::span<const std::string_view> modnames)
 			ModIdentifier &mod = RegisterPackedModIdentifier(modname, loadedPath.c_str());
 			ReadLoadedModManifest(mod, priority);
 		} else if (!hasLooseOverride[i]) {
+#if !defined(__ANDROID__)
+			// --data-dir may point at external game data while the shipped
+			// loose Hellfire overlay remains beside the executable's assets.
+			if (modname == "hf") {
+				const std::string shipped = StrCat(paths::AssetsPath(), ".." DIRECTORY_SEPARATOR_STR "mods" DIRECTORY_SEPARATOR_STR "hf" DIRECTORY_SEPARATOR_STR);
+				if (DirectoryExists(shipped)) {
+					OverridePaths.insert(OverridePaths.end() - 1, shipped);
+					++priority;
+					continue;
+				}
+			}
+#endif
 			// Neither a packed MPQ nor a loose override directory: this mod resolves purely
 			// from core archives (a built-in), so it is provenance-whitelisted.
 			RegisterBuiltinModIdentifier(modname);
+#if defined(__ANDROID__) && !defined(TERMUX)
+			if (modname == "hf") {
+				SDL_IOStream *script = SDL_IOFromFile("mods/hf/lua/mods/hf/init.lua", "rb");
+				if (script != nullptr) {
+					SDL_CloseIO(script);
+					BundledHellfireActive = true;
+					ActiveModIdentifiers.back().manifest = ReadModManifestByName("hf");
+				}
+			}
+#endif
 		}
 #endif
 		priority++;

@@ -65,6 +65,14 @@ jobs:
           with ZipFile('unsigned.apk') as z:
               assert {p.split('/')[1] for p in z.namelist() if p.startswith('lib/') and p.endswith('.so')} == {'arm64-v8a'}
               assert 'assets/redistribution/DEPENDENCIES.json' in z.namelist()
+              from pathlib import Path
+              hf_files = [f for f in Path('mods/hf').rglob('*') if f.is_file() and f.name != 'effects-unused.tsv']
+              assert len(hf_files) == 24
+              for f in hf_files:
+                  n = 'assets/mods/hf/' + f.relative_to('mods/hf').as_posix()
+                  assert n in z.namelist(), f'Missing Hellfire overlay: {n}'
+                  assert z.read(n) == f.read_bytes(), f'Mismatched Hellfire overlay: {n}'
+
               assert not any(p.lower().endswith(('.mpq','.p12','.pfx','.jks','.keystore')) for p in z.namelist())
           PY
           sha256sum unsigned.apk > unsigned.sha256

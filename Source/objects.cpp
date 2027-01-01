@@ -9,11 +9,13 @@
 #include <ctime>
 #include <expected>
 #include <string>
+#include <vector>
 
 #include <algorithm>
 
 #include "DiabloUI/ui_flags.hpp"
 #include "automap.h"
+#include "appfat.h"
 #include "cursor.h"
 #include "cursor_defs.hpp"
 #ifdef _DEBUG
@@ -110,11 +112,10 @@ enum {
 
 int trapid;
 int trapdir;
-OptionalOwnedClxSpriteList pObjCels[40];
-object_graphic_id ObjFileList[40];
+// One slot per graphic ID; loaded sprite ownership remains stable until level teardown.
+std::vector<OptionalOwnedClxSpriteList> pObjCels;
 /** Specifies the number of active objects. */
 int leverid;
-int numobjfiles;
 
 /** Specifies the X-coordinate delta between barrels. */
 int bxadd[8] = { -1, 0, 1, -1, 1, -1, 0, 1 };
@@ -677,6 +678,28 @@ void AddCryptObject(Object &object, int a2)
 	object._oVar4 = object._oAnimFrame + 1;
 }
 
+std::expected<void, std::string> EnsureObjectGraphic(object_graphic_id id, uint16_t width)
+{
+	if (id >= ObjMasterLoadList.size())
+		return std::unexpected("Invalid object graphic ID");
+	if (pObjCels.size() != ObjMasterLoadList.size())
+		pObjCels.resize(ObjMasterLoadList.size());
+	if (pObjCels[id])
+		return {};
+	// Some quest-map objects refer to a graphic shared with another object type.
+	if (width == 0) {
+		for (const auto &data : AllObjects)
+			if (data.ofindex == id && data.animWidth != 0) {
+				width = data.animWidth;
+				break;
+			}
+	}
+	char filestr[32];
+	*BufCopy(filestr, "objects\\", ObjMasterLoadList[id]) = '\0';
+	ASSIGN_OR_RETURN(pObjCels[id], LoadCelWithStatus(filestr, width));
+	return {};
+}
+
 void SetupObject(Object &object, Point position, _object_id ot)
 {
 	const ObjectData &objectData = AllObjects[ot];
@@ -685,20 +708,12 @@ void SetupObject(Object &object, Point position, _object_id ot)
 	object.position = position;
 
 	if (!HeadlessMode) {
-		const auto &found = c_find(ObjFileList, ofi);
-		if (found == std::end(ObjFileList)) {
-			LogCritical("Unable to find object_graphic_id {} in list of objects to load, level generation error.", static_cast<int>(ofi));
-			return;
-		}
-
-		const size_t j = std::distance(std::begin(ObjFileList), found);
-
-		if (pObjCels[j]) {
-			object._oAnimData.emplace(*pObjCels[j]);
-		} else {
-			object._oAnimData = std::nullopt;
-		}
+		const auto result = EnsureObjectGraphic(ofi, objectData.animWidth);
+		if (!result.has_value())
+			app_fatal(result.error());
+		object._oAnimData.emplace(*pObjCels[ofi]);
 	}
+
 	object._oAnimFlag = objectData.isAnimated();
 	if (object._oAnimFlag) {
 		object._oAnimDelay = objectData.animDelay;
@@ -3679,7 +3694,7 @@ bool IsItemBlockingObjectAtPosition(Point position)
 	return false;
 }
 
-std::expected<void, std::string> LoadLevelObjects(uint16_t filesWidths[65])
+std::expected<void, std::string> LoadLevelObjects(std::vector<uint16_t> &filesWidths)
 {
 	if (HeadlessMode)
 		return {};
@@ -3695,18 +3710,14 @@ std::expected<void, std::string> LoadLevelObjects(uint16_t filesWidths[65])
 			continue;
 		}
 
-		ObjFileList[numobjfiles] = static_cast<object_graphic_id>(i);
-		char filestr[32];
-		*BufCopy(filestr, "objects\\", ObjMasterLoadList[i]) = '\0';
-		ASSIGN_OR_RETURN(pObjCels[numobjfiles], LoadCelWithStatus(filestr, filesWidths[i]));
-		numobjfiles++;
+		RETURN_IF_ERROR(EnsureObjectGraphic(static_cast<object_graphic_id>(i), filesWidths[i]));
 	}
 	return {};
 }
 
 std::expected<void, std::string> InitObjectGFX()
 {
-	uint16_t filesWidths[65] = {};
+	std::vector<uint16_t> filesWidths(ObjMasterLoadList.size());
 
 	if (IsAnyOf(currlevel, 4, 8, 12)) {
 		for (const auto id : { OBJ_STORYBOOK, OBJ_STORYCANDLE }) {
@@ -3742,10 +3753,7 @@ std::expected<void, std::string> InitObjectGFX()
 
 void FreeObjectGFX()
 {
-	for (int i = 0; i < numobjfiles; i++) {
-		pObjCels[i] = std::nullopt;
-	}
-	numobjfiles = 0;
+	pObjCels.clear();
 }
 
 void AddL1Objs(int x1, int y1, int x2, int y2)
@@ -3969,7 +3977,7 @@ void InitObjects()
 
 std::expected<void, std::string> SetMapObjects(const uint16_t *dunData, int startx, int starty)
 {
-	uint16_t filesWidths[65] = {};
+	std::vector<uint16_t> filesWidths(ObjMasterLoadList.size());
 
 	ClrAllObjects();
 
@@ -4733,19 +4741,10 @@ void SyncObjectAnim(Object &object)
 	object_graphic_id index = AllObjects[object._otype].ofindex;
 
 	if (!HeadlessMode) {
-		const auto &found = c_find(ObjFileList, index);
-		if (found == std::end(ObjFileList)) {
-			LogCritical("Unable to find object_graphic_id {} in list of objects to load, level generation error.", static_cast<int>(index));
-			return;
-		}
-
-		const size_t i = std::distance(std::begin(ObjFileList), found);
-
-		if (pObjCels[i]) {
-			object._oAnimData.emplace(*pObjCels[i]);
-		} else {
-			object._oAnimData = std::nullopt;
-		}
+		const auto result = EnsureObjectGraphic(index, AllObjects[object._otype].animWidth);
+		if (!result.has_value())
+			app_fatal(result.error());
+		object._oAnimData.emplace(*pObjCels[index]);
 	}
 
 	switch (object._otype) {
