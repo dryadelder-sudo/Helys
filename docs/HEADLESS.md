@@ -192,3 +192,8 @@ simulate the skill or alter gameplay in release. Actual input action remains
 
 ### Teleport Vision and audio fixtures
 Use `fp-tools/selftest/helys-teleport-vision.sh diablo|hf GAME DATA_DIR QA_FIXTURE NEW_OUTPUT_DIR` on a debug build with isolated save/config. Asserts actual one/two-wall relocation and cancel/invalid transitions; captures the full HUD. `audiocheck` debug step tests simultaneous same/different-tier voices, independent three-layer motor tiers and stop-one-hand behavior with initialized audio (dummy driver tests mixer state, not acoustic device output). No MPQ or player data committed.
+
+
+Debug FPS input regression steps: `touchpad:X:Y` (radial normalized pad state, Y positive up), `freepos` (fractional world position plus logical tile), `touchconfirm`, `touchcancel` (injected real SDL finger events into current virtual spell/back buttons). Run only on isolated fixture saves; not physical touchscreen acceptance.
+
+Debug-only disposable-hero steps: equip legal mixed firearms, then `touchcontexts` logs secondary trigger ownership and context slots (4=Interact), `touchsecondary` injects the original second touch trigger, `touchpickup` creates one nearby useful item and presses the actual interaction slot, then wait and compare floor counts. Both native base/HF runs succeeded; no physical device acceptance.

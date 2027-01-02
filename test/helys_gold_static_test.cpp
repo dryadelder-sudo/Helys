@@ -5,6 +5,7 @@ constexpr bool RoundTrip(GoldAmount v)
     GoldAmount decoded = -1;
     return JoinGold(SplitGold(v)) == v && DecodeItemGold(EncodeItemGold(v), decoded) && decoded == v;
 }
+static_assert(HelysStartingGold == 1000 && RoundTrip(HelysStartingGold));
 static_assert(RoundTrip(0));
 static_assert(RoundTrip(65535));
 static_assert(RoundTrip(65536));

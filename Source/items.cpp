@@ -5,6 +5,7 @@
  */
 #include "items.h"
 #include "two_fronts/helys_hud.hpp"
+#include "two_fronts/gold.hpp"
 
 #include <algorithm>
 #include <array>
@@ -3278,7 +3279,15 @@ void CreatePlrItems(Player &player)
     }
 	FreeCursor();
 
-	if (loadout.gold > 0) {
+    if (!gbIsSpawn && !gbIsMultiplayer && !gbVanilla) {
+        // Every Helys class, including the Marine, starts with the same purse.
+        // Place through the real inventory allocator rather than overwriting cell 30.
+        Item goldItem {};
+        MakeGoldStack(goldItem, two_fronts::HelysStartingGold);
+        if (!AutoPlaceItemInInventory(player, goldItem))
+            app_fatal("HELYS: no inventory slot for starting gold");
+        player._pGold = CalculateGold(player);
+    } else if (loadout.gold > 0) {
 		Item &goldItem = player.InvList[player._pNumInv];
 		MakeGoldStack(goldItem, loadout.gold);
 

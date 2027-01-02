@@ -31,6 +31,8 @@ jobs:
           /tmp/helys-tests/rpg_rules
           g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource -fsyntax-only test/helys_gold_static_test.cpp
           g++-14 -std=c++20 -Wall -Wextra -Werror -ISource -fsyntax-only test/helys_teleport_vision_test.cpp
+          g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource test/helys_free_move_test.cpp -o /tmp/helys-tests/free_move
+          /tmp/helys-tests/free_move
           python3 test/helys_teleport_shader_contract.py
           g++-14 -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -ISource test/two_fronts_rpg_save_test.cpp -o /tmp/helys-tests/rpg_save
           /tmp/helys-tests/rpg_save

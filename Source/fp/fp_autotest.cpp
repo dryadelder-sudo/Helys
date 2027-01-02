@@ -44,6 +44,12 @@
 #include "diablo.h"
 #include "engine/sound.h"
 #include "cursor.h"
+#ifndef USE_SDL1
+#include "controls/control_mode.hpp"
+#include "controls/game_controls.h"
+#include "controls/touch/gamepad.h"
+#include "controls/touch/event_handlers.h"
+#endif
 #include "panels/spell_list.hpp"
 #include "spells.h"
 #include "engine/dx.h"
@@ -403,6 +409,71 @@ void AutotestTick()
         CheckPlrSpell(true, SpellID::Teleport, SpellType::Skill);
     } else if (step == "teleportcancel") {
         PressEscKey();
+#ifndef USE_SDL1
+    } else if (step.rfind("touchpad:",0)==0) {
+        // Drive the real virtual-pad state in an isolated offscreen debug run.
+        const auto sep=step.find(':',9);
+        if (sep!=std::string::npos) {
+            ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
+            ActivateVirtualGamepad();
+            auto &pad=VirtualGamepadState.directionPad;
+            const float dx=std::atof(step.substr(9,sep-9).c_str());
+            const float dy=std::atof(step.c_str()+sep+1);
+            pad.UpdatePosition({pad.area.position.x+int(std::lround(dx*pad.area.radius)),
+                pad.area.position.y-int(std::lround(dy*pad.area.radius))});
+        }
+    } else if (step=="touchcontexts") {
+        LogInfo("autotest touchcontexts secondary={} slots={},{} inventory={} floor={}",
+            HelysTouchSecondaryFires(), static_cast<int>(HelysTouchSlot(0)), static_cast<int>(HelysTouchSlot(1)),
+            MyPlayer->_pNumInv, ActiveItemCount);
+    } else if (step=="touchconfirm" || step=="touchcancel" || step=="touchpickup" || step=="touchsecondary") {
+        ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
+        ActivateVirtualGamepad();
+        const auto *button = step=="touchconfirm" ? &VirtualGamepadState.spellActionButton
+            : step=="touchcancel" ? &VirtualGamepadState.cancelButton : &VirtualGamepadState.secondaryActionButton;
+        if (step=="touchpickup") {
+            unsigned slot=0;
+            while (slot<2 && HelysTouchSlot(slot)!=HelysTouchAction::Interact) ++slot;
+            if (slot==2) { LogInfo("autotest touchpickup no interaction slot"); return; }
+            button=&VirtualGamepadState.helysContextButtons[slot];
+            const unsigned count=ActiveItemCount;
+            CreateRndUseful(MyPlayer->position.tile,false);
+            if (ActiveItemCount!=count+1) { LogInfo("autotest touchpickup fixture failed"); return; }
+            pcursitem=ActiveItems[count];
+            cursPosition=Items[pcursitem].position;
+            LogInfo("autotest touchpickup fixture slot={} item={} tile={},{} inventory={} floor={}",
+                slot,pcursitem,cursPosition.x,cursPosition.y,MyPlayer->_pNumInv,ActiveItemCount);
+        }
+        const auto &area=button->area;
+        SDL_Event finger {};
+#ifdef USE_SDL3
+        finger.type=SDL_EVENT_FINGER_DOWN;
+#else
+        finger.type=SDL_FINGERDOWN;
+#endif
+        finger.tfinger.x=float(area.position.x)/gnScreenWidth;
+        finger.tfinger.y=float(area.position.y)/gnScreenHeight;
+#ifdef USE_SDL3
+        finger.tfinger.fingerID=127;
+#else
+        finger.tfinger.fingerId=127;
+#endif
+        GameAction action;
+        HandleTouchEvent(finger);
+        HandleControllerButtonEvent(finger,{ControllerButton_NONE,false},action);
+        if (step=="touchpickup" || step=="touchsecondary")
+            LogInfo("autotest {} trigger={} destAction={}",step,MyPlayer->firearmInput.held[1],static_cast<int>(MyPlayer->destAction));
+#ifdef USE_SDL3
+        finger.type=SDL_EVENT_FINGER_UP;
+#else
+        finger.type=SDL_FINGERUP;
+#endif
+        HandleTouchEvent(finger);
+        HandleControllerButtonEvent(finger,{ControllerButton_NONE,true},action);
+#endif
+    } else if (step == "freepos") {
+        const auto &v=GetViewState();
+        LogInfo("autotest freepos x={} y={} tile={},{}",v.x,v.y,MyPlayer->position.tile.x,MyPlayer->position.tile.y);
     } else if (step == "viewstate") {
         LogInfo("autotest viewstate fps={}", IsFirstPersonActive());
     } else if (step == "levelstate") {

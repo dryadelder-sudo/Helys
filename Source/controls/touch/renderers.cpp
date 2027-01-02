@@ -15,6 +15,7 @@
 #include "engine/render/clx_render.hpp"
 #include "engine/render/primitive_render.hpp"
 #include "game_mode.hpp"
+#include "fp/fp_teleport_vision.hpp"
 #include "init.hpp"
 #include "inv.h"
 #include "levels/gendung.h"
@@ -280,22 +281,32 @@ void VirtualGamepadRenderer::Render(RenderFunction renderFunction)
 
 	primaryActionButtonRenderer.Render(renderFunction, buttonArt);
 	secondaryActionButtonRenderer.Render(renderFunction, buttonArt);
-    if (helysContextArt.surface != nullptr || helysContextArt.texture != nullptr) {
-        const Size frame = helysContextArt.size();
-        for (unsigned i=0;i<2;++i) {
-            const auto action = HelysTouchSlot(i);
-            int index;
-            switch (action) {
-            case HelysTouchAction::LeftMotor: index = HelysMotorEnabled(0) ? 1 : 0; break;
-            case HelysTouchAction::RightMotor: index = HelysMotorEnabled(1) ? 3 : 2; break;
-            case HelysTouchAction::Zoom: index = HelysSniperZoomActive() ? 5 : 4; break;
-            default: continue;
-            }
-            const auto &area = VirtualGamepadState.helysContextButtons[i].area;
-            SDL_Rect src = MakeSdlRect(index*frame.width,0,frame.width,frame.height);
-            SDL_Rect dst = MakeSdlRect(area.position.x-area.radius,area.position.y-area.radius,2*area.radius,2*area.radius);
-            renderFunction(helysContextArt,&src,&dst);
+    for (unsigned i=0;i<2;++i) {
+        const auto action = HelysTouchSlot(i);
+        const auto &button = VirtualGamepadState.helysContextButtons[i];
+        const auto &area = button.area;
+        SDL_Rect dst = MakeSdlRect(area.position.x-area.radius,area.position.y-area.radius,2*area.radius,2*area.radius);
+        if (action == HelysTouchAction::Interact) {
+            if (buttonArt.surface == nullptr && buttonArt.texture == nullptr) continue;
+            const auto frame = buttonArt.size();
+            const int index = pcursitem != -1 ? GetItemButtonType(button.isHeld)
+                : ObjectUnderCursor != nullptr ? GetObjectButtonType(button.isHeld)
+                : GetApplyButtonType(button.isHeld);
+            SDL_Rect src = MakeSdlRect(frame.width*(index/buttonArt.numFrames),frame.height*(index%buttonArt.numFrames),frame.width,frame.height);
+            renderFunction(buttonArt,&src,&dst);
+            continue;
         }
+        if (helysContextArt.surface == nullptr && helysContextArt.texture == nullptr) continue;
+        const Size frame = helysContextArt.size();
+        int index;
+        switch (action) {
+        case HelysTouchAction::LeftMotor: index = HelysMotorEnabled(0) ? 1 : 0; break;
+        case HelysTouchAction::RightMotor: index = HelysMotorEnabled(1) ? 3 : 2; break;
+        case HelysTouchAction::Zoom: index = HelysSniperZoomActive() ? 5 : 4; break;
+        default: continue;
+        }
+        SDL_Rect src = MakeSdlRect(index*frame.width,0,frame.width,frame.height);
+        renderFunction(helysContextArt,&src,&dst);
     }
 	spellActionButtonRenderer.Render(renderFunction, buttonArt);
 	cancelButtonRenderer.Render(renderFunction, buttonArt);
@@ -495,6 +506,7 @@ extern quest_id pcursquest;
 
 VirtualGamepadButtonType SecondaryActionButtonRenderer::GetButtonType()
 {
+    if (HelysTouchSecondaryFires()) return GetAttackButtonType(virtualPadButton->isHeld);
 	if (pcursmissile != nullptr || pcurstrig != -1 || pcursquest != Q_INVALID) {
 		return GetStairsButtonType(virtualPadButton->isHeld);
 	}
@@ -523,6 +535,7 @@ VirtualGamepadButtonType SecondaryActionButtonRenderer::GetButtonType()
 
 VirtualGamepadButtonType SpellActionButtonRenderer::GetButtonType()
 {
+    if (fp::TeleportVisionActive()) return GetApplyButtonType(virtualPadButton->isHeld);
 	if (!MyPlayer->HoldItem.isEmpty())
 		return GetDropButtonType(virtualPadButton->isHeld);
 
@@ -537,6 +550,7 @@ VirtualGamepadButtonType SpellActionButtonRenderer::GetButtonType()
 
 VirtualGamepadButtonType CancelButtonRenderer::GetButtonType()
 {
+    if (fp::TeleportVisionActive()) return GetBackButtonType(virtualPadButton->isHeld);
 	if (InGameMenu())
 		return GetBackButtonType(virtualPadButton->isHeld);
 	if (DoomFlag || invflag || SpellbookFlag || QuestLogIsOpen || CharFlag)

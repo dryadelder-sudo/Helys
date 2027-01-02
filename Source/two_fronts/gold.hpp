@@ -7,6 +7,7 @@
 
 namespace devilution::two_fronts {
 using GoldAmount = int64_t;
+inline constexpr GoldAmount HelysStartingGold = 1000;
 constexpr GoldAmount GoldLimit = std::numeric_limits<GoldAmount>::max();
 constexpr GoldAmount GoldAdd(GoldAmount a, GoldAmount b)
 {

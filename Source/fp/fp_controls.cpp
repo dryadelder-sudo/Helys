@@ -35,6 +35,10 @@
 #include "engine/render/scrollrt.h"
 #include "fp/fp_combat_policy.hpp"
 #include "fp/fp_math.hpp"
+#include "fp/fp_free_move.hpp"
+#ifndef USE_SDL1
+#include "controls/touch/gamepad.h"
+#endif
 #include "fp/fp_touch_look.hpp"
 #include "fp/fp_view.hpp"
 #include "fp/fp_teleport_vision.hpp"
@@ -328,24 +332,30 @@ Vec2 ReadMoveInput()
 		if (KeyHeld(KeyStrafeLeft)) move.x -= 1;
 	}
 
-	if (!IsMovementHandlerActive() && !InGameMenu() && !PadMenuNavigatorActive && !PadHotspellMenuActive) {
-		move.x += leftStickX;
-		move.y += leftStickY;
-		const AxisDirection dpad = GetLeftStickOrDpadDirection(true);
-		if (leftStickX == 0 && leftStickY == 0) {
-			if (dpad.x == AxisDirectionX_RIGHT) move.x += 1;
-			if (dpad.x == AxisDirectionX_LEFT) move.x -= 1;
-			if (dpad.y == AxisDirectionY_UP) move.y += 1;
-			if (dpad.y == AxisDirectionY_DOWN) move.y -= 1;
-		}
-	}
+    if (!IsMovementHandlerActive() && !InGameMenu() && !PadMenuNavigatorActive && !PadHotspellMenuActive) {
+#ifndef USE_SDL1
+        if (ControlMode == ControlTypes::VirtualGamepad && VirtualGamepadState.isActive) {
+            const auto &pad = VirtualGamepadState.directionPad;
+            const auto analog = FreeMoveAnalog(float(pad.position.x-pad.area.position.x),
+                float(pad.area.position.y-pad.position.y), float(pad.area.radius));
+            move.x += analog.x;
+            move.y += analog.y;
+        } else
+#endif
+        {
+            move.x += leftStickX;
+            move.y += leftStickY;
+            const AxisDirection dpad = GetLeftStickOrDpadDirection(true);
+            if (leftStickX == 0 && leftStickY == 0) {
+                if (dpad.x == AxisDirectionX_RIGHT) move.x += 1;
+                if (dpad.x == AxisDirectionX_LEFT) move.x -= 1;
+                if (dpad.y == AxisDirectionY_UP) move.y += 1;
+                if (dpad.y == AxisDirectionY_DOWN) move.y -= 1;
+            }
+        }
+    }
 
-	const float length = std::hypot(move.x, move.y);
-	if (length > 1.0F) {
-		move.x /= length;
-		move.y /= length;
-	}
-	return move;
+    return FreeMoveUnit(move);
 }
 
 void ApplyMovement(Player &player, float dt)
@@ -368,25 +378,25 @@ void ApplyMovement(Player &player, float dt)
 	const float dx = (cosYaw * input.y - sinYaw * input.x) * MoveSpeed * dt;
 	const float dy = (sinYaw * input.y + cosYaw * input.x) * MoveSpeed * dt;
 
-	const Point currentTile = player.position.tile;
-	const float startX = View.x;
-	const float startY = View.y;
-	// Resolve each axis separately so the camera slides along walls.
-	if (CanOccupy(currentTile, View.x + dx, View.y))
-		View.x += dx;
-	if (CanOccupy(currentTile, View.x, View.y + dy))
-		View.y += dy;
-
-	const Point newTile = TileAt(View.x, View.y);
-	if (newTile != currentTile && (!CanEnterTile(currentTile, newTile)
-	    || (rangedMovement && (!HasTransparencyNeighborhood(currentTile)
-	        || !HasTransparencyNeighborhood(newTile) || !PosOkPlayer(player, newTile))))) {
-		View.x = startX;
-		View.y = startY;
-		return;
-	}
-	if (newTile != currentTile)
-		MovePlayerToTile(player, newTile, rangedMovement);
+    const float startX = View.x;
+    const float startY = View.y;
+    // Small integration steps avoid tunnelling and retain the accepted axis
+    // when the other meets a corner. Occupancy changes only on crossing.
+    const int steps = std::max(1, int(std::ceil(std::hypot(dx, dy) / (CollisionRadius / 2))));
+    for (int step = 0; step < steps; ++step) {
+        auto advance = [&](float x, float y) {
+            const Point current = player.position.tile;
+            const Point next = TileAt(x, y);
+            if (!CanOccupy(current, x, y)) return;
+            if (next != current && rangedMovement && (!HasTransparencyNeighborhood(current)
+                || !HasTransparencyNeighborhood(next) || !PosOkPlayer(player, next))) return;
+            View.x = x;
+            View.y = y;
+            if (next != current) MovePlayerToTile(player, next, rangedMovement);
+        };
+        advance(View.x + dx / steps, View.y);
+        advance(View.x, View.y + dy / steps);
+    }
 
 	StepDistance += std::hypot(View.x - startX, View.y - startY);
 	if (StepDistance >= StepSoundDistance) {
@@ -398,11 +408,12 @@ void ApplyMovement(Player &player, float dt)
 
 /**
  * Walks the game starts itself (clicking an item or a monster) are taken over so they go at the first-person speed:
- * each step's tile is taken at once, the camera glides to it at MoveSpeed, and the rest of the path and the action
- * at its end are held back until it arrives.
+ * the player glides continuously at MoveSpeed while occupancy follows the fractional position.
+ * The rest of the native path and its action are held back until arrival.
  */
 struct HeldWalk {
 	bool active = false;
+    Vec2 goal {};
 	std::array<int8_t, MaxPathLengthPlayer> path {};
 	action_id action = ACTION_NONE;
 	std::array<int, 4> params {};
@@ -420,31 +431,48 @@ void TakeOverWalk(Player &player)
 	player.walkpath[0] = WALK_NONE;
 	player.destAction = ACTION_NONE;
 	StartStand(player, dir);
-	if (InDungeonBounds(target) && target != player.position.tile)
-		MovePlayerToTile(player, target);
+    if (InDungeonBounds(target) && target != player.position.tile) {
+        Held.goal = TransferCellFraction({View.x, View.y}, float(target.x), float(target.y));
+        if (!CanOccupy(player.position.tile, Held.goal.x, Held.goal.y))
+            Held.goal = TransferCellFraction({View.x, View.y}, float(target.x), float(target.y), CollisionRadius);
+        if (!CanOccupy(player.position.tile, Held.goal.x, Held.goal.y))
+            Held.goal = TileCenter(target);
+    } else {
+        Held.goal = {View.x, View.y};
+    }
 }
 
 /** @returns whether the camera is still on its way to the player's tile */
 bool GlideToHeldStep(Player &player, float dt)
 {
-	const Vec2 goal = TileCenter(player.position.tile);
-	const float dx = goal.x - View.x;
-	const float dy = goal.y - View.y;
-	const float distance = std::hypot(dx, dy);
-	const float step = MoveSpeed * dt;
-	if (distance > step) {
-		View.x += dx / distance * step;
-		View.y += dy / distance * step;
-		StepDistance += step;
-		if (StepDistance >= StepSoundDistance) {
-			StepDistance = 0;
-			if (*GetOptions().Audio.walkingSound)
-				PlaySfxLoc(SfxID::Walk, player.position.tile);
-		}
-		return true;
-	}
-	View.x = goal.x;
-	View.y = goal.y;
+    const Vec2 goal = Held.goal;
+    const float dx = goal.x - View.x;
+    const float dy = goal.y - View.y;
+    const float distance = std::hypot(dx, dy);
+    const float step = std::min(distance, MoveSpeed * dt);
+    if (distance > 0) {
+        const float x = distance <= step ? goal.x : View.x + dx / distance * step;
+        const float y = distance <= step ? goal.y : View.y + dy / distance * step;
+        const Point current = player.position.tile;
+        if (!CanOccupy(current, x, y)) {
+            // Path became obstructed. Never glide through a blocking tile.
+            Held.active = false;
+            player.walkpath[0] = WALK_NONE;
+            player.destAction = ACTION_NONE;
+            return false;
+        }
+        View.x = x;
+        View.y = y;
+        const Point next = TileAt(x, y);
+        if (next != current) MovePlayerToTile(player, next);
+        StepDistance += step;
+        if (StepDistance >= StepSoundDistance) {
+            StepDistance = 0;
+            if (*GetOptions().Audio.walkingSound) PlaySfxLoc(SfxID::Walk, player.position.tile);
+        }
+        if (distance > step) return true;
+    }
+
 	// Arrived: hand the rest of the path and the action back to the game.
 	std::copy(Held.path.begin(), Held.path.end(), std::begin(player.walkpath));
 	player.destAction = Held.action;
@@ -475,6 +503,7 @@ const ViewState &GetViewState()
 void ResetViewState()
 {
 	CancelTeleportVision();
+	Held.active = false;
 	const Player &player = *MyPlayer;
 	const Vec2 center = TileCenter(player.position.tile);
 	View = { center.x, center.y, DirectionToYaw(player._pdir), 0 };
@@ -638,10 +667,9 @@ void ProcessFrame()
 	}
 	if (Held.active) {
 		const Vec2 input = ReadMoveInput();
-		if (input.x != 0 || input.y != 0) {
+		if (input.x != 0 || input.y != 0 || player.position.tile != SyncedTile || player._pmode != PM_STAND) {
 			Held.active = false; // the player took over: drop the rest of the path
 		} else {
-			SyncedTile = player.position.tile;
 			if (GlideToHeldStep(player, dt)) {
 				ApplyFacing(player);
 				UpdateLightOffset(player);
@@ -649,13 +677,19 @@ void ProcessFrame()
 			}
 		}
 	}
-	if (player.position.tile != SyncedTile) {
-		// Teleported, changed level, knocked back, ...
-		const Vec2 center = TileCenter(player.position.tile);
-		View.x = center.x;
-		View.y = center.y;
-		SyncedTile = player.position.tile;
-	}
+    if (player.position.tile != SyncedTile) {
+        // Native simulation relocations still choose tiles. Keep the existing
+        // fractional world position on arrival where the collision box fits.
+        auto target = TransferCellFraction({View.x, View.y}, float(player.position.tile.x),
+            float(player.position.tile.y));
+        if (!CanOccupy(player.position.tile, target.x, target.y))
+            target = TransferCellFraction({View.x, View.y}, float(player.position.tile.x), float(player.position.tile.y), CollisionRadius);
+        if (!CanOccupy(player.position.tile, target.x, target.y))
+            target = TileCenter(player.position.tile);
+        View.x = target.x;
+        View.y = target.y;
+        SyncedTile = player.position.tile;
+    }
 
 	ApplyMovement(player, dt);
 	ApplyFacing(player);

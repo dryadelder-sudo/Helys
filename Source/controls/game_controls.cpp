@@ -18,6 +18,7 @@
 #include "controls/plrctrls.h"
 #include "controls/touch/gamepad.h"
 #include "doom.h"
+#include "fp/fp_teleport_vision.hpp"
 #include "gamemenu.h"
 #include "gmenu.h"
 #include "options.h"
@@ -137,7 +138,7 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 				return true;
 			}
 			if (VirtualGamepadState.secondaryActionButton.isHeld && VirtualGamepadState.secondaryActionButton.didStateChange) {
-                if (!HelysCanZoom() && HelysSingleGatlingHand() < 0 && !(HelysMotorAvailable(0) && HelysMotorAvailable(1)) &&
+                if (HelysTouchSecondaryFires() &&
                     SetHelysFirearmButton(true,true)) { *action = GameAction(GameActionType_NONE); return true; }
 				if (!inGameMenu && !QuestLogIsOpen && !SpellbookFlag) {
 					*action = GameAction(GameActionType_SECONDARY_ACTION);
@@ -147,6 +148,12 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 				return true;
 			}
 			if (VirtualGamepadState.spellActionButton.isHeld && VirtualGamepadState.spellActionButton.didStateChange) {
+                if (fp::TeleportVisionActive()) {
+                    // Confirm via the native spell checks/dispatch, never via a debug warp.
+                    CheckPlrSpell(false);
+                    *action = GameAction(GameActionType_NONE);
+                    return true;
+                }
 				if (!inGameMenu && !QuestLogIsOpen && !SpellbookFlag) {
 					*action = GameAction(GameActionType_CAST_SPELL);
 					if (ControllerActionHeld == GameActionType_NONE)
@@ -155,6 +162,11 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 				return true;
 			}
 			if (VirtualGamepadState.cancelButton.isHeld && VirtualGamepadState.cancelButton.didStateChange) {
+                if (fp::CancelTeleportVision()) {
+                    LastPlayerAction = PlayerActionType::None;
+                    *action = GameAction(GameActionType_NONE);
+                    return true;
+                }
 				if (inGameMenu || DoomFlag || SpellSelectFlag)
 					*action = GameActionSendKey { SDLK_ESCAPE, false };
 				else if (invflag)

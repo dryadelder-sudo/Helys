@@ -4072,8 +4072,19 @@ bool HelysCanZoom()
         p.HelysEquipItem(p.InvBody[INVLOC_HAND_RIGHT])) &&
         p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject;
 }
+bool HelysTouchSecondaryFires()
+{
+    if (MyPlayer == nullptr || !HelysFirearmContext(*MyPlayer)) return false;
+    const auto &p = *MyPlayer;
+    return two_fronts::TouchSecondaryFires(
+        two_fronts::FirearmKind(p.EquippedFirearm(INVLOC_HAND_LEFT)),
+        two_fronts::FirearmKind(p.EquippedFirearm(INVLOC_HAND_RIGHT)),
+        p.HelysHandPair(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]) != two_fronts::PairPolicy::Reject);
+}
 HelysTouchAction HelysTouchSlot(unsigned slot)
 {
+    const int pickup = two_fronts::TouchPickupSlot(HelysTouchSecondaryFires(), HelysMotorAvailable(0), HelysMotorAvailable(1));
+    if (pickup >= 0 && slot == static_cast<unsigned>(pickup)) return HelysTouchAction::Interact;
     const int single = HelysSingleGatlingHand();
     if (slot == 0 && single != -1) return single == 0 ? HelysTouchAction::LeftMotor : HelysTouchAction::RightMotor;
     if (single != -1) return HelysTouchAction::None;

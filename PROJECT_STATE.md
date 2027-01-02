@@ -429,3 +429,9 @@ Maintainer explicitly disabled the entire 2D/isometric gameplay mode. Parent `25
 
 ## 2027-01-01 — candidate: wide gold / FPS teleport / audio / save re-entry
 See current [pokračuj.md](pokračuj.md) for precise native and static evidence, known Vulkan and device limitations. Manual Android + Windows builds authorized on the same candidate commit; existing signing identity, workflow triggers and version retained. No release acceptance.
+
+
+## 2027-01-02 — analog input and starter loadout
+Prior shared source 22ef63ab0e1791f2ed1b87dc55b70d5672f0e1d4 Android #8 / Windows #4 completed SUCCESS. New movement, touch teleport confirmation/cancel and 1,000 Helys starting gold candidate: see [pokračuj.md](pokračuj.md). No new signed release dispatch or device acceptance.
+
+Mixed-firearm Android pickup/interact context control: native SDL headless Diablo/Hellfire actual pickup passed; static mixed-pair layout matrix passed, physical device pending. See [pokračuj.md](pokračuj.md).

@@ -98,6 +98,18 @@ constexpr DualTriggerIntent FirearmIntent(EquipKind left, EquipKind right,
     if (IsFirearm(right)) return {false,primary || ((secondary || gatlingSecondary) && right==EquipKind::Gatling),false,right==EquipKind::Gatling&&(primary||secondary||gatlingSecondary||manual[1])};
     return {};
 }
+// Dedicated interaction when the touch secondary trigger is occupied by a gun.
+constexpr bool TouchSecondaryFires(EquipKind left, EquipKind right, bool legal)
+{
+    return legal && IsFirearm(left) && IsFirearm(right)
+        && !(left == EquipKind::Gatling && right == EquipKind::Gatling)
+        && !(left == EquipKind::Sniper && right == EquipKind::Sniper);
+}
+constexpr int TouchPickupSlot(bool secondaryFires, bool leftMotor, bool rightMotor)
+{
+    if (!secondaryFires || (leftMotor && rightMotor)) return -1;
+    return leftMotor ? 1 : 0;
+}
 constexpr bool FirearmSecondary(EquipKind left, EquipKind right)
 {
     if (IsFirearm(left) && IsFirearm(right))

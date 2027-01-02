@@ -332,6 +332,7 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
             case HelysTouchAction::LeftMotor: ToggleHelysMotor(0); break;
             case HelysTouchAction::RightMotor: ToggleHelysMotor(1); break;
             case HelysTouchAction::Zoom: helysZoomTouch[i] = SetHelysFirearmButton(true,true); break;
+            case HelysTouchAction::Interact: PerformSecondaryAction(); break;
             default: break;
             }
         } else if (helysZoomTouch[i] && (IsFingerUp(event) || !pad.helysContextButtons[i].isHeld)) {
