@@ -9,6 +9,7 @@
 #include "control/control.hpp"
 #include "automap.h"
 #include "controls/plrctrls.h"
+#include "controls/game_controls.h"
 #include "cursor.h"
 #include "diablo.h"
 #include "doom.h"
@@ -84,8 +85,34 @@ bool HelysTouchAttackAvailable(unsigned hand)
 		return false;
 	if (MyPlayer->HasFirearm())
 		return HelysFirearmHandAvailable(hand);
-	// The native non-firearm attack is a single action; it stays on the right.
-	return hand == 1 && fp::IsFirstPersonActive();
+	// The native melee/bow action follows the equipped weapon, even with a
+	// shield on the other side. Shield and invalid items are not triggers.
+	using namespace two_fronts;
+	const auto classify = [](const Item &item) {
+		if (item.isEmpty()) return NativeAttackSlot::Empty;
+		if (item._iClass == ICLASS_WEAPON && item._iStatFlag && MyPlayer->CanUseItem(item))
+			return NativeAttackSlot::Weapon;
+		return NativeAttackSlot::Blocked;
+	};
+	return fp::IsFirstPersonActive()
+	    && NativeAttackHand(classify(MyPlayer->InvBody[INVLOC_HAND_LEFT]),
+	           classify(MyPlayer->InvBody[INVLOC_HAND_RIGHT])) == static_cast<int>(hand);
+}
+
+bool HelysTouchNativeAttackHeld()
+{
+	const int hand = VirtualGamepadState.nativeAttackHand;
+	return hand >= 0 && hand < 2 && VirtualGamepadState.helysAttackButtons[hand].isHeld
+	    && HelysTouchAttackAvailable(static_cast<unsigned>(hand)) && !MyPlayer->HasFirearm();
+}
+
+void ClearHelysTouchNativeAttack()
+{
+	VirtualGamepadState.nativeAttackHand = -1;
+	if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK) {
+		ControllerActionHeld = GameActionType_NONE;
+		LastPlayerAction = PlayerActionType::None;
+	}
 }
 
 void InitializeVirtualGamepad()
@@ -249,6 +276,7 @@ void ActivateVirtualGamepad()
 void DeactivateVirtualGamepad()
 {
 	VirtualGamepadState.Deactivate();
+	ClearHelysTouchNativeAttack();
 	DeactivateTouchEventHandlers();
 }
 

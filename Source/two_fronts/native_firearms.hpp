@@ -82,6 +82,18 @@ constexpr DualTriggerIntent FirearmIntent(EquipKind left, EquipKind right,
     return {l,r,left==EquipKind::Gatling && (l || manual[0]),
         right==EquipKind::Gatling && (r || manual[1])};
 }
+// Native melee/bow uses the existing single engine action. Address it by the
+// actual equipped weapon slot, not a hard-coded trigger. With two native
+// weapons retain legacy right-primary combined combat; unarmed uses a free hand.
+enum class NativeAttackSlot { Empty, Weapon, Blocked };
+constexpr int NativeAttackHand(NativeAttackSlot left, NativeAttackSlot right)
+{
+    if (right == NativeAttackSlot::Weapon) return 1;
+    if (left == NativeAttackSlot::Weapon) return 0;
+    if (right == NativeAttackSlot::Empty) return 1;
+    if (left == NativeAttackSlot::Empty) return 0;
+    return -1;
+}
 constexpr bool TouchFirearmControls(EquipKind left, EquipKind right, bool legal)
 {
     return legal && (IsFirearm(left) || IsFirearm(right));

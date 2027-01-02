@@ -36,6 +36,20 @@ constexpr bool StrictHandMatrix()
     return true;
 }
 static_assert(StrictHandMatrix());
+// Native single-action weapon/shield and unarmed cases, including swapped
+// orientations. Sword, staff and bow classify as Weapon; shields (including
+// Horizon) and unusable occupied slots classify as Blocked.
+using S = NativeAttackSlot;
+static_assert(NativeAttackHand(S::Weapon,S::Blocked)==0);
+static_assert(NativeAttackHand(S::Blocked,S::Weapon)==1);
+static_assert(NativeAttackHand(S::Weapon,S::Empty)==0);
+static_assert(NativeAttackHand(S::Empty,S::Weapon)==1);
+static_assert(NativeAttackHand(S::Empty,S::Blocked)==0);
+static_assert(NativeAttackHand(S::Blocked,S::Empty)==1);
+static_assert(NativeAttackHand(S::Blocked,S::Blocked)==-1);
+static_assert(NativeAttackHand(S::Empty,S::Empty)==1);
+static_assert(NativeAttackHand(S::Weapon,S::Weapon)==1); // legacy native dual combat
+
 static_assert(!HelysAllowsSniperZoom(GoldPistol,GoldSniper));
 int main()
 {

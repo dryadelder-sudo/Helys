@@ -56,3 +56,17 @@ class TouchActionSplit(unittest.TestCase):
         primary = read('controls/plrctrls.cpp').split('void PerformPrimaryAction()', 1)[1].split('void PerformPrimaryActionRelease()', 1)[0]
         self.assertIn('ControlDevice == ControlTypes::VirtualGamepad && HelysTouchWorldControls()', primary)
         self.assertIn('PerformSecondaryAction();', primary)
+
+    def test_native_attack_follows_inventory_and_held_owner(self):
+        pad = read('controls/touch/gamepad.cpp')
+        handler = read('controls/touch/event_handlers.cpp')
+        self.assertIn('NativeAttackHand(classify(MyPlayer->InvBody[INVLOC_HAND_LEFT])', pad)
+        self.assertIn('classify(MyPlayer->InvBody[INVLOC_HAND_RIGHT])) == static_cast<int>(hand)', pad)
+        self.assertIn('item._iClass == ICLASS_WEAPON && item._iStatFlag', pad)
+        self.assertNotIn('return hand == 1 && fp::IsFirstPersonActive()', pad)
+        self.assertIn('pad.nativeAttackHand = static_cast<int>(hand);', handler)
+        self.assertIn('if (pad.nativeAttackHand == static_cast<int>(hand))', handler)
+        self.assertIn('VirtualGamepadState.helysAttackButtons[hand].isHeld', pad)
+        for name in ('track.cpp', 'diablo.cpp'):
+            self.assertIn('!HelysTouchNativeAttackHeld()', read(name))
+            self.assertNotIn('!HelysTouchAttackAvailable(1)', read(name))

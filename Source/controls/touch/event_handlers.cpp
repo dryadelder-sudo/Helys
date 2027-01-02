@@ -295,10 +295,7 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
     if (IsDeactivateEvent(event)) {
         for (auto &zoom : helysZoomTouch) zoom = false;
         ClearHelysFirearmInput();
-        if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK) {
-            ControllerActionHeld = GameActionType_NONE;
-            LastPlayerAction = PlayerActionType::None;
-        }
+        ClearHelysTouchNativeAttack();
     }
 	if (!IsDeactivateEvent(event)) {
 		if (!VirtualGamepadState.isActive || (!IsFingerDown(event) && !IsFingerUp(event) && !IsFingerMotion(event))) {
@@ -342,8 +339,10 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 				LastPlayerAction = PlayerActionType::None;
 				if (!GetMainPanel().contains(MousePosition)) {
 					ClickAtCursor();
-					if (LastPlayerAction == PlayerActionType::Attack)
+					if (LastPlayerAction == PlayerActionType::Attack) {
+						pad.nativeAttackHand = static_cast<int>(hand);
 						ControllerActionHeld = GameActionType_HELYS_TOUCH_ATTACK;
+					}
 				}
 			}
 		} else if (IsFingerMotion(event) && pad.helysAttackButtons[hand].didStateChange
@@ -352,10 +351,8 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 			pad.helysAttackButtons[hand].isHeld = false;
 		} else if (IsFingerUp(event) || !pad.helysAttackButtons[hand].isHeld) {
 			SetHelysFirearmButton(hand == 1, false);
-			if (hand == 1 && ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK) {
-				ControllerActionHeld = GameActionType_NONE;
-				LastPlayerAction = PlayerActionType::None;
-			}
+			if (pad.nativeAttackHand == static_cast<int>(hand))
+				ClearHelysTouchNativeAttack();
 		}
 		return true;
 	}

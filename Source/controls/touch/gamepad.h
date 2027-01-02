@@ -101,6 +101,7 @@ struct VirtualGamepad {
 	bool isActive { false };
 	// Fixed left/right triggers, independent of the inherited action diamond.
 	VirtualPadButton helysAttackButtons[2];
+	int nativeAttackHand = -1; // owner of the single native melee/bow action
 	VirtualPadButton &HelysContextButton(unsigned i) { return helysContextButtons[i]; }
 
 	VirtualGamepad() = default;
@@ -110,6 +111,8 @@ struct VirtualGamepad {
 
 bool HelysTouchWorldControls();
 bool HelysTouchAttackAvailable(unsigned hand);
+bool HelysTouchNativeAttackHeld();
+void ClearHelysTouchNativeAttack();
 void InitializeVirtualGamepad();
 void ActivateVirtualGamepad();
 void DeactivateVirtualGamepad();

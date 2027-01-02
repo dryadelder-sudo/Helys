@@ -64,11 +64,10 @@ void RepeatPlayerAction()
 {
 #ifndef USE_SDL1
 	if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK
-	    && (!HelysTouchAttackAvailable(1) || MyPlayer->HasFirearm()
+	    && (!HelysTouchNativeAttackHeld()
 	        || LastPlayerAction != PlayerActionType::Attack
 	        || (pcursmonst != -1 && CanTalkToMonst(Monsters[pcursmonst])))) {
-		ControllerActionHeld = GameActionType_NONE;
-		LastPlayerAction = PlayerActionType::None;
+		ClearHelysTouchNativeAttack();
 		return;
 	}
 #endif

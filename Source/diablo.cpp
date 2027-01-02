@@ -778,9 +778,8 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
             UpdateHelysFirearmContext();
 #ifndef USE_SDL1
             if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK
-                && (!HelysTouchAttackAvailable(1) || MyPlayer->HasFirearm())) {
-                ControllerActionHeld = GameActionType_NONE;
-                LastPlayerAction = PlayerActionType::None;
+                && !HelysTouchNativeAttackHeld()) {
+                ClearHelysTouchNativeAttack();
             }
 #endif
         }

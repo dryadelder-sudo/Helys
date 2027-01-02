@@ -47,3 +47,5 @@ All 11 available mode/class combinations must create a new isolated hero, enter 
 Standalone Android candidate versionCode 2002 preserves versionName 1.0, package identity and original signing key; matching official job/check updated, pending physical-device acceptance. No automatic release publication. The 2001 crash candidate #9 is separate; keep its artifacts intact.
 
 The next Android layout correction candidate uses versionCode 2003. Dispatch only after explicit maintainer approval; keep #10 artifacts intact and verify the corrected touch geometry on-device before publication.
+
+Native weapon/shield touch hand correction candidate: Android versionCode 2004, versionName 1.0. No automatic dispatch or release; preserve #11 and verify both hand orientations on Android.

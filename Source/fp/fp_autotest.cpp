@@ -529,8 +529,9 @@ void AutotestTick()
             GameAction action;
             HandleTouchEvent(finger);
             HandleControllerButtonEvent(finger,{ControllerButton_NONE,!down},action);
-            LogInfo("autotest touchattackpair hand={} down={} left={} right={} action={}",
-                hand,down,MyPlayer->firearmInput.held[0],MyPlayer->firearmInput.held[1],static_cast<int>(action.type));
+            LogInfo("autotest touchattackpair hand={} down={} left={} right={} action={} nativeHand={} nativeHeld={}",
+                hand,down,MyPlayer->firearmInput.held[0],MyPlayer->firearmInput.held[1],static_cast<int>(action.type),
+                VirtualGamepadState.nativeAttackHand,HelysTouchNativeAttackHeld());
         };
         send(0,true);
         send(1,true);
