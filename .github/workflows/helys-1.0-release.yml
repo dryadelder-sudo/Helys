@@ -11,9 +11,193 @@ jobs:
   native:
     if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     uses: ./.github/workflows/helys-native-qa.yml
+  # Direct job: protected environment secrets were empty in the reusable call.
   android:
+    concurrency:
+      group: helys-android-release
+      cancel-in-progress: false
+    name: Build + LGPL Relink + Sign
     if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
-    uses: ./.github/workflows/helys-android.yml
+    environment: helys-signing
+    runs-on: ubuntu-latest
+    env:
+      HELYS_VERSION_NAME: "1.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require complete authorized source checkpoint
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum -c ci/android/FP-ASSETS.sha256
+          python3 -m unittest discover -s ci/android -p "test_*.py"
+          for p in CMakeLists.txt VERSION Source/ 3rdParty/ android-project/gradlew android-project/gradle/wrapper/gradle-wrapper.jar assets/ Translations/ Packaging/resources/LICENSE.zlib.txt; do
+            test -e "$p" || { echo "Missing required source: $p"; exit 1; }
+          done
+          for asset in dungeonkit dungeontex hellsky housemesh houses landmarks sky; do
+            test -s "assets/fp/$asset.bin" || { echo "Missing required FP asset: $asset.bin"; exit 1; }
+          done
+          test -s licenses/sevbox-btsx/LICENSE.txt && test -s licenses/sevbox-btsx/CREDITS.txt
+          test -z "$(git ls-files | grep -Ei '\.(mpq|p12|pfx|jks|keystore)  windows:
+    if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    uses: ./.github/workflows/helys-windows.yml
+  publish:
+    needs: [native, android, windows]
+    if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download exact successful artifacts from this run
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name Helys-APK --dir apk
+          gh run download "$GITHUB_RUN_ID" --name Helys-LGPL-source-kit-NOT-INSTALLABLE --dir android-kit
+          gh run download "$GITHUB_RUN_ID" --name Helys-Windows-x64-1.0 --dir windows
+          gh run download "$GITHUB_RUN_ID" --name Helys-Windows-x64-source-kit --dir windows-kit
+          test "$(tr -d '\r\n' < android-kit/SOURCE_SHA)" = "$GITHUB_SHA"
+          test "$(tr -d '\r\n' < windows/SOURCE_SHA)" = "$GITHUB_SHA"
+          test "$(tr -d '\r\n' < windows-kit/SOURCE_SHA)" = "$GITHUB_SHA"
+          test "$(tr -d '\r\n' < windows/HELYS_VERSION)" = 1.0
+          (cd apk && sha256sum -c ../android-kit/APK-SHA256.txt)
+          grep -F 'both modified library markers verified' android-kit/relink.txt
+          grep -F "package: name='org.dryadelder.helys' versionCode='2000' versionName='1.0'" android-kit/signed-badging.txt
+          test -s windows/Helys.exe
+          test -s android-kit/Helys-redistribution-kit.tar.gz
+          test -s windows-kit/Helys-source.zip
+          test -s windows-kit/Helys-native-dependencies.tar.gz
+          python3 - <<'PY'
+          import hashlib, pathlib
+          for line in pathlib.Path('windows/SHA256SUMS.txt').read_text(encoding='utf-8-sig').splitlines():
+              expected, name = line.split('  ',1)
+              p=pathlib.Path('windows') / name.replace('\\','/')
+              assert hashlib.sha256(p.read_bytes()).hexdigest().lower()==expected.lower(),p
+          PY
+      - name: Package release assets and publish only after all checks
+        run: |
+          set -euo pipefail
+          # Never overwrite an existing published or draft release.
+          if gh release view v1.0 >/dev/null 2>&1; then
+            echo 'v1.0 already exists; refusing overwrite.'; exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/v1.0" >/dev/null 2>&1; then
+            echo "v1.0 tag already exists; refusing overwrite."; exit 1
+          fi
+          mkdir release
+          cp apk/Helys.apk release/
+          (cd windows && zip -qr ../release/Helys-Windows-x64.zip .)
+          tar -czf release/Helys-Android-source-kit.tar.gz -C android-kit .
+          tar -czf release/Helys-Windows-source-kit.tar.gz -C windows-kit .
+          printf '%s\n' "$GITHUB_SHA" > release/SOURCE_SHA
+          (cd release && sha256sum Helys.apk Helys-Windows-x64.zip Helys-Android-source-kit.tar.gz Helys-Windows-source-kit.tar.gz SOURCE_SHA > SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          Helys 1.0 — single-player only (CPU renderer). Android ARM64 and Windows x64.
+          
+          Diablo and Hellfire supported with your own lawful game data. Multiplayer is disabled until the native 64-bit protocol planned for v2.0. No commercial MPQs are included.
+          
+          Left/right inventory, FPS model and trigger mapping are aligned. Independent Gatling motors, dedicated interaction, 64-bit single-player saves, Psionic Marine, Infinite Bottle, Ultimate Sacrifice, and Horizon tier tinting are included. Indexed CPU palette approximates pink and green.
+          
+          Native automated QA, Android permanent-signature checks and independent LGPL relink, and Windows x64 packaging passed for the same source commit. Physical handset/Windows gameplay acceptance is not asserted. Extract the complete Windows ZIP; do not copy the EXE alone. Corresponding source kits and SHA-256 checksums are attached.
+          NOTES
+          gh release create v1.0 release/* --target "$GITHUB_SHA" --title "Helys 1.0 — Singleplayer" --notes-file notes.md --draft
+          gh release view v1.0 --json assets --jq '.assets[].name' | sort > uploaded.txt
+          (cd release && ls -1 | sort) > expected.txt
+          diff -u expected.txt uploaded.txt
+          gh release edit v1.0 --draft=false --latest
+          gh release view v1.0 --json url,isDraft,tagName
+ || true)"
+          echo "HELYS_VERSION_CODE=2000" >> "$GITHUB_ENV" # v1.0; bump for each later published release
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          problem-matcher: true
+      - name: Install Android tools
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y gettext glslang-tools
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+      - name: Resolve native build dependencies and matching notices
+        env:
+          HELYS_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
+        run: |
+          bash android-project/gradlew -p android-project :app:externalNativeBuildRelease :app:collectAndroidDependencyNotices --no-daemon --stacktrace
+          python3 ci/android/recipient_kit.py --root . --deps "$HELYS_FETCHCONTENT_DIR" --ndk "$ANDROID_HOME/ndk/29.0.14206865" --out recipient
+      - name: Build unsigned ARM64 candidate
+        env:
+          HELYS_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
+        run: |
+          set -euo pipefail
+          bash android-project/gradlew -p android-project :app:assembleRelease --no-daemon --stacktrace
+          cp android-project/app/build/outputs/apk/release/app-release-unsigned.apk unsigned.apk
+          python3 ci/android/apk_package.py compare-unsigned unsigned.apk unsigned.apk
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('unsigned.apk') as z:
+              assert {p.split('/')[1] for p in z.namelist() if p.startswith('lib/') and p.endswith('.so')} == {'arm64-v8a'}
+              assert 'assets/redistribution/DEPENDENCIES.json' in z.namelist()
+              from pathlib import Path
+              hf_files = [f for f in Path('mods/hf').rglob('*') if f.is_file() and f.name != 'effects-unused.tsv']
+              assert len(hf_files) == 24
+              for f in hf_files:
+                  n = 'assets/mods/hf/' + f.relative_to('mods/hf').as_posix()
+                  assert n in z.namelist(), f'Missing Hellfire overlay: {n}'
+                  assert z.read(n) == f.read_bytes(), f'Mismatched Hellfire overlay: {n}'
+
+              assert not any(p.lower().endswith(('.mpq','.p12','.pfx','.jks','.keystore')) for p in z.namelist())
+          PY
+          sha256sum unsigned.apk > unsigned.sha256
+      - name: Independently relink modified LGPL libraries
+        run: |
+          set -euo pipefail
+          (cd recipient && sha256sum -c SHA256SUMS.txt)
+          mkdir -p independent
+          tar -xzf recipient/Helys-redistribution-kit.tar.gz -C independent
+          python3 ci/android/relink.py modify independent
+          tar -xzf independent/Helys-source.tar.gz -C independent
+          mkdir -p independent/Helys/android-project/app/src/main/helys-notices
+          cp -a independent/notices independent/Helys/android-project/app/src/main/helys-notices/redistribution
+          export HELYS_FETCHCONTENT_DIR="$PWD/independent/fetchcontent"
+          export HELYS_OFFLINE_SOURCES=ON
+          export GRADLE_USER_HOME="$RUNNER_TEMP/helys-relink-gradle"
+          bash independent/Helys/android-project/gradlew -p independent/Helys/android-project :app:assembleRelease --no-daemon --no-build-cache --stacktrace
+          python3 ci/android/relink.py verify independent/Helys/android-project/app/build/outputs/apk/release/app-release-unsigned.apk | tee recipient/relink.txt
+          grep -F 'both modified library markers verified' recipient/relink.txt
+          (cd recipient && sha256sum -c SHA256SUMS.txt)
+          sha256sum -c unsigned.sha256
+      - name: Align, sign and verify original APK
+        env:
+          HELYS_SIGNING_P12_B64: ${{ secrets.HELYS_SIGNING_P12_B64 }}
+          HELYS_SIGNING_PASSWORD: ${{ secrets.HELYS_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p install
+          sha256sum -c unsigned.sha256
+          grep -F 'both modified library markers verified' recipient/relink.txt
+          python3 ci/android/sign.py unsigned.apk install/Helys.apk signing/Helys-release-cert.pem
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging install/Helys.apk > recipient/signed-badging.txt
+          grep -F "package: name='org.dryadelder.helys' versionCode='$HELYS_VERSION_CODE' versionName='$HELYS_VERSION_NAME'" recipient/signed-badging.txt
+          rm -f unsigned.apk
+          (cd install && sha256sum Helys.apk > ../recipient/APK-SHA256.txt)
+          printf "%s\n" "$GITHUB_SHA" > recipient/SOURCE_SHA
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Helys-LGPL-source-kit-NOT-INSTALLABLE
+          path: recipient/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Helys-APK
+          path: install/Helys.apk
+          if-no-files-found: error
   windows:
     if: github.repository == 'dryadelder-sudo/Helys' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     uses: ./.github/workflows/helys-windows.yml
