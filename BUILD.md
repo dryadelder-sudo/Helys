@@ -33,3 +33,12 @@ Manually dispatch **Helys 1.0 official single-player release** on main as reposi
 
 ## 2027-01-02 — 1.0 release signing correction
 Release [run 53253125915](https://github.com/dryadelder-sudo/Helys/actions/runs/53253125915), source `af9b4f73a52f8aa5bbe113965f62b99b6c11df03`: native CPU QA, Windows x64, Android unsigned build and independent LGPL relink PASS; final signing failed because both protected environment values were empty in the reusable Android call. Both named secrets remain configured in `helys-signing`; prior standalone Android run 53163221585 signed successfully. Corrected release workflow in `905217c54c79fd78ebfedd94870c58c24a7ed088` uses the identical standalone Android job directly, with the same environment, scoped signing step and Android concurrency group. No key, certificate, gameplay, assets or version changes; publish gates unchanged. YAML job equivalence/secret scope/publish dependency checks, seven host Android tests and seven FPS asset hashes PASS. Real corrected signing and release publication remain unverified until the next run. Keep both direct Android job definitions aligned; never expose or relocate credentials to repository-wide scope.
+
+### New-character release acceptance
+A successful compile/sign and native packed-save fixture do not prove new-game entry. Run the new-hero smoke suite with locally authorized Diablo and Hellfire archives (never commit or upload those archives or generated saves):
+
+```sh
+python3 fp-tools/selftest/helys-new-heroes.py /path/to/debug/devilutionx /path/to/private/mpqs /path/to/new/qa-output
+```
+
+All 11 available mode/class combinations must create a new isolated hero, enter town, retain 1,000 actual and recorded gold and exactly one Infinite Bottle, and exit normally. Android physical-device creation/entry and update installation (without deleting user data) remain required. Android hotfix candidate uses versionCode 2001; the official workflow defaults to candidate-only and `publish` requires the exact source SHA explicitly accepted on physical Android and Windows devices.

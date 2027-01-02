@@ -3294,7 +3294,6 @@ void CreatePlrItems(Player &player)
         if (!AutoPlaceItemInBelt(player, item, true) && !AutoPlaceItemInInventory(player, item))
             app_fatal("HELYS: no starter slot for Infinite Bottle");
     }
-	FreeCursor();
 
     if (!gbIsSpawn && !gbIsMultiplayer && !gbVanilla) {
         // Every Helys class, including the Marine, starts with the same purse.
@@ -3314,6 +3313,9 @@ void CreatePlrItems(Player &player)
 		player._pGold = goldItem._ivalue;
 	}
 
+	// AutoPlaceItemInInventory uses cursor sprite dimensions for the gold stack.
+	// Keep those assets alive until all starter inventory placement is finished.
+	FreeCursor();
 	CalcPlrItemVals(player, false);
 }
 

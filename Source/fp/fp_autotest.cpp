@@ -570,6 +570,17 @@ void AutotestTick()
             const auto &item = MyPlayer->InvList[i];
             LogInfo("autotest inventory item={} uid={} identified={}", item._iIName, static_cast<int>(item._iUid), item._iIdentified);
         }
+    } else if (step == "starterstate") {
+        const auto &p = *MyPlayer;
+        unsigned bottles = 0;
+        const auto countBottle = [&](const Item &item) {
+            if (!item.isEmpty() && item._iMiscId == IMISC_INFINITE_BOTTLE) ++bottles;
+        };
+        for (const auto &item : p.InvBody) countBottle(item);
+        for (const auto &item : p.InvList) countBottle(item);
+        for (const auto &item : p.SpdList) countBottle(item);
+        LogInfo("autotest starterstate class={} gold={} actualGold={} bottles={}",
+            static_cast<int>(p._pClass), p._pGold, CalculateGold(p), bottles);
     } else if (step == "resources") {
         const auto &p = *MyPlayer;
         LogInfo("autotest resources: class={} hp={}/{} mana={}/{} bottle={} mode={} spell={}",

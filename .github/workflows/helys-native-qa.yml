@@ -23,6 +23,7 @@ jobs:
       - name: Verify native contracts
         run: |
           set -eu
+          python3 -m unittest discover -s ci/android -p 'test_*.py'
           mkdir -p /tmp/helys-tests
           for name in class_menu class mk1_scale native_binding_plan sono_laser native_firearms dual_fire firearm_trace equip_policy resonance horizon fp_viewmodel weapon_energy helys_hud fps_combat; do
             g++-14 -std=c++17 -Wall -Wextra -Werror -pedantic -ISource "test/two_fronts_${name}_test.cpp" -o "/tmp/helys-tests/$name"
@@ -71,6 +72,7 @@ jobs:
           cp LICENSE.md "$staging/LICENSE.md"
           mkdir -p "$staging/fp-tools/selftest"
           cp fp-tools/selftest/headless.sh "$staging/fp-tools/selftest/"
+          cp fp-tools/selftest/helys-new-heroes.py "$staging/fp-tools/selftest/"
           # Only compiled program and repository-supplied assets; no user archives or saves.
           if find "$staging" -type f \( -iname 'diabdat.mpq' -o -iname 'hellfire.mpq' -o -iname 'hfmonk.mpq' -o -iname 'hfvoice.mpq' -o -iname 'hfmusic.mpq' -o -iname '*.sv' \) | grep -q .; then
             echo "Unexpected game data or save in QA package"; exit 1
