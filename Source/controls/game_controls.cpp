@@ -124,7 +124,7 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 				return true;
 			}
 			if (VirtualGamepadState.primaryActionButton.isHeld && VirtualGamepadState.primaryActionButton.didStateChange) {
-				if (SetHelysFirearmButton(false,true,true)) { *action = GameAction(GameActionType_NONE); return true; }
+				if (SetHelysFirearmButton(true,true)) { *action = GameAction(GameActionType_NONE); return true; }
 				if (!inGameMenu && !QuestLogIsOpen && !SpellbookFlag) {
 					*action = GameAction(GameActionType_PRIMARY_ACTION);
 					if (ControllerActionHeld == GameActionType_NONE) {
@@ -138,8 +138,7 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 				return true;
 			}
 			if (VirtualGamepadState.secondaryActionButton.isHeld && VirtualGamepadState.secondaryActionButton.didStateChange) {
-                if (HelysTouchSecondaryFires() &&
-                    SetHelysFirearmButton(true,true)) { *action = GameAction(GameActionType_NONE); return true; }
+                if (SetHelysFirearmButton(false,true)) { *action = GameAction(GameActionType_NONE); return true; }
 				if (!inGameMenu && !QuestLogIsOpen && !SpellbookFlag) {
 					*action = GameAction(GameActionType_SECONDARY_ACTION);
 					if (ControllerActionHeld == GameActionType_NONE)
@@ -195,8 +194,8 @@ bool GetGameAction(const SDL_Event &event, ControllerButtonEvent ctrlEvent, Game
 #else
 		case SDL_FINGERUP:
 #endif
-			if (!VirtualGamepadState.primaryActionButton.isHeld) SetHelysFirearmButton(false,false,true);
-            if (!VirtualGamepadState.secondaryActionButton.isHeld && !HelysCanZoom()) SetHelysFirearmButton(true,false);
+			if (!VirtualGamepadState.primaryActionButton.isHeld) SetHelysFirearmButton(true,false);
+            if (!VirtualGamepadState.secondaryActionButton.isHeld) SetHelysFirearmButton(false,false);
 			if ((!VirtualGamepadState.primaryActionButton.isHeld && ControllerActionHeld == GameActionType_PRIMARY_ACTION)
 			    || (!VirtualGamepadState.secondaryActionButton.isHeld && ControllerActionHeld == GameActionType_SECONDARY_ACTION)
 			    || (!VirtualGamepadState.spellActionButton.isHeld && ControllerActionHeld == GameActionType_CAST_SPELL)) {

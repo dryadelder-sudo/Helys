@@ -32,7 +32,7 @@ include(functions/genex)
 # Options required by `VcPkgManifestFeatures`, which must be included before the `project` call.
 option(USE_SDL1 "Use SDL1.2 instead of SDL2" OFF)
 option(USE_SDL3 "Use SDL3 instead of SDL2" OFF)
-option(NONET "Disable network support" OFF)
+option(NONET "Disable network support (Helys 1.0 single player)" ON)
 cmake_dependent_option(PACKET_ENCRYPTION "Encrypt network packets" ON "NOT NONET" OFF)
 # The gettext[tools] package takes a very long time to install
 if(CMAKE_TOOLCHAIN_FILE MATCHES "vcpkg.cmake$")

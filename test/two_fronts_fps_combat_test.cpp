@@ -27,7 +27,7 @@ int main()
 	constexpr auto left = SameFamilyDualIntent(K::Pistol, K::Pistol, true, true, false, false, false);
 	constexpr auto right = SameFamilyDualIntent(K::Pistol, K::Pistol, true, false, true, false, false);
 	static_assert(left.leftFire && !left.rightFire && !right.leftFire && right.rightFire);
-	constexpr auto both = SameFamilyDualIntent(K::Sniper, K::Sniper, true, true, false, false, false);
+	constexpr auto both = SameFamilyDualIntent(K::Sniper, K::Sniper, true, true, true, false, false);
 	static_assert(both.leftFire && both.rightFire);
 	constexpr auto spin = SameFamilyDualIntent(K::Gatling, K::Gatling, true, false, false, true, false);
 	static_assert(spin.leftSpin && spin.rightSpin && !spin.leftFire && !spin.rightFire);

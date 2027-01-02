@@ -293,7 +293,7 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
     for (auto *button : {&pad.primaryActionButton,&pad.secondaryActionButton,&pad.spellActionButton,&pad.cancelButton,&pad.healthButton,&pad.manaButton})
         button->didStateChange = false;
     if (IsDeactivateEvent(event)) {
-        helysZoomTouch[0] = helysZoomTouch[1] = false;
+        for (auto &zoom : helysZoomTouch) zoom = false;
         ClearHelysFirearmInput();
     }
 	if (!IsDeactivateEvent(event)) {
@@ -324,19 +324,19 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 	if (leveltype != DTYPE_TOWN && standButtonEventHandler.Handle(event))
 		return true;
 
-    for (unsigned i=0;i<2;++i) {
-        auto &handler = i==0 ? helysLeftContextHandler : helysRightContextHandler;
+    for (unsigned i=0;i<3;++i) {
+        auto &handler = i==0 ? helysLeftContextHandler : i==1 ? helysRightContextHandler : helysInteractContextHandler;
         if (!handler.Handle(event)) continue;
         if (IsFingerDown(event)) {
             switch (HelysTouchSlot(i)) {
             case HelysTouchAction::LeftMotor: ToggleHelysMotor(0); break;
             case HelysTouchAction::RightMotor: ToggleHelysMotor(1); break;
-            case HelysTouchAction::Zoom: helysZoomTouch[i] = SetHelysFirearmButton(true,true); break;
+            case HelysTouchAction::Zoom: helysZoomTouch[i] = SetHelysZoom(true); break;
             case HelysTouchAction::Interact: PerformSecondaryAction(); break;
             default: break;
             }
-        } else if (helysZoomTouch[i] && (IsFingerUp(event) || !pad.helysContextButtons[i].isHeld)) {
-            SetHelysFirearmButton(true,false);
+        } else if (helysZoomTouch[i] && (IsFingerUp(event) || !pad.HelysContextButton(i).isHeld)) {
+            SetHelysZoom(false);
             helysZoomTouch[i] = false;
         }
         return true;

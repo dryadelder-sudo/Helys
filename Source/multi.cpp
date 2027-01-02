@@ -504,7 +504,7 @@ void HandleEvents(_SNETEVENT *pEvt)
 	}
 }
 
-void RegisterNetEventHandlers()
+[[maybe_unused]] void RegisterNetEventHandlers()
 {
 	for (auto eventType : EventTypes) {
 		if (!SNetRegisterEventHandler(eventType, HandleEvents)) {
@@ -547,6 +547,11 @@ bool InitSingle(GameData *gameData)
 
 bool InitMulti(GameData *gameData)
 {
+#ifdef NONET
+    (void)gameData;
+    gbIsMultiplayer = false;
+    return false; // Reject direct entry, including offline multiplayer.
+#else
 	Players.resize(MAX_PLRS);
 
 	int playerId;
@@ -574,6 +579,7 @@ bool InitMulti(GameData *gameData)
 	pfile_read_player_from_save(gSaveNumber, *MyPlayer);
 
 	return true;
+#endif
 }
 
 } // namespace

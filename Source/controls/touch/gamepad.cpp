@@ -165,22 +165,22 @@ void InitializeVirtualGamepad()
 	primaryActionButtonArea.radius = padButtonSize / 2;
 
 	Circle &secondaryActionButtonArea = VirtualGamepadState.secondaryActionButton.area;
-	secondaryActionButtonArea.position.x = (padButtonLeft + padButtonRight) / 2;
-	secondaryActionButtonArea.position.y = padButtonTop;
+	secondaryActionButtonArea.position.x = padButtonLeft;
+	secondaryActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
 	secondaryActionButtonArea.radius = padButtonSize / 2;
 
-    // Two compact context slots above the action cluster; hidden if unused.
-    for (unsigned i=0;i<2;++i) {
-        auto &button = VirtualGamepadState.helysContextButtons[i];
+    // Three compact context slots above the action cluster; hidden if unused.
+    for (unsigned i=0;i<3;++i) {
+        auto &button = VirtualGamepadState.HelysContextButton(i);
         const int diameter = padButtonSize * 3 / 4;
-        button.area.position = {padButtonRight - static_cast<int>(1-i)*(diameter+padButtonSpacing),padButtonTop - (padButtonSize+diameter)/2-padButtonSpacing};
+        button.area.position = {padButtonRight - (2-static_cast<int>(i))*(diameter+padButtonSpacing),padButtonTop - (padButtonSize+diameter)/2-padButtonSpacing};
         button.area.radius = diameter / 2;
         button.isUsable = [i] { return HelysTouchSlot(i) != HelysTouchAction::None; };
     }
 
 	Circle &spellActionButtonArea = VirtualGamepadState.spellActionButton.area;
-	spellActionButtonArea.position.x = padButtonLeft;
-	spellActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
+	spellActionButtonArea.position.x = (padButtonLeft + padButtonRight) / 2;
+	spellActionButtonArea.position.y = padButtonTop;
 	spellActionButtonArea.radius = padButtonSize / 2;
 
 	Circle &cancelButtonArea = VirtualGamepadState.cancelButton.area;
@@ -225,6 +225,7 @@ void VirtualGamepad::Deactivate()
 	primaryActionButton.Deactivate();
 	secondaryActionButton.Deactivate();
     for (auto &button : helysContextButtons) button.Deactivate();
+    helysInteractButton.Deactivate();
     ClearHelysFirearmInput();
 	spellActionButton.Deactivate();
 	cancelButton.Deactivate();

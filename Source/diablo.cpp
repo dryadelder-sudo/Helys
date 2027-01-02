@@ -703,8 +703,6 @@ void PressKey(SDL_Keycode vkey, uint16_t modState)
 	}
 }
 
-bool HelysMouseMotorOwned = false;
-
 void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 {
 	if (IsPlayerInStore() && (button == SDL_BUTTON_X1
@@ -716,13 +714,6 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 		return;
 	}
 
-    if (button == SDL_BUTTON_RIGHT && !GetMainPanel().contains(MousePosition)) {
-        const int hand = HelysSingleGatlingHand();
-        if (hand >= 0 && ToggleHelysMotor(static_cast<unsigned>(hand))) {
-            HelysMouseMotorOwned = true;
-            return;
-        }
-    }
 	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
 	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, true)) return;
 
@@ -747,10 +738,6 @@ void HandleMouseButtonDown(Uint8 button, uint16_t modState)
 
 void HandleMouseButtonUp(Uint8 button, uint16_t modState)
 {
-    if (button == SDL_BUTTON_RIGHT && HelysMouseMotorOwned) {
-        HelysMouseMotorOwned = false;
-        return;
-    }
 	if ((button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT) &&
 	    SetHelysFirearmButton(button == SDL_BUTTON_RIGHT, false)) return;
 	if (sgbMouseDown == CLICK_LEFT && button == SDL_BUTTON_LEFT) {
@@ -1306,8 +1293,8 @@ void DiabloInitScreen()
 
 void SetApplicationVersions()
 {
-	*BufCopy(gszProductName, PROJECT_NAME, " v", PROJECT_VERSION) = '\0';
-	*BufCopy(gszVersionNumber, "version ", PROJECT_VERSION) = '\0';
+	*BufCopy(gszProductName, "Helys v1.0") = '\0';
+	*BufCopy(gszVersionNumber, "version 1.0") = '\0';
 }
 
 void CheckArchivesUpToDate()
@@ -2060,6 +2047,9 @@ void InitKeymapActions()
         "HelysOverchargeUp", N_("Overcharge increase"), N_("Increase mana overcharge."),
         SDLK_RIGHTBRACKET, [] { AdjustOverchargeHud(1); }, nullptr, OverchargeHudAvailable);
     options.Keymapper.AddAction(
+        "HelysZoom", N_("Sniper zoom"), N_("Hold to zoom without firing."),
+        SDLK_z, [] { SetHelysZoom(true); }, [] { SetHelysZoom(false); }, HelysCanZoom);
+    options.Keymapper.AddAction(
         "HelysWorldInteract", N_("Interact"), N_("Interact with the world without attacking."),
         SDLK_E, [] { if (HelysSplitWorldInput() && fp::IsMouseLookActive()) PerformSecondaryAction(); }, nullptr,
         [] { return CanPlayerTakeAction() && HelysSplitWorldInput() && fp::IsMouseLookActive(); });
@@ -2311,13 +2301,13 @@ void InitPadmapActions()
 	    N_("Attack monsters, talk to towners, lift and place inventory items."),
 	    ControllerButton_AXIS_TRIGGERRIGHT,
 	    [] {
-		    if (SetHelysFirearmButton(false,true,true)) return;
+		    if (SetHelysFirearmButton(true,true)) return;
 		    ControllerActionHeld = GameActionType_PRIMARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformPrimaryAction();
 	    },
 	    [] {
-		    if (SetHelysFirearmButton(false,false,true)) return;
+		    if (SetHelysFirearmButton(true,false)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2328,14 +2318,14 @@ void InitPadmapActions()
 	    N_("Open chests, interact with doors, pick up items."),
 	    ControllerButton_AXIS_TRIGGERLEFT,
 	    [] {
-		    if (SetHelysGamepadSecondary(true)) return;
+		    if (SetHelysFirearmButton(false,true)) return;
             if (HelysSplitWorldInput() && fp::IsMouseLookActive()) return;
 		    ControllerActionHeld = GameActionType_SECONDARY_ACTION;
 		    LastPlayerAction = PlayerActionType::None;
 		    PerformSecondaryAction();
 	    },
 	    [] {
-		    if (SetHelysGamepadSecondary(false)) return;
+		    if (SetHelysFirearmButton(false,false)) return;
 		    ControllerActionHeld = GameActionType_NONE;
 		    LastPlayerAction = PlayerActionType::None;
 	    },
@@ -2391,6 +2381,10 @@ void InitPadmapActions()
         "HelysInteract", N_("Interact (weapon mode)"), N_("Interact without triggering weapon fire or zoom."),
         { ControllerButton_BUTTON_START, ControllerButton_AXIS_TRIGGERLEFT },
         [] { PerformSecondaryAction(); }, nullptr, CanPlayerTakeAction);
+    options.Padmapper.AddAction(
+        "HelysZoom", N_("Sniper zoom"), N_("Hold to zoom without firing."),
+        { ControllerButton_BUTTON_START, ControllerButton_AXIS_TRIGGERRIGHT },
+        [] { SetHelysZoom(true); }, [] { SetHelysZoom(false); }, HelysCanZoom);
     options.Padmapper.AddAction(
         "HelysLeftMotor", N_("Left Gatling motor"), N_("Toggle left Gatling motor in combat."),
         ControllerButton_BUTTON_DPAD_LEFT,

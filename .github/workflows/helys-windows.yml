@@ -1,6 +1,7 @@
 name: Helys Windows x64
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -13,7 +14,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     env:
-      HELYS_VERSION_NAME: "0.1"
+      HELYS_VERSION_NAME: "1.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +33,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $vcpkg = $env:VCPKG_INSTALLATION_ROOT
           if (-not $vcpkg) { $vcpkg = 'C:/vcpkg' }
-          cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_TESTING=OFF -DCPACK=OFF -DBUILD_ASSETS_MPQ=OFF -DUNPACKED_MPQS=OFF -DUSE_GETTEXT_FROM_VCPKG=ON -DDEVILUTIONX_STATIC_SDL_AUDIOLIB=ON -DDISABLE_LTO=ON
+          cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_TESTING=OFF -DNONET=ON -DCPACK=OFF -DBUILD_ASSETS_MPQ=OFF -DUNPACKED_MPQS=OFF -DUSE_GETTEXT_FROM_VCPKG=ON -DDEVILUTIONX_STATIC_SDL_AUDIOLIB=ON -DDISABLE_LTO=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile Release
         run: cmake --build build --config Release --parallel 2
@@ -66,7 +67,7 @@ jobs:
           if ($bad) { throw 'Unexpected proprietary game archives, saves, or secrets' }
           Set-Content candidate/SOURCE_SHA $env:GITHUB_SHA
           Set-Content candidate/HELYS_VERSION $env:HELYS_VERSION_NAME
-          Set-Content candidate/README.txt 'Helys 0.1 Windows x64 candidate. Extract the whole folder. Use your own lawful game data. Physical Windows gameplay verification pending.'
+          Set-Content candidate/README.txt 'Helys 1.0 Windows x64 single-player CPU. Extract the whole folder. Use your own lawful game data. Physical Windows gameplay verification pending.'
           git archive --format=zip --prefix=Helys/ -o recipient/Helys-source.zip HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # These are the exact fetched sources, including the static LGPL libraries,
@@ -92,7 +93,7 @@ jobs:
           Get-ChildItem recipient -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content recipient/SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Helys-Windows-x64-0.1
+          name: Helys-Windows-x64-1.0
           path: candidate/
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

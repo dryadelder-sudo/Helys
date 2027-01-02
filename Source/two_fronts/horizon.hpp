@@ -12,6 +12,44 @@ namespace devilution::two_fronts {
 enum class HorizonVariant : uint8_t { Ordinary, Guardian, Event };
 enum class HorizonVisualState : uint8_t { Standby, Block };
 
+// Reuse the exact same mesh and stippled field art for every tier.
+enum class HorizonTint : uint8_t { Cyan, White, Pink, Blue, Green, Red, Gold, Count };
+using HorizonRGB = std::array<int,3>;
+constexpr HorizonTint HorizonTierTint(HorizonVariant variant, unsigned tier)
+{
+    if (tier < 1 || tier > 3 || variant == HorizonVariant::Guardian) return HorizonTint::Cyan;
+    if (variant == HorizonVariant::Event)
+        return std::array{HorizonTint::Green,HorizonTint::Red,HorizonTint::Gold}[tier-1];
+    return std::array{HorizonTint::White,HorizonTint::Pink,HorizonTint::Blue}[tier-1];
+}
+constexpr HorizonRGB HorizonTintRGB(HorizonTint tint)
+{
+    switch(tint) {
+    case HorizonTint::White: return {255,255,255};
+    case HorizonTint::Pink: return {255,75,178};
+    case HorizonTint::Blue: return {35,100,255};
+    case HorizonTint::Green: return {35,255,45};
+    case HorizonTint::Red: return {255,25,30};
+    case HorizonTint::Gold: return {255,191,0};
+    default: return {30,203,230};
+    }
+}
+constexpr bool HorizonIsEnergy(HorizonRGB source)
+{
+    return source[1] > source[0]+16 && source[2] > source[0]+16;
+}
+constexpr HorizonRGB HorizonTintEnergy(HorizonRGB source, HorizonTint tint)
+{
+    if (tint == HorizonTint::Cyan || !HorizonIsEnergy(source)) return source;
+    const auto target=HorizonTintRGB(tint);
+    const int energy=std::max(source[1],source[2]);
+    const int neutral=source[0];
+    for (unsigned c=0;c<3;++c)
+        source[c]=neutral+(energy-neutral)*target[c]/255;
+    return source;
+}
+
+
 inline constexpr std::string_view HorizonBaseName = "Horizon";
 inline constexpr std::string_view HorizonInventoryArt = "two_fronts/event_horizon/inventory.clx";
 inline constexpr std::string_view HorizonFieldArt = "two_fronts/event_horizon/field.clx";
@@ -254,6 +292,20 @@ constexpr int HorizonColorDistance(int r, int g, int b, int pr, int pg, int pb)
     const int chromaGap = cyan - candidateCyan;
     return dr * dr * 3 + dg * dg * 6 + db * db
         + (cyan >= 16 ? (candidateCyan < 8 ? 32000 : 0) + chromaGap * chromaGap * 2 : 0);
+}
+
+// Prefer hue-correct palette entries for colored energy, while retaining
+// the source's brightness gradient. All values are bounded 8-bit channels.
+constexpr int HorizonFieldColorDistance(HorizonRGB color,HorizonRGB candidate)
+{
+    int distance=HorizonColorDistance(color[0],color[1],color[2],candidate[0],candidate[1],candidate[2]);
+    for (unsigned i=0;i<3;++i) for (unsigned j=i+1;j<3;++j) {
+        const int expected=color[i]-color[j], actual=candidate[i]-candidate[j];
+        const int delta=expected-actual;
+        distance+=2*delta*delta;
+        if ((expected>=24 && actual<8) || (expected<=-24 && actual>-8)) distance+=16000;
+    }
+    return distance;
 }
 
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked

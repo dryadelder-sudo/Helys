@@ -22,7 +22,7 @@ constexpr bool MarineDualTalent(EquipClass cls, EquipKind left, EquipKind right,
 // Logical intent only, not a shot. The caller must enforce legal equipped
 // hands and advance independent FirearmClocks on the simulation tick.
 // Primary follows the left hand for dual pistols, secondary the right.
-// Shared sniper/gatling triggers request each hand without alternating.
+// Every weapon family uses distinct physical triggers.
 // Mixed Godlike routing needs native input parity, so is not guessed here.
 struct DualTriggerIntent {
 	bool leftFire = false;
@@ -38,8 +38,8 @@ constexpr DualTriggerIntent SameFamilyDualIntent(EquipKind left, EquipKind right
 		return {};
 	switch (left) {
 	case EquipKind::Pistol: return { primaryHeld, secondaryHeld, false, false };
-	case EquipKind::Sniper: return { primaryHeld, primaryHeld, false, false };
-	case EquipKind::Gatling: return { primaryHeld, primaryHeld, spinHeld || primaryHeld, spinHeld || primaryHeld };
+	case EquipKind::Sniper: return { primaryHeld, secondaryHeld, false, false };
+	case EquipKind::Gatling: return { primaryHeld, secondaryHeld, spinHeld || primaryHeld, spinHeld || secondaryHeld };
 	default: return {};
 	}
 }

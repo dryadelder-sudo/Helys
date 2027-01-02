@@ -21,6 +21,12 @@ inline HorizonVariant EquippedHorizonVariant(const Item &item)
     if (id >= 21033 && id < 21036) return HorizonVariant::Guardian;
     return HorizonVariant::Ordinary;
 }
+inline HorizonTint EquippedHorizonTint(const Item &item)
+{
+    const int mapping=static_cast<size_t>(item.IDidx)<AllItemsList.size()?AllItemsList[item.IDidx].iMappingId:-1;
+    const unsigned tier=mapping>=20015&&mapping<20018?unsigned(mapping-20015+1):0;
+    return HorizonTierTint(EquippedHorizonVariant(item),tier);
+}
 inline DefenseKind EquippedDefenseKind(const Item &item)
 {
     const int id = IdentifiedUniqueMapping(item);

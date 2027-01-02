@@ -3,20 +3,10 @@
 using namespace devilution::two_fronts;
 constexpr EquipItem Pistol{EquipKind::Pistol}, Sniper{EquipKind::Sniper}, Gatling{EquipKind::Gatling};
 constexpr EquipItem GoldPistol{EquipKind::Pistol,EquipRarity::Godlike}, GoldSniper{EquipKind::Sniper,EquipRarity::Godlike};
-static_assert(TouchSecondaryFires(EquipKind::Gatling,EquipKind::Sniper,true));
-static_assert(TouchSecondaryFires(EquipKind::Sniper,EquipKind::Gatling,true));
-static_assert(TouchSecondaryFires(EquipKind::Pistol,EquipKind::Gatling,true));
-static_assert(TouchSecondaryFires(EquipKind::Gatling,EquipKind::Pistol,true));
-static_assert(TouchSecondaryFires(EquipKind::Pistol,EquipKind::Sniper,true));
-static_assert(TouchSecondaryFires(EquipKind::Pistol,EquipKind::Pistol,true));
-static_assert(!TouchSecondaryFires(EquipKind::Gatling,EquipKind::Gatling,true));
-static_assert(!TouchSecondaryFires(EquipKind::Sniper,EquipKind::Sniper,true));
-static_assert(!TouchSecondaryFires(EquipKind::Pistol,EquipKind::Empty,true));
-static_assert(!TouchSecondaryFires(EquipKind::Pistol,EquipKind::Sniper,false));
-static_assert(TouchPickupSlot(true,true,false)==1);
-static_assert(TouchPickupSlot(true,false,true)==0);
-static_assert(TouchPickupSlot(true,false,false)==0);
-static_assert(TouchPickupSlot(false,true,true)==-1);
+static_assert(TouchFirearmControls(EquipKind::Gatling,EquipKind::Gatling,true));
+static_assert(TouchFirearmControls(EquipKind::Sniper,EquipKind::Sniper,true));
+static_assert(TouchFirearmControls(EquipKind::Pistol,EquipKind::Empty,true));
+static_assert(!TouchFirearmControls(EquipKind::Pistol,EquipKind::Sniper,false));
 static_assert(FirearmFromMapping(20003)==StarterItem::ConventionalPistol);
 static_assert(FirearmFromMapping(20024)==StarterItem::WarriorBuckler);
 static_assert(NativeFirearmPair(EquipClass::Marine,Pistol,Pistol,49,100,100,100)==PairPolicy::Reject);
@@ -27,37 +17,26 @@ static_assert(NativeFirearmPair(EquipClass::Marine,Gatling,Gatling,200,200,199,2
 static_assert(NativeFirearmPair(EquipClass::Marine,Gatling,Gatling,200,200,200,200)==PairPolicy::HelysOverride);
 static_assert(NativeFirearmPair(EquipClass::Warrior,GoldPistol,GoldSniper,0,0,0,0)==PairPolicy::HelysOverride);
 static_assert(NativeFirearmPair(EquipClass::Warrior,Pistol,Sniper,200,200,200,200)==PairPolicy::Reject);
-static_assert(FirearmIntent(EquipKind::Pistol,EquipKind::Pistol,true,true,false).leftFire);
-static_assert(!FirearmIntent(EquipKind::Pistol,EquipKind::Pistol,true,true,false).rightFire);
-static_assert(FirearmIntent(EquipKind::Pistol,EquipKind::Pistol,true,false,true).rightFire);
-static_assert(FirearmIntent(EquipKind::Sniper,EquipKind::Sniper,true,true,false).rightFire);
-static_assert(!FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,true).leftSpin);
-static_assert(FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,true).rightSpin);
-static_assert(FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,true).rightFire);
-static_assert(!FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,true).leftFire);
-static_assert(FirearmIntent(EquipKind::Pistol,EquipKind::Gatling,true,false,true).rightFire);
-static_assert(!FirearmIntent(EquipKind::Pistol,EquipKind::Gatling,false,true,true).rightFire);
-static_assert(FirearmSecondary(EquipKind::Sniper,EquipKind::Empty));
-static_assert(FirearmSecondary(EquipKind::Sniper,EquipKind::Sniper));
-static_assert(!FirearmSecondary(EquipKind::Pistol,EquipKind::NativeShield));
+// Exhaustive logical matrix: all 25 ordered pairs, both trigger states,
+// independent motors, and legal/illegal pairing. No opposite-hand firing.
+constexpr bool StrictHandMatrix()
+{
+    constexpr std::array kinds{EquipKind::Empty,EquipKind::NativeShield,EquipKind::Pistol,EquipKind::Sniper,EquipKind::Gatling};
+    for (auto left:kinds) for (auto right:kinds)
+    for (unsigned legal=0;legal<2;++legal)
+    for (unsigned triggers=0;triggers<4;++triggers)
+    for (unsigned motors=0;motors<4;++motors) {
+        const bool l=triggers&1,r=triggers&2,ml=motors&1,mr=motors&2;
+        const auto i=FirearmIntent(left,right,legal,l,r,{ml,mr});
+        if(i.leftFire!=(legal && IsFirearm(left) && l) ||
+           i.rightFire!=(legal && IsFirearm(right) && r) ||
+           i.leftSpin!=(legal && left==EquipKind::Gatling && (l||ml)) ||
+           i.rightSpin!=(legal && right==EquipKind::Gatling && (r||mr))) return false;
+    }
+    return true;
+}
+static_assert(StrictHandMatrix());
 static_assert(!HelysAllowsSniperZoom(GoldPistol,GoldSniper));
-constexpr auto LeftOnly = FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,true,false,{true,false});
-constexpr auto RightOnly = FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,true,false,{false,true});
-constexpr auto Both = FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,true,true,{true,true});
-constexpr auto MotorsOnly = FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,false,{true,true});
-static_assert(LeftOnly.leftFire && !LeftOnly.rightFire);
-static_assert(!RightOnly.leftFire && RightOnly.rightFire);
-static_assert(Both.leftFire && Both.rightFire);
-static_assert(MotorsOnly.leftSpin && MotorsOnly.rightSpin && !MotorsOnly.leftFire && !MotorsOnly.rightFire);
-static_assert(!FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,false,true,true,{true,true}).leftSpin);
-static_assert(FirearmIntent(EquipKind::Empty,EquipKind::Gatling,true,false,true).rightFire);
-static_assert(FirearmIntent(EquipKind::Pistol,EquipKind::Gatling,true,true,false,{false,true}).rightFire);
-constexpr auto ColdCommon=FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,false,{},true);
-static_assert(ColdCommon.leftFire && ColdCommon.rightFire && ColdCommon.leftSpin && ColdCommon.rightSpin);
-constexpr auto WarmCommon=FirearmIntent(EquipKind::Gatling,EquipKind::Gatling,true,false,false,{false,true},true);
-static_assert(!WarmCommon.leftFire && WarmCommon.rightFire && !WarmCommon.leftSpin);
-constexpr auto LeftLT=FirearmIntent(EquipKind::Gatling,EquipKind::Pistol,true,false,false,{},false,true);
-static_assert(LeftLT.leftFire && LeftLT.leftSpin && !LeftLT.rightFire);
 int main()
 {
     FirearmInput input;

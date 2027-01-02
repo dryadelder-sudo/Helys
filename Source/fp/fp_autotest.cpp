@@ -71,6 +71,7 @@
 #include "items.h"
 #include "tables/itemdat.h"
 #include "two_fronts/helys_hud.hpp"
+#include "two_fronts/native_gear.hpp"
 #include "utils/log.hpp"
 #include "utils/ui_fwd.h"
 
@@ -312,6 +313,38 @@ void AutotestTick()
         CalcPlrInv(p,true);
         SyncHelysFirearmEquipment(p);
         LogInfo("autotest handswap left={} right={}",p.InvBody[INVLOC_HAND_LEFT].isEmpty() ? "empty" : p.InvBody[INVLOC_HAND_LEFT]._iIName,p.InvBody[INVLOC_HAND_RIGHT].isEmpty() ? "empty" : p.InvBody[INVLOC_HAND_RIGHT]._iIName);
+    } else if (step.rfind("horizonfixture:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        // Exact tier fixture for disposable local heroes. Event versions go
+        // through the real seeded Godlike picker and native equipment checks.
+        const int mapping=std::atoi(step.c_str()+15);
+        auto &p=*MyPlayer;
+        bool equipped=false;
+        if (mapping>=20015 && mapping<20018) {
+            const auto it=ItemMappingIdsToIndices.find(mapping);
+            if(it!=ItemMappingIdsToIndices.end()){
+                Item shield{};
+                InitializeItem(shield,static_cast<_item_indexes>(it->second));
+                GenerateNewSeed(shield);
+                shield.updateRequiredStatsCacheForPlayer(p);
+                equipped=AutoEquip(p,shield);
+            }
+        } else if (mapping>=21030 && mapping<21033) {
+            const int count=p._pNumInv;
+            if(SpawnHelysGodlikeItem(mapping) && p._pNumInv==count+1) {
+                Item shield=p.InvList[count];
+                equipped=AutoEquip(p,shield);
+                if(equipped)p.RemoveInvItem(count);
+            }
+        }
+        int tint=-1,baseMapping=-1;
+        for(const auto hand:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}){
+            const auto &shield=p.InvBody[hand];
+            if(p.HelysEquipItem(shield).kind==two_fronts::EquipKind::Horizon) {
+                tint=static_cast<int>(two_fronts::EquippedHorizonTint(shield));
+                baseMapping=AllItemsList[shield.IDidx].iMappingId;
+            }
+        }
+        LogInfo("autotest horizonfixture mapping={} base={} tint={} equipped={}",mapping,baseMapping,tint,equipped);
     } else if (step == "energyclear" && !gbIsMultiplayer && MyPlayer!=nullptr) {
         // Only scripted disposable QA heroes; avoid filling their backpacks
         // while walking all twelve native unique equipment fixtures.
@@ -332,6 +365,9 @@ void AutotestTick()
         MousePosition={gnScreenWidth/2,gnViewportHeight/2};
         const bool owned=SetHelysFirearmButton(token=="right"||token=="rightup",token=="left"||token=="right");
         LogInfo("autotest energyfire {} owned={}",token,owned);
+    } else if ((step=="energyzoom:down" || step=="energyzoom:up") && !gbIsMultiplayer && MyPlayer!=nullptr) {
+        const bool owned=SetHelysZoom(step=="energyzoom:down");
+        LogInfo("autotest {} owned={} active={}",step,owned,HelysSniperZoomActive());
     } else if (step.rfind("energymotor:",0)==0 && !gbIsMultiplayer && MyPlayer!=nullptr) {
         const unsigned hand=unsigned(std::atoi(step.c_str()+12));
         LogInfo("autotest energymotor {} result={}",hand,hand<2 && ToggleHelysMotor(hand));
@@ -472,8 +508,8 @@ void AutotestTick()
                 pad.area.position.y-int(std::lround(dy*pad.area.radius))});
         }
     } else if (step=="touchcontexts") {
-        LogInfo("autotest touchcontexts secondary={} slots={},{} inventory={} floor={}",
-            HelysTouchSecondaryFires(), static_cast<int>(HelysTouchSlot(0)), static_cast<int>(HelysTouchSlot(1)),
+        LogInfo("autotest touchcontexts firearms={} slots={},{},{} inventory={} floor={}",
+            HelysFirearmControlsActive(), static_cast<int>(HelysTouchSlot(0)), static_cast<int>(HelysTouchSlot(1)), static_cast<int>(HelysTouchSlot(2)),
             MyPlayer->_pNumInv, ActiveItemCount);
     } else if (step=="touchconfirm" || step=="touchcancel" || step=="touchpickup" || step=="touchsecondary") {
         ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
@@ -482,9 +518,9 @@ void AutotestTick()
             : step=="touchcancel" ? &VirtualGamepadState.cancelButton : &VirtualGamepadState.secondaryActionButton;
         if (step=="touchpickup") {
             unsigned slot=0;
-            while (slot<2 && HelysTouchSlot(slot)!=HelysTouchAction::Interact) ++slot;
-            if (slot==2) { LogInfo("autotest touchpickup no interaction slot"); return; }
-            button=&VirtualGamepadState.helysContextButtons[slot];
+            while (slot<3 && HelysTouchSlot(slot)!=HelysTouchAction::Interact) ++slot;
+            if (slot==3) { LogInfo("autotest touchpickup no interaction slot"); return; }
+            button=&VirtualGamepadState.HelysContextButton(slot);
             const unsigned count=ActiveItemCount;
             CreateRndUseful(MyPlayer->position.tile,false);
             if (ActiveItemCount!=count+1) { LogInfo("autotest touchpickup fixture failed"); return; }
@@ -511,7 +547,7 @@ void AutotestTick()
         HandleTouchEvent(finger);
         HandleControllerButtonEvent(finger,{ControllerButton_NONE,false},action);
         if (step=="touchpickup" || step=="touchsecondary")
-            LogInfo("autotest {} trigger={} destAction={}",step,MyPlayer->firearmInput.held[1],static_cast<int>(MyPlayer->destAction));
+            LogInfo("autotest {} trigger={} destAction={}",step,MyPlayer->firearmInput.held[0],static_cast<int>(MyPlayer->destAction));
 #ifdef USE_SDL3
         finger.type=SDL_EVENT_FINGER_UP;
 #else

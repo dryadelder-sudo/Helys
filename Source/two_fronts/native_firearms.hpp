@@ -71,52 +71,19 @@ struct FirearmInput {
     bool Any() const { return Active(0) || Active(1) || Active(2) || Active(3); }
 };
 
-// Primary fires the only gun (regardless of hand). Two pistols/mixed guns
-// use separate fire requests; dual snipers share primary fire. Manual motors
-// select the common primary trigger, independent secondary remains available.
+// Every fire request is addressed to its physical inventory hand.
+// Manual motors only request spin, never a shot or another hand.
 constexpr DualTriggerIntent FirearmIntent(EquipKind left, EquipKind right,
-    bool legal, bool primary, bool secondary, std::array<bool,2> manual = {}, bool common = false, bool gatlingSecondary = false)
+    bool legal, bool leftTrigger, bool rightTrigger, std::array<bool,2> manual = {})
 {
     if (!legal) return {};
-    primary = primary || common;
-    if (left == EquipKind::Gatling && right == EquipKind::Gatling) {
-        const bool shared = manual[0] || manual[1];
-        const bool l = primary && (!shared || manual[0]);
-        const bool r = secondary || gatlingSecondary || (primary && ((shared && manual[1]) || (common && !shared)));
-        return {l,r,l || manual[0],r || manual[1]};
-    }
-    if (IsFirearm(left) && IsFirearm(right)) {
-        if (left == right) return SameFamilyDualIntent(left,right,true,primary,secondary || (common && left == EquipKind::Pistol),secondary,false);
-        const bool leftMotor = left == EquipKind::Gatling && manual[0];
-        const bool rightMotor = right == EquipKind::Gatling && manual[1];
-        const bool shared = leftMotor || rightMotor;
-        const bool l = (primary && (!shared || leftMotor)) || (gatlingSecondary && left == EquipKind::Gatling);
-        const bool r = secondary || (primary && rightMotor) || (gatlingSecondary && right == EquipKind::Gatling);
-        return {l,r,(l || leftMotor) && left==EquipKind::Gatling,(r || rightMotor) && right==EquipKind::Gatling};
-    }
-    if (IsFirearm(left)) return {primary || ((secondary || gatlingSecondary) && left==EquipKind::Gatling),false,left==EquipKind::Gatling&&(primary||secondary||gatlingSecondary||manual[0]),false};
-    if (IsFirearm(right)) return {false,primary || ((secondary || gatlingSecondary) && right==EquipKind::Gatling),false,right==EquipKind::Gatling&&(primary||secondary||gatlingSecondary||manual[1])};
-    return {};
+    const bool l = IsFirearm(left) && leftTrigger;
+    const bool r = IsFirearm(right) && rightTrigger;
+    return {l,r,left==EquipKind::Gatling && (l || manual[0]),
+        right==EquipKind::Gatling && (r || manual[1])};
 }
-// Dedicated interaction when the touch secondary trigger is occupied by a gun.
-constexpr bool TouchSecondaryFires(EquipKind left, EquipKind right, bool legal)
+constexpr bool TouchFirearmControls(EquipKind left, EquipKind right, bool legal)
 {
-    return legal && IsFirearm(left) && IsFirearm(right)
-        && !(left == EquipKind::Gatling && right == EquipKind::Gatling)
-        && !(left == EquipKind::Sniper && right == EquipKind::Sniper);
-}
-constexpr int TouchPickupSlot(bool secondaryFires, bool leftMotor, bool rightMotor)
-{
-    if (!secondaryFires || (leftMotor && rightMotor)) return -1;
-    return leftMotor ? 1 : 0;
-}
-constexpr bool FirearmSecondary(EquipKind left, EquipKind right)
-{
-    if (IsFirearm(left) && IsFirearm(right))
-        return true; // secondary: independent fire or sniper zoom
-    return (left==EquipKind::Gatling && right==EquipKind::Empty) ||
-        (right==EquipKind::Gatling && left==EquipKind::Empty) ||
-        (left==EquipKind::Sniper && right==EquipKind::Empty) ||
-        (right==EquipKind::Sniper && left==EquipKind::Empty);
+    return legal && (IsFirearm(left) || IsFirearm(right));
 }
 } // namespace devilution::two_fronts

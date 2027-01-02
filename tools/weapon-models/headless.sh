@@ -19,7 +19,7 @@ for n in "Photon Fang" "Lightbreaker" "Solar Fury" "Coreburn" "Starpiercer" "Mel
   fi
   if [ "${5:-pose}" = full ]; then
     case "$n" in
-      "Lightbreaker") S+="energyfire:right;wait:5;frame:$out/sniper-zoom.ppm;energyfire:rightup;" ;;
+      "Lightbreaker") S+="energyzoom:down;wait:5;frame:$out/sniper-zoom.ppm;energyzoom:up;" ;;
       "Solar Fury") S+="energymotor:0;wait:20;energytrace;frame:$out/gatling-spinning.ppm;energymotor:0;wait:25;energytrace;frame:$out/gatling-decay.ppm;" ;;
     esac
     case "$n" in

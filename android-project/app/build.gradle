@@ -1,6 +1,6 @@
 // HELYS: release APK is intentionally unsigned until the independent LGPL relink passes.
 def helysVersionCode = (System.getenv('HELYS_VERSION_CODE') ?: '1000').toInteger()
-def helysVersionName = System.getenv('HELYS_VERSION_NAME') ?: '0.0'
+def helysVersionName = System.getenv('HELYS_VERSION_NAME') ?: '1.0'
 def helysFetchContent = System.getenv('HELYS_FETCHCONTENT_DIR')
 def helysOffline = System.getenv('HELYS_OFFLINE_SOURCES') == 'ON'
 def buildAsLibrary = project.hasProperty('BUILD_AS_LIBRARY')
@@ -24,7 +24,7 @@ android {
 		versionName helysVersionName
 		externalNativeBuild {
 			cmake {
-				arguments "-DANDROID_STL=c++_static"
+				arguments "-DANDROID_STL=c++_static", "-DNONET=ON"
 				abiFilters 'arm64-v8a'
                 if (helysFetchContent) arguments "-DFETCHCONTENT_BASE_DIR=${helysFetchContent}"
                 if (helysOffline) arguments "-DFETCHCONTENT_FULLY_DISCONNECTED=ON" 

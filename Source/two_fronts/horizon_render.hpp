@@ -11,6 +11,7 @@
 #include "engine/render/clx_render.hpp"
 #include "player.h"
 #include "two_fronts/horizon.hpp"
+#include "two_fronts/native_gear.hpp"
 
 namespace devilution::two_fronts {
 
@@ -20,44 +21,51 @@ inline HorizonVisualState CurrentHorizonVisualState(const Player &player)
 }
 
 // The original CLX contains indices into its own RGB palette, not the level
-// palette. Translate once per logical palette revision; preserve CLX transparency.
-inline const uint8_t *HorizonTranslation(bool gold = false)
+// palette. Lazily translate only the requested tint per palette revision.
+inline uint8_t HorizonNearestFieldColor(HorizonRGB color,bool chromatic)
+{
+    int best=std::numeric_limits<int>::max();
+    uint8_t index=1;
+    for (unsigned j=1;j<logical_palette.size();++j) {
+        const auto &p=logical_palette[j];
+        const int distance=chromatic ? HorizonFieldColorDistance(color,{p.r,p.g,p.b})
+            : HorizonColorDistance(color[0],color[1],color[2],p.r,p.g,p.b);
+        if (distance<best) { best=distance; index=static_cast<uint8_t>(j); }
+    }
+    return index;
+}
+
+inline const uint8_t *HorizonTranslation(HorizonTint tint = HorizonTint::Cyan)
 {
     static const auto palette = LoadAsset(HorizonPalette);
-    if (!palette || palette->size != 256U * 3U)
-        return nullptr;
-    static std::array<SDL_Color, 256> previous {};
-    static std::array<std::array<uint8_t, 256>, 2> translations {};
-    static bool ready = false;
-    bool changed = !ready;
-    for (unsigned i = 0; i < previous.size() && !changed; ++i) {
-        const auto &a = previous[i];
-        const auto &b = logical_palette[i];
-        changed = a.r != b.r || a.g != b.g || a.b != b.b;
+    if (!palette || palette->size != 256U * 3U) return nullptr;
+    static std::array<SDL_Color,256> previous{};
+    constexpr unsigned count=static_cast<unsigned>(HorizonTint::Count);
+    static std::array<std::array<uint8_t,256>,count> translations{};
+    static std::array<bool,count> translated{};
+    static bool ready=false;
+    bool changed=!ready;
+    for (unsigned i=0;i<previous.size()&&!changed;++i) {
+        const auto &a=previous[i];
+        const auto &b=logical_palette[i];
+        changed=a.r!=b.r||a.g!=b.g||a.b!=b.b;
     }
     if (changed) {
-        previous = logical_palette;
-        for (unsigned variant=0; variant<translations.size(); ++variant) {
-            auto &translation=translations[variant];
-            for (unsigned i = 0; i < translation.size(); ++i) {
-                int r = static_cast<uint8_t>(palette->data[i * 3]);
-                int g = static_cast<uint8_t>(palette->data[i * 3 + 1]);
-                int b = static_cast<uint8_t>(palette->data[i * 3 + 2]);
-                // Event Horizon: recolor only the energy, keep neutral alloy unchanged.
-                if (variant && g > r+16 && b > r+16) { const int energy=std::max(g,b); b=r; r=energy; g=(energy*3+b)/4; }
-                int best = std::numeric_limits<int>::max();
-                for (unsigned j = 1; j < previous.size(); ++j) {
-                    const int distance = HorizonColorDistance(r, g, b, previous[j].r, previous[j].g, previous[j].b);
-                    if (distance < best) {
-                        best = distance;
-                        translation[i] = static_cast<uint8_t>(j);
-                    }
-                }
-            }
-        }
-        ready = true;
+        previous=logical_palette;
+        translated.fill(false);
+        ready=true;
     }
-    return translations[gold ? 1 : 0].data();
+    const auto variant=static_cast<unsigned>(tint);
+    auto &translation=translations[variant];
+    if (!translated[variant]) {
+        for (unsigned i=0;i<translation.size();++i) {
+            const HorizonRGB source{static_cast<uint8_t>(palette->data[i*3]),static_cast<uint8_t>(palette->data[i*3+1]),static_cast<uint8_t>(palette->data[i*3+2])};
+            const auto color=HorizonTintEnergy(source,tint);
+            translation[i]=HorizonNearestFieldColor(color,tint!=HorizonTint::Cyan&&HorizonIsEnergy(source));
+        }
+        translated[variant]=true;
+    }
+    return translation.data();
 }
 
 // Decode through the native CLX renderer, preserving its transparent runs.
@@ -105,6 +113,16 @@ inline bool HorizonFirstPersonOnRight(const Player &player)
     return !HorizonOppositeHand(player);
 }
 
+inline HorizonTint PlayerHorizonTint(const Player &player)
+{
+    for (const auto hand:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}) {
+        const auto &item=player.InvBody[hand];
+        if (!item.isEmpty() && item._iStatFlag && player.HelysEquipItem(item).kind==EquipKind::Horizon && player.CanUseItem(item))
+            return EquippedHorizonTint(item);
+    }
+    return HorizonTint::Cyan;
+}
+
 // Sample the exact actor CLX already selected by the native animation engine.
 // Never draw or export an alternate actor; this temporary coverage mask only
 // informs the custom field's small per-frame placement correction.
@@ -135,7 +153,7 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, ClxSprite
     if (player._pmode == PM_DEATH || !player.HasEquippedHorizon())
         return;
     static const auto art = LoadOptionalClx(HorizonDirectionalArt.data());
-    const auto *translation = HorizonTranslation();
+    const auto *translation = HorizonTranslation(PlayerHorizonTint(player));
     if (!art || art->numSprites() != 16 || translation == nullptr)
         return;
     const auto state = CurrentHorizonVisualState(player);
@@ -148,12 +166,12 @@ inline void DrawHorizonActor(const Surface &out, const Player &player, ClxSprite
     DrawScaledHorizon(out, sprite, translation, feet.x + anchor.x + delta.x, feet.y + anchor.y + delta.y, height);
 }
 
-inline void DrawHorizonFirstPerson(const Surface &out, const Player &player, bool gold = false)
+inline void DrawHorizonFirstPerson(const Surface &out, const Player &player, HorizonTint tint)
 {
     if (player._pmode == PM_DEATH || !player.HasEquippedHorizon())
         return;
     static const auto art = LoadOptionalClx(HorizonFieldArt.data());
-    const auto *translation = HorizonTranslation(gold);
+    const auto *translation = HorizonTranslation(tint);
     if (!art || art->numSprites() != 2 || translation == nullptr)
         return;
     const double progress = double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction;

@@ -441,3 +441,10 @@ FPS physical equipment slot layout now matches inventory rather than the old rev
 FPS automap now uses camera-derived nearest native octant and touch look works under minimap/transparent overlay. Actual native base/HF 8-direction marker masks and touch/shot-facing state regression passed. See [pokračuj.md](pokračuj.md). No new distribution dispatch.
 
 Helys starter loadouts omit ordinary potions for all classes, retaining one Infinite Bottle, 1,000 gold and equipment. Static source and Diablo/HF loadout audit passed; no new platform build dispatch.
+
+Horizon tier field tint local candidate: native mapping and six Diablo idle/block fixtures tested; actual indexed CPU palette cannot accurately reproduce green/pink, so visual acceptance and commit remain pending. Guardian cyan unchanged, no stats or gameplay changes. See [pokračuj.md](pokračuj.md).
+
+Strict physical hand input candidate: single shared trigger intent per inventory hand, independent motor spin, separate pickup and zoom. Native 800-case matrix and actual mixed-weapon Diablo/HF shot tracing after hand swap passed; physical device acceptance pending. See [pokračuj.md](pokračuj.md). No commit/build dispatch.
+
+## 1.0 single-player release candidate
+Maintainer authorized Android and Windows builds and official 1.0 release, with CPU palette fallback accepted. V2 native 64-bit multiplayer tracked in ROADMAP.md and issue #1. NONET menu/native guard and package version prepared. Local portable suite 15/15, Android unit suite 7/7 and FPS hashes 7/7 passed, prior isolated native live checks retained. Official manual CI orchestrator gates upload/publication on successful same-SHA native QA + Android signed/relink + Windows package. Run/publication and physical device acceptance pending.

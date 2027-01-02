@@ -1334,7 +1334,7 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
         const int bottom = int(out.h()*bottomRatio+bob);
         DrawScaledHorizon(out, GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM), identity.data(), centerX, bottom, height);
     }
-    bool gold = false;
+    const auto horizonTint = PlayerHorizonTint(player);
     if (player.HasEquippedHorizon()) {
         const double phase = HorizonGuardPhase(HorizonBlockPose(player._pmode == PM_BLOCK, progress));
         const bool mirrored = HorizonFirstPersonOnRight(player);
@@ -1345,10 +1345,7 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
         const double wristY = idle.bottomY + (active.bottomY-idle.bottomY)*phase-fieldHeight*.5;
         const auto rig = HorizonViewGuardRig(phase, out.w(), out.h(), mirrored ? out.w()-wristX : wristX, wristY);
         const double scale = out.h()*.52;
-        for (const auto hand : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT })
-            if (player.HelysEquipItem(player.InvBody[hand]).kind == EquipKind::Horizon &&
-                two_fronts::EquippedHorizonVariant(player.InvBody[hand]) == HorizonVariant::Event)
-                gold = true;
+        const auto glow=HorizonNearestFieldColor(HorizonTintEnergy({30,203,230},horizonTint),horizonTint!=HorizonTint::Cyan);
         EmitHorizonGuard(rig, [&](const HorizonGuardFace &guard) {
             WeaponScreenFace face;
             for (unsigned j=0;j<3;++j) {
@@ -1358,12 +1355,12 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
                 face.reciprocalDepth[j] = 1./depth;
             }
             const auto v = guard.material;
-            const auto color = v==4 ? (gold ? NearestColor(230,173,42) : NearestColor(30,203,230)) :
+            const auto color = v==4 ? glow :
                 NearestColor(56+int(v)*24,62+int(v)*24,68+int(v)*24);
             RasterWeaponFace(out, face, color, equipmentDepth);
         });
     }
-    DrawHorizonFirstPerson(out, player, gold);
+    DrawHorizonFirstPerson(out, player, horizonTint);
 }
 
 void DrawCrosshair(const Surface &out)

@@ -81,6 +81,10 @@ bool InitSinglePlayerMenu()
 
 bool InitMultiPlayerMenu()
 {
+#ifdef NONET
+    gbIsMultiplayer = false;
+    return true; // Helys 1.0 is single-player only.
+#else
 #ifndef _DEBUG
 	if (IsAssetIntegrityViolated || HasLooseLogicAssets()) {
 		UiSelOkDialog(_("Multi Player Game").data(), _("Cannot play Multiplayer with overridden *.lua, *.tsv, or *.sol assets.").data(), false);
@@ -89,6 +93,7 @@ bool InitMultiPlayerMenu()
 #endif
 	gbIsMultiplayer = true;
 	return InitMenu(SELHERO_CONNECT);
+#endif
 }
 
 void PlayIntro()

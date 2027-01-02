@@ -99,6 +99,9 @@ struct VirtualGamepad {
 	VirtualPadButton manaButton;
 
 	bool isActive { false };
+    // Appended so other virtual-pad member positions stay unchanged.
+    VirtualPadButton helysInteractButton;
+    VirtualPadButton &HelysContextButton(unsigned i) { return i==2 ? helysInteractButton : helysContextButtons[i]; }
 
 	VirtualGamepad() = default;
 

@@ -281,9 +281,9 @@ void VirtualGamepadRenderer::Render(RenderFunction renderFunction)
 
 	primaryActionButtonRenderer.Render(renderFunction, buttonArt);
 	secondaryActionButtonRenderer.Render(renderFunction, buttonArt);
-    for (unsigned i=0;i<2;++i) {
+    for (unsigned i=0;i<3;++i) {
         const auto action = HelysTouchSlot(i);
-        const auto &button = VirtualGamepadState.helysContextButtons[i];
+        const auto &button = VirtualGamepadState.HelysContextButton(i);
         const auto &area = button.area;
         SDL_Rect dst = MakeSdlRect(area.position.x-area.radius,area.position.y-area.radius,2*area.radius,2*area.radius);
         if (action == HelysTouchAction::Interact) {
@@ -485,6 +485,7 @@ VirtualGamepadButtonType PrimaryActionButtonRenderer::GetTownButtonType()
 
 VirtualGamepadButtonType PrimaryActionButtonRenderer::GetDungeonButtonType()
 {
+    if (HelysFirearmControlsActive()) return HelysFirearmHandAvailable(1) ? GetAttackButtonType(virtualPadButton->isHeld) : GetBlankButtonType(virtualPadButton->isHeld);
 	if (pcursmonst != -1) {
 		const Monster &monster = Monsters[pcursmonst];
 		if (M_Talker(monster) || monster.talkMsg != TEXT_NONE)
@@ -506,7 +507,7 @@ extern quest_id pcursquest;
 
 VirtualGamepadButtonType SecondaryActionButtonRenderer::GetButtonType()
 {
-    if (HelysTouchSecondaryFires()) return GetAttackButtonType(virtualPadButton->isHeld);
+    if (HelysFirearmControlsActive()) return HelysFirearmHandAvailable(0) ? GetAttackButtonType(virtualPadButton->isHeld) : GetBlankButtonType(virtualPadButton->isHeld);
 	if (pcursmissile != nullptr || pcurstrig != -1 || pcursquest != Q_INVALID) {
 		return GetStairsButtonType(virtualPadButton->isHeld);
 	}
