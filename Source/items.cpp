@@ -3189,6 +3189,20 @@ void SetPlrHandGoldCurs(Item &gold)
 }
 
 namespace {
+// Exclude ordinary consumable potions only from Helys starting loadouts.
+// The reusable Bottle is allocated separately; native drops/shops stay intact.
+constexpr bool IsHelysStarterPotion(item_misc_id misc)
+{
+    return IsAnyOf(misc, IMISC_HEAL, IMISC_FULLHEAL, IMISC_MANA, IMISC_FULLMANA,
+        IMISC_REJUV, IMISC_FULLREJUV, IMISC_ELIXSTR, IMISC_ELIXMAG, IMISC_ELIXDEX,
+        IMISC_ELIXVIT, IMISC_SPECELIX, IMISC_ARENAPOT);
+}
+static_assert(IsHelysStarterPotion(IMISC_HEAL) && IsHelysStarterPotion(IMISC_MANA));
+static_assert(IsHelysStarterPotion(IMISC_FULLHEAL) && IsHelysStarterPotion(IMISC_FULLMANA));
+static_assert(IsHelysStarterPotion(IMISC_REJUV) && IsHelysStarterPotion(IMISC_FULLREJUV));
+static_assert(!IsHelysStarterPotion(IMISC_INFINITE_BOTTLE) && !IsHelysStarterPotion(IMISC_NONE)
+    && !IsHelysStarterPotion(IMISC_STAFF) && !IsHelysStarterPotion(IMISC_SCROLL));
+
 void CreateStartingItem(Player &player, _item_indexes itemData)
 {
 	Item item;
@@ -3262,8 +3276,11 @@ void CreatePlrItems(Player &player)
 		}
 	} else {
 		for (const _item_indexes itemData : loadout.items) {
-			if (itemData != _item_indexes::IDI_NONE)
-				CreateStartingItem(player, itemData);
+            if (itemData == IDI_NONE)
+                continue;
+            if (HelysRpgMode() && IsHelysStarterPotion(AllItemsList[itemData].iMiscId))
+                continue;
+            CreateStartingItem(player, itemData);
 		}
 	}
 	if (!gbIsSpawn && !gbIsMultiplayer && !gbVanilla) {

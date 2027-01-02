@@ -439,3 +439,5 @@ Mixed-firearm Android pickup/interact context control: native SDL headless Diabl
 FPS physical equipment slot layout now matches inventory rather than the old reversed view. Real Diablo/Hellfire CPU hand-swap QA passed (all three energy families, Event Horizon and mixed dual models); see [pokračuj.md](pokračuj.md). No platform build dispatch.
 
 FPS automap now uses camera-derived nearest native octant and touch look works under minimap/transparent overlay. Actual native base/HF 8-direction marker masks and touch/shot-facing state regression passed. See [pokračuj.md](pokračuj.md). No new distribution dispatch.
+
+Helys starter loadouts omit ordinary potions for all classes, retaining one Infinite Bottle, 1,000 gold and equipment. Static source and Diablo/HF loadout audit passed; no new platform build dispatch.
