@@ -42,3 +42,6 @@ python3 fp-tools/selftest/helys-new-heroes.py /path/to/debug/devilutionx /path/t
 ```
 
 All 11 available mode/class combinations must create a new isolated hero, enter town, retain 1,000 actual and recorded gold and exactly one Infinite Bottle, and exit normally. Android physical-device creation/entry and update installation (without deleting user data) remain required. Android hotfix candidate uses versionCode 2001; the official workflow defaults to candidate-only and `publish` requires the exact source SHA explicitly accepted on physical Android and Windows devices.
+
+### Android touch candidate — 2027-01-02
+Standalone Android candidate versionCode 2002 preserves versionName 1.0, package identity and original signing key; matching official job/check updated, pending physical-device acceptance. No automatic release publication. The 2001 crash candidate #9 is separate; keep its artifacts intact.

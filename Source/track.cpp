@@ -10,6 +10,7 @@
 #include "controls/control_mode.hpp"
 #include "controls/game_controls.h"
 #include "controls/plrctrls.h"
+#include "controls/touch/gamepad.h"
 #include "cursor.h"
 #include "engine/point.hpp"
 #include "player.h"
@@ -61,6 +62,16 @@ void InvalidateTargets()
 
 void RepeatPlayerAction()
 {
+#ifndef USE_SDL1
+	if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK
+	    && (!HelysTouchAttackAvailable(1) || MyPlayer->HasFirearm()
+	        || LastPlayerAction != PlayerActionType::Attack
+	        || (pcursmonst != -1 && CanTalkToMonst(Monsters[pcursmonst])))) {
+		ControllerActionHeld = GameActionType_NONE;
+		LastPlayerAction = PlayerActionType::None;
+		return;
+	}
+#endif
 	if (pcurs != CURSOR_HAND)
 		return;
 

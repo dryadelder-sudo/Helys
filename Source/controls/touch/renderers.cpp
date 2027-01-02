@@ -281,21 +281,23 @@ void VirtualGamepadRenderer::Render(RenderFunction renderFunction)
 
 	primaryActionButtonRenderer.Render(renderFunction, buttonArt);
 	secondaryActionButtonRenderer.Render(renderFunction, buttonArt);
-    for (unsigned i=0;i<3;++i) {
+	// Both triggers retain their icon/position regardless of loadout.
+	if (HelysTouchWorldControls() && (buttonArt.surface != nullptr || buttonArt.texture != nullptr)) {
+		const auto frame = buttonArt.size();
+		for (unsigned hand = 0; hand < 2; ++hand) {
+			const auto &button = VirtualGamepadState.helysAttackButtons[hand];
+			const auto &area = button.area;
+			const int index = GetAttackButtonType(button.isHeld && HelysTouchAttackAvailable(hand));
+			SDL_Rect src = MakeSdlRect(frame.width * (index / buttonArt.numFrames), frame.height * (index % buttonArt.numFrames), frame.width, frame.height);
+			SDL_Rect dst = MakeSdlRect(area.position.x - area.radius, area.position.y - area.radius, 2 * area.radius, 2 * area.radius);
+			renderFunction(buttonArt, &src, &dst);
+		}
+	}
+    for (unsigned i=0;i<2;++i) {
         const auto action = HelysTouchSlot(i);
         const auto &button = VirtualGamepadState.HelysContextButton(i);
         const auto &area = button.area;
         SDL_Rect dst = MakeSdlRect(area.position.x-area.radius,area.position.y-area.radius,2*area.radius,2*area.radius);
-        if (action == HelysTouchAction::Interact) {
-            if (buttonArt.surface == nullptr && buttonArt.texture == nullptr) continue;
-            const auto frame = buttonArt.size();
-            const int index = pcursitem != -1 ? GetItemButtonType(button.isHeld)
-                : ObjectUnderCursor != nullptr ? GetObjectButtonType(button.isHeld)
-                : GetApplyButtonType(button.isHeld);
-            SDL_Rect src = MakeSdlRect(frame.width*(index/buttonArt.numFrames),frame.height*(index%buttonArt.numFrames),frame.width,frame.height);
-            renderFunction(buttonArt,&src,&dst);
-            continue;
-        }
         if (helysContextArt.surface == nullptr && helysContextArt.texture == nullptr) continue;
         const Size frame = helysContextArt.size();
         int index;
@@ -485,11 +487,17 @@ VirtualGamepadButtonType PrimaryActionButtonRenderer::GetTownButtonType()
 
 VirtualGamepadButtonType PrimaryActionButtonRenderer::GetDungeonButtonType()
 {
-    if (HelysFirearmControlsActive()) return HelysFirearmHandAvailable(1) ? GetAttackButtonType(virtualPadButton->isHeld) : GetBlankButtonType(virtualPadButton->isHeld);
 	if (pcursmonst != -1) {
 		const Monster &monster = Monsters[pcursmonst];
 		if (M_Talker(monster) || monster.talkMsg != TEXT_NONE)
 			return GetTalkButtonType(virtualPadButton->isHeld);
+	}
+	if (HelysTouchWorldControls()) {
+		if (ObjectUnderCursor != nullptr)
+			return GetObjectButtonType(virtualPadButton->isHeld);
+		if (pcursitem != -1)
+			return GetItemButtonType(virtualPadButton->isHeld);
+		return GetBlankButtonType(virtualPadButton->isHeld);
 	}
 	return GetAttackButtonType(virtualPadButton->isHeld);
 }
@@ -507,7 +515,6 @@ extern quest_id pcursquest;
 
 VirtualGamepadButtonType SecondaryActionButtonRenderer::GetButtonType()
 {
-    if (HelysFirearmControlsActive()) return HelysFirearmHandAvailable(0) ? GetAttackButtonType(virtualPadButton->isHeld) : GetBlankButtonType(virtualPadButton->isHeld);
 	if (pcursmissile != nullptr || pcurstrig != -1 || pcursquest != Q_INVALID) {
 		return GetStairsButtonType(virtualPadButton->isHeld);
 	}

@@ -67,7 +67,8 @@ public:
 	    , secondaryActionButtonEventHandler(&virtualGamepad->secondaryActionButton)
         , helysLeftContextHandler(&virtualGamepad->helysContextButtons[0])
         , helysRightContextHandler(&virtualGamepad->helysContextButtons[1])
-        , helysInteractContextHandler(&virtualGamepad->helysInteractButton)
+	    , helysLeftAttackHandler(&virtualGamepad->helysAttackButtons[0])
+	    , helysRightAttackHandler(&virtualGamepad->helysAttackButtons[1])
 	    , spellActionButtonEventHandler(&virtualGamepad->spellActionButton)
 	    , cancelButtonEventHandler(&virtualGamepad->cancelButton)
 	    , healthButtonEventHandler(&virtualGamepad->healthButton)
@@ -88,8 +89,9 @@ private:
 
 	VirtualButtonEventHandler primaryActionButtonEventHandler;
 	VirtualButtonEventHandler secondaryActionButtonEventHandler;
-    VirtualButtonEventHandler helysLeftContextHandler, helysRightContextHandler, helysInteractContextHandler;
-    bool helysZoomTouch[3] {};
+	VirtualButtonEventHandler helysLeftContextHandler, helysRightContextHandler;
+	VirtualButtonEventHandler helysLeftAttackHandler, helysRightAttackHandler;
+	bool helysZoomTouch[2] {};
 	VirtualButtonEventHandler spellActionButtonEventHandler;
 	VirtualButtonEventHandler cancelButtonEventHandler;
 

@@ -1121,7 +1121,7 @@ int HelysSingleGatlingHand();
 bool HelysCanZoom();
 bool HelysFirearmControlsActive();
 bool HelysFirearmHandAvailable(unsigned hand);
-enum class HelysTouchAction { None, LeftMotor, RightMotor, Zoom, Interact };
+enum class HelysTouchAction { None, LeftMotor, RightMotor, Zoom };
 HelysTouchAction HelysTouchSlot(unsigned slot);
 bool HelysMotorEnabled(unsigned hand);
 bool HelysWorldZoomed();

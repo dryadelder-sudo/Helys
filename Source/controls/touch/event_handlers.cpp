@@ -295,6 +295,10 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
     if (IsDeactivateEvent(event)) {
         for (auto &zoom : helysZoomTouch) zoom = false;
         ClearHelysFirearmInput();
+        if (ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK) {
+            ControllerActionHeld = GameActionType_NONE;
+            LastPlayerAction = PlayerActionType::None;
+        }
     }
 	if (!IsDeactivateEvent(event)) {
 		if (!VirtualGamepadState.isActive || (!IsFingerDown(event) && !IsFingerUp(event) && !IsFingerMotion(event))) {
@@ -324,15 +328,46 @@ bool VirtualGamepadEventHandler::Handle(const SDL_Event &event)
 	if (leveltype != DTYPE_TOWN && standButtonEventHandler.Handle(event))
 		return true;
 
-    for (unsigned i=0;i<3;++i) {
-        auto &handler = i==0 ? helysLeftContextHandler : i==1 ? helysRightContextHandler : helysInteractContextHandler;
+	// Each finger owns exactly one attack hand. No fallback to a UI action
+	// or to the other hand, even if the equipped weapon changes.
+	for (unsigned hand = 0; hand < 2; ++hand) {
+		auto &handler = hand == 0 ? helysLeftAttackHandler : helysRightAttackHandler;
+		if (!handler.Handle(event))
+			continue;
+		if (IsFingerDown(event) && HelysTouchAttackAvailable(hand)) {
+			if (MyPlayer->HasFirearm()) {
+				SetHelysFirearmButton(hand == 1, true);
+			} else {
+				fp::PinMouseToCrosshair();
+				LastPlayerAction = PlayerActionType::None;
+				if (!GetMainPanel().contains(MousePosition)) {
+					ClickAtCursor();
+					if (LastPlayerAction == PlayerActionType::Attack)
+						ControllerActionHeld = GameActionType_HELYS_TOUCH_ATTACK;
+				}
+			}
+		} else if (IsFingerMotion(event) && pad.helysAttackButtons[hand].didStateChange
+		    && pad.helysAttackButtons[hand].isHeld) {
+			// A finger that left its trigger must lift before firing again.
+			pad.helysAttackButtons[hand].isHeld = false;
+		} else if (IsFingerUp(event) || !pad.helysAttackButtons[hand].isHeld) {
+			SetHelysFirearmButton(hand == 1, false);
+			if (hand == 1 && ControllerActionHeld == GameActionType_HELYS_TOUCH_ATTACK) {
+				ControllerActionHeld = GameActionType_NONE;
+				LastPlayerAction = PlayerActionType::None;
+			}
+		}
+		return true;
+	}
+
+    for (unsigned i=0;i<2;++i) {
+        auto &handler = i==0 ? helysLeftContextHandler : helysRightContextHandler;
         if (!handler.Handle(event)) continue;
         if (IsFingerDown(event)) {
             switch (HelysTouchSlot(i)) {
             case HelysTouchAction::LeftMotor: ToggleHelysMotor(0); break;
             case HelysTouchAction::RightMotor: ToggleHelysMotor(1); break;
             case HelysTouchAction::Zoom: helysZoomTouch[i] = SetHelysZoom(true); break;
-            case HelysTouchAction::Interact: PerformSecondaryAction(); break;
             default: break;
             }
         } else if (helysZoomTouch[i] && (IsFingerUp(event) || !pad.HelysContextButton(i).isHeld)) {

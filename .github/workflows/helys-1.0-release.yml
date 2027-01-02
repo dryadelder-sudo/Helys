@@ -47,7 +47,7 @@ jobs:
           done
           test -s licenses/sevbox-btsx/LICENSE.txt && test -s licenses/sevbox-btsx/CREDITS.txt
           test -z "$(git ls-files | grep -Ei '\.(mpq|p12|pfx|jks|keystore)$' || true)"
-          echo "HELYS_VERSION_CODE=2001" >> "$GITHUB_ENV" # v1.0; bump for each later published release
+          echo "HELYS_VERSION_CODE=2002" >> "$GITHUB_ENV" # v1.0; bump for each later published release
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -160,7 +160,7 @@ jobs:
           test "$(tr -d '\r\n' < windows/HELYS_VERSION)" = 1.0
           (cd apk && sha256sum -c ../android-kit/APK-SHA256.txt)
           grep -F 'both modified library markers verified' android-kit/relink.txt
-          grep -F "package: name='org.dryadelder.helys' versionCode='2001' versionName='1.0'" android-kit/signed-badging.txt
+          grep -F "package: name='org.dryadelder.helys' versionCode='2002' versionName='1.0'" android-kit/signed-badging.txt
           test -s windows/Helys.exe
           test -s android-kit/Helys-redistribution-kit.tar.gz
           test -s windows-kit/Helys-source.zip

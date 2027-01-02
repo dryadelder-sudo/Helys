@@ -7,6 +7,15 @@
 #endif
 
 #include "control/control.hpp"
+#include "automap.h"
+#include "controls/plrctrls.h"
+#include "cursor.h"
+#include "diablo.h"
+#include "doom.h"
+#include "fp/fp_view.hpp"
+#include "fp/fp_teleport_vision.hpp"
+#include "game_mode.hpp"
+#include "stores.h"
 #include "controls/touch/event_handlers.h"
 #include "controls/touch/gamepad.h"
 #include "player.h"
@@ -58,6 +67,26 @@ constexpr bool PointsRight(float angle)
 }
 
 } // namespace
+
+bool HelysTouchWorldControls()
+{
+	return !gbIsMultiplayer && !gbVanilla && !gbIsSpawn;
+}
+
+bool HelysTouchAttackAvailable(unsigned hand)
+{
+	if (hand >= 2 || !HelysTouchWorldControls() || MyPlayer == nullptr || !gbRunGame
+	    || leveltype == DTYPE_TOWN || PauseMode != 0 || MyPlayer->hasNoLife()
+	    || MyPlayer->_pLvlChanging || MyPlayer->_pInvincible || MyPlayer->HelysPhaseActive()
+	    || AutomapActive || InGameMenu() || IsPlayerInStore() || IsLeftPanelOpen() || IsRightPanelOpen()
+	    || IsChatActive() || SpellSelectFlag || DoomFlag || PadMenuNavigatorActive || PadHotspellMenuActive
+	    || pcurs != CURSOR_HAND || fp::TeleportVisionActive())
+		return false;
+	if (MyPlayer->HasFirearm())
+		return HelysFirearmHandAvailable(hand);
+	// The native non-firearm attack is a single action; it stays on the right.
+	return hand == 1 && fp::IsFirstPersonActive();
+}
 
 void InitializeVirtualGamepad()
 {
@@ -169,14 +198,23 @@ void InitializeVirtualGamepad()
 	secondaryActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
 	secondaryActionButtonArea.radius = padButtonSize / 2;
 
-    // Three compact context slots above the action cluster; hidden if unused.
-    for (unsigned i=0;i<3;++i) {
-        auto &button = VirtualGamepadState.HelysContextButton(i);
-        const int diameter = padButtonSize * 3 / 4;
-        button.area.position = {padButtonRight - (2-static_cast<int>(i))*(diameter+padButtonSpacing),padButtonTop - (padButtonSize+diameter)/2-padButtonSpacing};
-        button.area.radius = diameter / 2;
-        button.isUsable = [i] { return HelysTouchSlot(i) != HelysTouchAction::None; };
-    }
+	// Preserve the four inherited button positions. Two permanently assigned
+	// attack buttons sit above the diamond; motor/zoom slots sit above those.
+	const int attackY = padButtonTop - padButtonSize - padButtonSpacing;
+	const int contextDiameter = padButtonSize * 3 / 4;
+	for (unsigned hand = 0; hand < 2; ++hand) {
+		const int x = hand == 0 ? padButtonLeft : padButtonRight;
+		auto &attack = VirtualGamepadState.helysAttackButtons[hand];
+		attack.area.position = { x, attackY };
+		attack.area.radius = padButtonSize / 2;
+		// Consume an unavailable hand without letting the finger reach another action.
+		attack.isUsable = [] { return HelysTouchWorldControls(); };
+
+		auto &context = VirtualGamepadState.HelysContextButton(hand);
+		context.area.position = { x, attackY - (padButtonSize + contextDiameter) / 2 - padButtonSpacing };
+		context.area.radius = contextDiameter / 2;
+		context.isUsable = [hand] { return HelysTouchSlot(hand) != HelysTouchAction::None; };
+	}
 
 	Circle &spellActionButtonArea = VirtualGamepadState.spellActionButton.area;
 	spellActionButtonArea.position.x = (padButtonLeft + padButtonRight) / 2;
@@ -225,7 +263,7 @@ void VirtualGamepad::Deactivate()
 	primaryActionButton.Deactivate();
 	secondaryActionButton.Deactivate();
     for (auto &button : helysContextButtons) button.Deactivate();
-    helysInteractButton.Deactivate();
+	for (auto &button : helysAttackButtons) button.Deactivate();
     ClearHelysFirearmInput();
 	spellActionButton.Deactivate();
 	cancelButton.Deactivate();

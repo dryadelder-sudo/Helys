@@ -22,3 +22,5 @@ HRP v4 adds a 20-byte defense record (v1–3 remain readable). The native QA wor
 
 ## 1.0 scope freeze / 2.0 network
 Singleplayer-only release: NONET default ON, Android/Windows release flags explicit, multiplayer UI and native entry reject the path even for offline multiplayer. Do not remove legacy network source; v2.0 work is tracked in ROADMAP.md and GitHub issue #1. Strict hand trigger is one shared native rule; do not reintroduce common trigger routing or tie fire identity to motor selection.
+
+2027-01-02: Android touchscreen diamond is ordinary native UI/interaction only in Helys. Dedicated permanent left/right attacks map directly to the respective inventory hands; motor/zoom are independent. See docs/CONTROLS.md; retain test_touch_action_split.py and the real SDL touchattackpair debug step.

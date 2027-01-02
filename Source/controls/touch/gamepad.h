@@ -99,15 +99,17 @@ struct VirtualGamepad {
 	VirtualPadButton manaButton;
 
 	bool isActive { false };
-    // Appended so other virtual-pad member positions stay unchanged.
-    VirtualPadButton helysInteractButton;
-    VirtualPadButton &HelysContextButton(unsigned i) { return i==2 ? helysInteractButton : helysContextButtons[i]; }
+	// Fixed left/right triggers, independent of the inherited action diamond.
+	VirtualPadButton helysAttackButtons[2];
+	VirtualPadButton &HelysContextButton(unsigned i) { return helysContextButtons[i]; }
 
 	VirtualGamepad() = default;
 
 	void Deactivate();
 };
 
+bool HelysTouchWorldControls();
+bool HelysTouchAttackAvailable(unsigned hand);
 void InitializeVirtualGamepad();
 void ActivateVirtualGamepad();
 void DeactivateVirtualGamepad();

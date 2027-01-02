@@ -2130,6 +2130,7 @@ void ProcessGameAction(const GameAction &action)
 {
 	switch (action.type) {
 	case GameActionType_NONE:
+	case GameActionType_HELYS_TOUCH_ATTACK:
 	case GameActionType_SEND_KEY:
 		break;
 	case GameActionType_USE_HEALTH_POTION:
@@ -2385,6 +2386,18 @@ void PerformPrimaryAction()
 		return;
 	}
 
+#ifndef USE_SDL1
+	// In Helys, the touch diamond is for ordinary interaction, not combat.
+	if (ControlDevice == ControlTypes::VirtualGamepad && HelysTouchWorldControls()) {
+		if (!CharFlag && MyPlayer->HoldItem.isEmpty()) {
+			if (leveltype == DTYPE_TOWN && !fp::IsFirstPersonActive())
+				Interact(); // inherited town dialogue, never a dungeon attack
+			else
+				PerformSecondaryAction();
+		}
+		return;
+	}
+#endif
 	Interact();
 }
 

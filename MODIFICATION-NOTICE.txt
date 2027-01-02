@@ -3,3 +3,5 @@ Original upstream Sustainable Use License and attribution remain applicable.
 HELYS modifications: project identity, Android release process, signing and build tooling.
 Android primary; Windows secondary. No original game data is provided by HELYS.
 HELYS WIP: removed external first-person weapon sprite loader, render call, debug preview and installer integration; no replacement weapon renderer yet. Original upstream archive and historical credits remain preserved.
+
+2027-01-02 HELYS: separate permanent Android touch attack triggers from inherited native action buttons; preserve independent hand routing, motor/zoom and UI functions. No new third-party artwork or game archives.

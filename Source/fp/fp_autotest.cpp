@@ -508,26 +508,50 @@ void AutotestTick()
                 pad.area.position.y-int(std::lround(dy*pad.area.radius))});
         }
     } else if (step=="touchcontexts") {
-        LogInfo("autotest touchcontexts firearms={} slots={},{},{} inventory={} floor={}",
-            HelysFirearmControlsActive(), static_cast<int>(HelysTouchSlot(0)), static_cast<int>(HelysTouchSlot(1)), static_cast<int>(HelysTouchSlot(2)),
-            MyPlayer->_pNumInv, ActiveItemCount);
-    } else if (step=="touchconfirm" || step=="touchcancel" || step=="touchpickup" || step=="touchsecondary") {
+        LogInfo("autotest touchcontexts firearms={} slots={},{} leftAttack={} rightAttack={} inventory={} floor={}",
+            HelysFirearmControlsActive(), static_cast<int>(HelysTouchSlot(0)), static_cast<int>(HelysTouchSlot(1)),
+            HelysTouchAttackAvailable(0), HelysTouchAttackAvailable(1), MyPlayer->_pNumInv, ActiveItemCount);
+    } else if (step=="touchattackpair") {
+        ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
+        ActivateVirtualGamepad();
+        const auto send = [&](unsigned hand, bool down) {
+            SDL_Event finger {};
+#ifdef USE_SDL3
+            finger.type=down ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_UP;
+            finger.tfinger.fingerID=127+hand;
+#else
+            finger.type=down ? SDL_FINGERDOWN : SDL_FINGERUP;
+            finger.tfinger.fingerId=127+hand;
+#endif
+            const auto &area=VirtualGamepadState.helysAttackButtons[hand].area;
+            finger.tfinger.x=float(area.position.x)/gnScreenWidth;
+            finger.tfinger.y=float(area.position.y)/gnScreenHeight;
+            GameAction action;
+            HandleTouchEvent(finger);
+            HandleControllerButtonEvent(finger,{ControllerButton_NONE,!down},action);
+            LogInfo("autotest touchattackpair hand={} down={} left={} right={} action={}",
+                hand,down,MyPlayer->firearmInput.held[0],MyPlayer->firearmInput.held[1],static_cast<int>(action.type));
+        };
+        send(0,true);
+        send(1,true);
+        send(0,false);
+        send(1,false);
+    } else if (step=="touchconfirm" || step=="touchcancel" || step=="touchpickup" || step=="touchsecondary" || step=="touchattackleft" || step=="touchattackright" || step=="touchprimary") {
         ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
         ActivateVirtualGamepad();
         const auto *button = step=="touchconfirm" ? &VirtualGamepadState.spellActionButton
-            : step=="touchcancel" ? &VirtualGamepadState.cancelButton : &VirtualGamepadState.secondaryActionButton;
+            : step=="touchcancel" ? &VirtualGamepadState.cancelButton
+            : step=="touchattackleft" ? &VirtualGamepadState.helysAttackButtons[0]
+            : step=="touchattackright" ? &VirtualGamepadState.helysAttackButtons[1]
+            : step=="touchprimary" ? &VirtualGamepadState.primaryActionButton : &VirtualGamepadState.secondaryActionButton;
         if (step=="touchpickup") {
-            unsigned slot=0;
-            while (slot<3 && HelysTouchSlot(slot)!=HelysTouchAction::Interact) ++slot;
-            if (slot==3) { LogInfo("autotest touchpickup no interaction slot"); return; }
-            button=&VirtualGamepadState.HelysContextButton(slot);
             const unsigned count=ActiveItemCount;
             CreateRndUseful(MyPlayer->position.tile,false);
             if (ActiveItemCount!=count+1) { LogInfo("autotest touchpickup fixture failed"); return; }
             pcursitem=ActiveItems[count];
             cursPosition=Items[pcursitem].position;
-            LogInfo("autotest touchpickup fixture slot={} item={} tile={},{} inventory={} floor={}",
-                slot,pcursitem,cursPosition.x,cursPosition.y,MyPlayer->_pNumInv,ActiveItemCount);
+            LogInfo("autotest touchpickup fixture item={} tile={},{} inventory={} floor={}",
+                pcursitem,cursPosition.x,cursPosition.y,MyPlayer->_pNumInv,ActiveItemCount);
         }
         const auto &area=button->area;
         SDL_Event finger {};
@@ -546,8 +570,7 @@ void AutotestTick()
         GameAction action;
         HandleTouchEvent(finger);
         HandleControllerButtonEvent(finger,{ControllerButton_NONE,false},action);
-        if (step=="touchpickup" || step=="touchsecondary")
-            LogInfo("autotest {} trigger={} destAction={}",step,MyPlayer->firearmInput.held[0],static_cast<int>(MyPlayer->destAction));
+        LogInfo("autotest {} left={} right={} destAction={}",step,MyPlayer->firearmInput.held[0],MyPlayer->firearmInput.held[1],static_cast<int>(MyPlayer->destAction));
 #ifdef USE_SDL3
         finger.type=SDL_EVENT_FINGER_UP;
 #else

@@ -4091,7 +4091,6 @@ bool HelysFirearmHandAvailable(unsigned hand)
 HelysTouchAction HelysTouchSlot(unsigned slot)
 {
     if (!HelysFirearmControlsActive()) return HelysTouchAction::None;
-    if (slot == 2) return HelysTouchAction::Interact;
     if (slot == 0 && HelysMotorAvailable(0)) return HelysTouchAction::LeftMotor;
     if (slot == 1 && HelysMotorAvailable(1)) return HelysTouchAction::RightMotor;
     if (slot == 0 && HelysCanZoom()) return HelysTouchAction::Zoom;
