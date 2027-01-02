@@ -26,6 +26,8 @@ struct ViewState {
 };
 
 [[nodiscard]] const ViewState &GetViewState();
+/** @brief Nearest native 45-degree facing; never quantizes the actual camera. */
+[[nodiscard]] Direction GetCameraFacingDirection();
 
 /** @brief Re-initialises the camera from the player's tile and facing (used when entering first person). */
 void ResetViewState();

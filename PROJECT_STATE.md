@@ -437,3 +437,5 @@ Prior shared source 22ef63ab0e1791f2ed1b87dc55b70d5672f0e1d4 Android #8 / Window
 Mixed-firearm Android pickup/interact context control: native SDL headless Diablo/Hellfire actual pickup passed; static mixed-pair layout matrix passed, physical device pending. See [pokračuj.md](pokračuj.md).
 
 FPS physical equipment slot layout now matches inventory rather than the old reversed view. Real Diablo/Hellfire CPU hand-swap QA passed (all three energy families, Event Horizon and mixed dual models); see [pokračuj.md](pokračuj.md). No platform build dispatch.
+
+FPS automap now uses camera-derived nearest native octant and touch look works under minimap/transparent overlay. Actual native base/HF 8-direction marker masks and touch/shot-facing state regression passed. See [pokračuj.md](pokračuj.md). No new distribution dispatch.

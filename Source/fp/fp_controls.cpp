@@ -292,7 +292,7 @@ void UpdateLightOffset(const Player &player)
 void ApplyLook(float dt)
 {
 #ifndef USE_SDL1
-	if (NeedsCursor() || AutomapActive)
+	if (NeedsCursor() || !AutomapAllowsTouchLook())
 		TouchLook.Suspend();
 	const auto touch = TouchLook.TakeDelta();
 	View.yaw += touch.yaw;
@@ -488,7 +488,7 @@ void ApplyFacing(Player &player)
 {
 	if (player._pmode != PM_STAND)
 		return;
-	const Direction facing = YawToDirection(View.yaw);
+	const Direction facing = GetCameraFacingDirection();
 	if (facing != player._pdir)
 		StartStand(player, facing);
 }
@@ -498,6 +498,11 @@ void ApplyFacing(Player &player)
 const ViewState &GetViewState()
 {
 	return View;
+}
+
+Direction GetCameraFacingDirection()
+{
+    return YawToDirection(View.yaw);
 }
 
 void ResetViewState()

@@ -254,7 +254,7 @@ bool HandleTouchEvent(const SDL_Event &event)
 
 	const Point position = ScaleToScreenCoordinates(event.tfinger.x, event.tfinger.y);
 	const bool inViewport = position.y >= 0 && position.y < gnViewportHeight && !GetMainPanel().contains(position);
-	const bool canLook = gbRunGame && VirtualGamepadState.isActive && !AutomapActive && fp::IsMouseLookActive();
+	const bool canLook = gbRunGame && VirtualGamepadState.isActive && AutomapAllowsTouchLook() && fp::IsMouseLookActive();
 	if (fp::HandleTouchLook(event, canLook, inViewport)) {
 		DetectInputMethod(event, { ControllerButton_NONE, IsFingerUp(event) });
 		fp::PinMouseToCrosshair();

@@ -42,6 +42,7 @@
 #include <SDL.h>
 
 #include "diablo.h"
+#include "automap.h"
 #include "engine/sound.h"
 #include "cursor.h"
 #ifndef USE_SDL1
@@ -415,7 +416,49 @@ void AutotestTick()
         CheckPlrSpell(true, SpellID::Teleport, SpellType::Skill);
     } else if (step == "teleportcancel") {
         PressEscKey();
+    } else if (step.rfind("cameraheading:",0)==0) {
+        SetViewAngles(float(std::atof(step.c_str()+14))*3.14159265358979323846F/180.F,GetViewState().pitch);
+    } else if (step == "headingstate") {
+        const auto v=GetViewState();
+        LogInfo("autotest heading yaw={} camera={} actor={} map={} mode={} pos={},{}",
+            v.yaw,static_cast<int>(GetCameraFacingDirection()),static_cast<int>(MyPlayer->_pdir),
+            static_cast<int>(GetAutomapPlayerFacing(*MyPlayer)),static_cast<int>(MyPlayer->_pmode),v.x,v.y);
+    } else if (step.rfind("mapmode:",0)==0) {
+        const auto type=step.substr(8);
+        if (type=="off") AutomapActive=false;
+        else {
+            SetAutomapType(type=="mini"?AutomapType::Minimap:type=="transparent"?AutomapType::Transparent:AutomapType::Opaque);
+            StartAutomap();
+        }
 #ifndef USE_SDL1
+    } else if (step=="touchlook45") {
+        ControlMode=ControlDevice=ControlTypes::VirtualGamepad;
+        ActivateVirtualGamepad();
+        SDL_Event finger {};
+#ifdef USE_SDL3
+        finger.tfinger.fingerID=128;
+        finger.type=SDL_EVENT_FINGER_DOWN;
+#else
+        finger.tfinger.fingerId=128;
+        finger.type=SDL_FINGERDOWN;
+#endif
+        finger.tfinger.x=.40F;
+        finger.tfinger.y=.28F;
+        const bool down=HandleTouchEvent(finger);
+#ifdef USE_SDL3
+        finger.type=SDL_EVENT_FINGER_MOTION;
+#else
+        finger.type=SDL_FINGERMOTION;
+#endif
+        finger.tfinger.x+=.125F;
+        const bool motion=HandleTouchEvent(finger);
+#ifdef USE_SDL3
+        finger.type=SDL_EVENT_FINGER_UP;
+#else
+        finger.type=SDL_FINGERUP;
+#endif
+        HandleTouchEvent(finger);
+        LogInfo("autotest touchlook45 down={} motion={} mapAllows={}",down,motion,AutomapAllowsTouchLook());
     } else if (step.rfind("touchpad:",0)==0) {
         // Drive the real virtual-pad state in an isolated offscreen debug run.
         const auto sep=step.find(':',9);

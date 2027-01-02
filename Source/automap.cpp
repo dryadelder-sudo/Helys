@@ -13,6 +13,8 @@
 #include "engine/palette.h"
 #include "engine/render/automap_render.hpp"
 #include "engine/render/primitive_render.hpp"
+#include "fp/fp_controls.hpp"
+#include "fp/fp_view.hpp"
 #include "levels/gendung.h"
 #include "levels/setmaps.h"
 #include "options.h"
@@ -1367,7 +1369,7 @@ void DrawAutomapPlr(const Surface &out, const Displacement &myPlayerOffset, cons
 			base.x += gnScreenWidth / 4;
 	}
 
-	switch (player._pdir) {
+	switch (GetAutomapPlayerFacing(player)) {
 	case Direction::North: {
 		const Point point = base + AmOffset(AmWidthOffset::None, AmHeightOffset::FullTileUp);
 		DrawMapLineNS(out, point, AmLine(AmLineLength::DoubleTile), playerColor);
@@ -1544,6 +1546,13 @@ std::unique_ptr<AutomapTile[]> LoadAutomapData(size_t &tileCount)
 }
 
 } // namespace
+
+Direction GetAutomapPlayerFacing(const Player &player)
+{
+    if (&player == MyPlayer && fp::IsFirstPersonActive())
+        return fp::GetCameraFacingDirection();
+    return player._pdir;
+}
 
 bool AutomapActive;
 AutomapType CurrentAutomapType = AutomapType::Opaque;

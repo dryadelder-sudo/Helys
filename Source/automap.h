@@ -106,6 +106,17 @@ inline AutomapType GetAutomapType()
 	return CurrentAutomapType;
 }
 
+// Transparent map and minimap leave the FPS scene visible, so touch look
+// stays available. Opaque full-screen maps keep their original interaction.
+inline bool AutomapAllowsTouchLook()
+{
+    return !AutomapActive || GetAutomapType() != AutomapType::Opaque;
+}
+
+struct Player;
+/** @brief Local FPS marker follows camera yaw, other markers follow native facing. */
+Direction GetAutomapPlayerFacing(const Player &player);
+
 inline Displacement AmOffset(AmWidthOffset x, AmHeightOffset y)
 {
 	int scale = (GetAutomapType() == AutomapType::Minimap) ? MinimapScale : AutoMapScale;
