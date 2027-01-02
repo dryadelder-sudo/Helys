@@ -34,7 +34,7 @@ jobs:
           done
           test -s licenses/sevbox-btsx/LICENSE.txt && test -s licenses/sevbox-btsx/CREDITS.txt
           test -z "$(git ls-files | grep -Ei '\.(mpq|p12|pfx|jks|keystore)$' || true)"
-          echo "HELYS_VERSION_CODE=2002" >> "$GITHUB_ENV" # v1.0; bump for each later published release
+          echo "HELYS_VERSION_CODE=2003" >> "$GITHUB_ENV" # v1.0; bump for each later published release
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

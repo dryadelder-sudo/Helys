@@ -473,3 +473,9 @@ New change from main bc22e9e53d8846b300aa84da5f820388c8174d17: four inherited to
 
 ### Android touch candidate dispatched — 2027-01-02
 Maintainer-authorized [Android ARM64 #10](https://github.com/dryadelder-sudo/Helys/actions/runs/53297143849), source `4a0f1db90d8f9bdf70ca09c31cb01ab0305437b3`, versionCode 2002. GitHub accepted manual dispatch and showed in-progress, one Build + LGPL Relink + Sign job. No competing Android/Windows workflow, no release publication. Await explicit follow-up and physical Android controls verification; preserve accepted create/entry evidence from #9.
+
+### 2027-01-02 — Restore original touch diamond positions
+- Maintainer verified #10 works on Android (source `4a0f1db90d8f9bdf70ca09c31cb01ab0305437b3`, [run #10](https://github.com/dryadelder-sudo/Helys/actions/runs/53297143849)), but the four ordinary action buttons were not in original positions. Creation fix already confirmed on #9; no changes to hero creation here.
+- Compared against pinned Kayo-b/DevilutionX1p v1.2 source `dff4f0c735e0af02a150afdf913ea5605876a7b7`: top secondary, left spell, right primary, bottom cancel. Fixed only swapped top/left coordinates in InitializeVirtualGamepad; all 12 x/y/radius assignments match the pin. Permanent slot-specific left/right attack pair, motor/zoom, action logic and assets unchanged.
+- Regression test fails #10 with both swapped positions and passes fixed source. Android Python suite 12/12, asset hashes 7/7. Actual C++23 gamepad translation unit compiled; host harness using real InitializeVirtualGamepad and SDL passed diamond and L/R geometry at 640x480, 1920x1080 and 2400x1080. Corrected APK/device visual and gameplay acceptance still outstanding.
+- Next Android candidate versionCode 2003 (versionName 1.0); standalone and official candidate workflow version checks aligned. No release publication or build dispatch without explicit approval. Parent main `ee3350c4fda6f1971279609425ebceec4ce604d9`.

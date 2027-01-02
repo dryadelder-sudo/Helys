@@ -8,6 +8,21 @@ def read(name):
     return (ROOT / 'Source' / name).read_text()
 
 class TouchActionSplit(unittest.TestCase):
+    def test_upstream_diamond_positions(self):
+        # Kayo-b/DevilutionX1p v1.2 dff4f0c7, actual control positions.
+        pad = read('controls/touch/gamepad.cpp')
+        expected = {
+            'primaryActionButtonArea': ('padButtonRight', '(padButtonTop + padButtonBottom) / 2'),
+            'secondaryActionButtonArea': ('(padButtonLeft + padButtonRight) / 2', 'padButtonTop'),
+            'spellActionButtonArea': ('padButtonLeft', '(padButtonTop + padButtonBottom) / 2'),
+            'cancelButtonArea': ('(padButtonLeft + padButtonRight) / 2', 'padButtonBottom'),
+        }
+        for area, (x, y) in expected.items():
+            with self.subTest(button=area):
+                self.assertIn(f'{area}.position.x = {x};', pad)
+                self.assertIn(f'{area}.position.y = {y};', pad)
+                self.assertIn(f'{area}.radius = padButtonSize / 2;', pad)
+
     def test_inherited_diamond_does_not_dispatch_firearm(self):
         actions = read('controls/game_controls.cpp')
         self.assertNotIn('SetHelysFirearmButton', actions)

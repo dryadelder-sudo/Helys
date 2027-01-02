@@ -194,8 +194,8 @@ void InitializeVirtualGamepad()
 	primaryActionButtonArea.radius = padButtonSize / 2;
 
 	Circle &secondaryActionButtonArea = VirtualGamepadState.secondaryActionButton.area;
-	secondaryActionButtonArea.position.x = padButtonLeft;
-	secondaryActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
+	secondaryActionButtonArea.position.x = (padButtonLeft + padButtonRight) / 2;
+	secondaryActionButtonArea.position.y = padButtonTop;
 	secondaryActionButtonArea.radius = padButtonSize / 2;
 
 	// Preserve the four inherited button positions. Two permanently assigned
@@ -217,8 +217,8 @@ void InitializeVirtualGamepad()
 	}
 
 	Circle &spellActionButtonArea = VirtualGamepadState.spellActionButton.area;
-	spellActionButtonArea.position.x = (padButtonLeft + padButtonRight) / 2;
-	spellActionButtonArea.position.y = padButtonTop;
+	spellActionButtonArea.position.x = padButtonLeft;
+	spellActionButtonArea.position.y = (padButtonTop + padButtonBottom) / 2;
 	spellActionButtonArea.radius = padButtonSize / 2;
 
 	Circle &cancelButtonArea = VirtualGamepadState.cancelButton.area;
