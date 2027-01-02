@@ -435,3 +435,5 @@ See current [pokračuj.md](pokračuj.md) for precise native and static evidence,
 Prior shared source 22ef63ab0e1791f2ed1b87dc55b70d5672f0e1d4 Android #8 / Windows #4 completed SUCCESS. New movement, touch teleport confirmation/cancel and 1,000 Helys starting gold candidate: see [pokračuj.md](pokračuj.md). No new signed release dispatch or device acceptance.
 
 Mixed-firearm Android pickup/interact context control: native SDL headless Diablo/Hellfire actual pickup passed; static mixed-pair layout matrix passed, physical device pending. See [pokračuj.md](pokračuj.md).
+
+FPS physical equipment slot layout now matches inventory rather than the old reversed view. Real Diablo/Hellfire CPU hand-swap QA passed (all three energy families, Event Horizon and mixed dual models); see [pokračuj.md](pokračuj.md). No platform build dispatch.

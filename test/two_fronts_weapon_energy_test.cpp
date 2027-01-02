@@ -70,6 +70,19 @@ int main(){
                 assert((v.Aura()==0.)==(mana==0.||oc==.1));
                 ++pairs;
             }
+        // A slot swap mirrors actual mesh attachments, not the HUD or aim target.
+        for (bool dual : {false,true}) {
+            const WeaponViewPose left(family,854,480,0.,false,0.,InventoryHandMirrored(0),true);
+            const WeaponViewPose right(family,854,480,0.,false,0.,InventoryHandMirrored(1),true);
+            for (unsigned index = Muzzle; index < AttachmentCount; ++index) {
+                const auto p = WeaponAnchor(model,index,family,.7);
+                WeaponScreenFace l{}, r{};
+                l.points[0]=left.Screen(left.Camera(p)); r.points[0]=right.Screen(right.Camera(p));
+                if (dual) { ApplyDualWeaponPose(l,854,480,true); ApplyDualWeaponPose(r,854,480,false); }
+                assert(std::abs(l.points[0][0]+r.points[0][0]-854)<.01);
+                assert(std::abs(l.points[0][1]-r.points[0][1])<.01);
+            }
+        }
         for(bool dual:{false,true})for(bool mirror:{false,true}){
             Surface surface;
             std::vector<float> z(surface.pixels.size());

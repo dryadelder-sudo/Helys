@@ -230,7 +230,7 @@ struct HorizonViewPlacement {
     int centerX, bottomY, height;
 };
 
-// Camera-local shield: normally carried in the left hand (right inventory slot).
+// Camera-local shield anchor: false is screen-left; true is screen-right.
 // In an alternate legal slot mirror the entire placement. Blocking brings it
 // inward and upward while staying on the same side of the player's view.
 constexpr HorizonViewPlacement HorizonViewAnchor(HorizonVisualState state, int viewportWidth, int viewportHeight, bool oppositeHand = false)

@@ -98,6 +98,13 @@ inline bool HorizonOppositeHand(const Player &player)
     return !left.isEmpty() && left._iStatFlag && player.HelysEquipItem(left).kind == EquipKind::Horizon && player.CanUseItem(left);
 }
 
+// The actor sprite uses legacy handedness, but the FPS camera follows
+// the visible inventory positions. HorizonViewAnchor's true means RIGHT.
+inline bool HorizonFirstPersonOnRight(const Player &player)
+{
+    return !HorizonOppositeHand(player);
+}
+
 // Sample the exact actor CLX already selected by the native animation engine.
 // Never draw or export an alternate actor; this temporary coverage mask only
 // informs the custom field's small per-frame placement correction.
@@ -154,7 +161,7 @@ inline void DrawHorizonFirstPerson(const Surface &out, const Player &player, boo
     const auto sprite = (*art)[HorizonFieldFrame(phase > 0.0 ? HorizonVisualState::Block : HorizonVisualState::Standby)];
     // The indexed CLX already contains a translucent stippled interior;
     // a second 50% blend washed out its energy and made it hard to see.
-    const bool mirrored = HorizonOppositeHand(player);
+    const bool mirrored = HorizonFirstPersonOnRight(player);
     const auto idle = HorizonViewAnchor(HorizonVisualState::Standby, out.w(), out.h(), mirrored);
     const auto active = HorizonViewAnchor(HorizonVisualState::Block, out.w(), out.h(), mirrored);
     const auto lerp = [phase](int a, int b) { return static_cast<int>(a + (b-a)*phase + .5); };

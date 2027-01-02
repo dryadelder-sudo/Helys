@@ -1159,14 +1159,14 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
         for (unsigned i=0;i<result.size();++i) result[i]=static_cast<uint8_t>(i);
         return result;
     }();
-    // Native inventory's main hand (slot LEFT) appears on the viewer's right.
+    // First-person sides match the physical positions of the inventory slots.
     for (unsigned i=0;i<2;++i) {
         const auto hand = i==0 ? INVLOC_HAND_LEFT : INVLOC_HAND_RIGHT;
         const auto &item = player.InvBody[hand];
         if (item.isEmpty() || !item._iStatFlag || !player.CanUseItem(item)) continue;
         const auto id = equipped[i];
         if (player.HelysEquipItem(item).kind == EquipKind::Horizon) continue;
-        const bool mirror = i==1;
+        const bool mirror = InventoryHandMirrored(i);
         if (FindFirearm(id)) {
             const unsigned family = Family(id), tier=AudioTier(id);
             const auto &model=models[family+(tier>0?3:0)];
@@ -1337,7 +1337,7 @@ void DrawViewEquipment(const Surface &out, const Player &player, const Projectio
     bool gold = false;
     if (player.HasEquippedHorizon()) {
         const double phase = HorizonGuardPhase(HorizonBlockPose(player._pmode == PM_BLOCK, progress));
-        const bool mirrored = HorizonOppositeHand(player);
+        const bool mirrored = HorizonFirstPersonOnRight(player);
         const auto idle = HorizonViewAnchor(HorizonVisualState::Standby, out.w(), out.h(), mirrored);
         const auto active = HorizonViewAnchor(HorizonVisualState::Block, out.w(), out.h(), mirrored);
         const double fieldHeight = idle.height + (active.height-idle.height)*phase;

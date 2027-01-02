@@ -14,6 +14,8 @@ struct TestSurface {
     mutable std::vector<uint8_t> pixels = std::vector<uint8_t>(size_t(w())*h());
     uint8_t *at(int x,int y) const { assert(x>=0&&x<w()&&y>=0&&y<h()); return &pixels[size_t(y)*w()+x]; }
 };
+static_assert(InventoryHandMirrored(0));
+static_assert(!InventoryHandMirrored(1));
 int main() {
     constexpr const char *names[] = {"pistol","sniper","minigun"};
     for(unsigned family=0;family<3;++family) {

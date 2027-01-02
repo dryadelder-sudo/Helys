@@ -93,6 +93,11 @@ inline WeaponPoint SpinWeaponPoint(WeaponPoint p,WeaponPoint pivot,double angle)
     const double c=std::cos(angle),s=std::sin(angle);
     return {pivot.x+x*c+z*s,p.y,pivot.z+z*c-x*s};
 }
+// Inventory draws hand index 0 on screen-left and index 1 on screen-right.
+// The authored firearm pose is right-handed; mirror its complete camera pose
+// only for the left inventory slot (including attachments and recoil).
+constexpr bool InventoryHandMirrored(unsigned hand) { return hand == 0; }
+
 struct WeaponViewPose {
     double scale, focal, offsetX, offsetY, offsetZ, yawC, yawS, pitchC, pitchS, bob;
     int width,height;

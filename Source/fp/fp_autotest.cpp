@@ -305,6 +305,12 @@ void AutotestTick()
 #else
         LogInfo("autotest audiocheck unavailable (NOSOUND)");
 #endif
+    } else if (step == "handswap" && !gbIsMultiplayer && MyPlayer != nullptr) {
+        auto &p = *MyPlayer;
+        std::swap(p.InvBody[INVLOC_HAND_LEFT],p.InvBody[INVLOC_HAND_RIGHT]);
+        CalcPlrInv(p,true);
+        SyncHelysFirearmEquipment(p);
+        LogInfo("autotest handswap left={} right={}",p.InvBody[INVLOC_HAND_LEFT].isEmpty() ? "empty" : p.InvBody[INVLOC_HAND_LEFT]._iIName,p.InvBody[INVLOC_HAND_RIGHT].isEmpty() ? "empty" : p.InvBody[INVLOC_HAND_RIGHT]._iIName);
     } else if (step == "energyclear" && !gbIsMultiplayer && MyPlayer!=nullptr) {
         // Only scripted disposable QA heroes; avoid filling their backpacks
         // while walking all twelve native unique equipment fixtures.
